@@ -32,7 +32,7 @@ Sources: [Which stack and EU hosting can run Ping for close to €0?](https://gi
 
 Ping lives under Spark's `sparklanguages.com`, whose DNS is managed at WordPress.com in the account that also holds Spark's website and email records. Each sign-in there needs a code from Doug, so records are added in one sitting, exported first, and nothing else in the zone is changed or deleted.
 
-The former hosts, `ping.bypatrick.app` and `staging.ping.bypatrick.app`, are on Patrick's own domain. After cutover they redirect to the new hosts for three months, and `PING_FORMER_ORIGINS` makes links to them in a body open in place.
+The former hosts, `ping.bypatrick.app` and `staging.ping.bypatrick.app`, are on Patrick's own domain. After cutover the prod host redirects to the new one for three months. The staging host doesn't: Cloudflare's free certificate doesn't cover a host two levels deep. In both cases `PING_FORMER_ORIGINS` makes links to them in a body open in place.
 
 | | Prod | Staging |
 | --- | --- | --- |
