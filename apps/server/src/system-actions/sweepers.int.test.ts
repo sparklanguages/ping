@@ -234,7 +234,10 @@ describe('housekeepingJobs', () => {
   });
 
   it('fails the quota check’s heartbeat with every breach, and passes it when all is well', async () => {
-    const quotaJob = (neonStorageBytes: number) => {
+    const quotaJob = (
+      neonStorageBytes: number,
+      usage = async () => ({ storageBytes: neonStorageBytes, computeSeconds: 0 }),
+    ) => {
       const heartbeat = recordingHeartbeat();
       const none = recordingHeartbeat();
       const log = { info: vi.fn((_line: string) => {}), warn: vi.fn((_line: string) => {}) };
@@ -248,7 +251,7 @@ describe('housekeepingJobs', () => {
           neon: {
             backupSchedule: false,
             reader: {
-              usage: async () => ({ storageBytes: neonStorageBytes, computeSeconds: 0 }),
+              usage,
               latestScheduledSnapshot: async () => null,
             },
           },
@@ -272,5 +275,14 @@ describe('housekeepingJobs', () => {
     expect(full.log.warn).toHaveBeenCalledWith(
       expect.stringMatching(/^quota-check: \d+ problems: .*Neon storage/),
     );
+
+    const unreadable = quotaJob(0, async () => {
+      throw new Error('fetch failed for https://console.neon.tech/api/v2/projects/secret');
+    });
+    await unreadable.job?.run();
+    expect(unreadable.heartbeat.fail).toHaveBeenCalledWith(expect.stringContaining('https://'));
+    const [warning] = unreadable.log.warn.mock.calls[0] ?? [];
+    expect(warning).toContain("Couldn't read Neon usage");
+    expect(warning).not.toContain('https://');
   });
 });

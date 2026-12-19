@@ -87,7 +87,12 @@ export function housekeepingJobs(deps: {
       run: async () => {
         const breaches = await checkQuotas({ systemActions, storage, neon: quotaCheck.neon });
         if (breaches.length) {
-          log.warn(`quota-check: ${breaches.length} problems: ${breaches.join('; ')}`);
+          // A reading that couldn't be taken carries its source's raw error, which can hold a
+          // URL; the log gets which reading failed, and the heartbeat gets the whole text.
+          const lines = breaches.map((breach) =>
+            breach.replace(/^(Couldn't read [^:]+):.*$/s, '$1'),
+          );
+          log.warn(`quota-check: ${breaches.length} problems: ${lines.join('; ')}`);
           await quotaCheck.heartbeat.fail(breaches.join('\n'));
         } else {
           log.info('quota-check: every reading is under its threshold');
