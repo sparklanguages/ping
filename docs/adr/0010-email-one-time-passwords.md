@@ -21,7 +21,7 @@ Doug asked for more security at sign-in, "like a code received by email". Staff 
 
 - **`BETTER_AUTH_SECRET` matters more than before.** It signs the challenge and Trusted device cookies. Rotating it without keeping the old secret ends every Trusted device, so everyone gets a One-time password at their next sign-in. Without backup codes nothing is encrypted with it, so a rotation loses nothing else.
 - **Losing the inbox means asking Patrick.** That's acceptable for a staff of Spark's size, and it is the only way around the step, which is the point.
-- **A failed send looks like a success.** The plugin logs a `sendOTP` failure and still answers that it sent. "Send a new one-time password" is the fallback.
+- **A failed send looks like a success.** The plugin logs a `sendOTP` failure and still answers that it sent. "Send a new one-time password" is the fallback, and since [#154](https://github.com/sparklanguages/ping/issues/154) the failed send is given back, so a mail outage doesn't use up the sign-in's 3 sends.
 - **Invite accept goes through the step too.** The invite link already proves the inbox, but making it an exception would be the only one.
 
 ## Considered options

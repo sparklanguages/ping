@@ -11,6 +11,7 @@ import { AuthPage } from '../../components/AuthPage';
 import { FormError } from '../../components/FormError';
 import { OneTimePasswordStep, sendOneTimePassword } from '../../components/OneTimePasswordStep';
 import { ApiError } from '../../lib/api-client';
+import { signInRestartUrl } from '../../lib/sign-in-error';
 import { useAcceptInvite, useInvite } from './api';
 
 const passwordForm = acceptInviteBody.pick({ password: true });
@@ -31,8 +32,9 @@ export function AcceptInvitePage({ token, onAccepted }: { token: string; onAccep
         <OneTimePasswordStep
           initialError={oneTimePassword.sendError}
           onSignedIn={onAccepted}
-          // The invite is used: starting again means the normal sign-in page.
-          onRestart={() => window.location.assign('/')}
+          // The invite is used: starting again means the normal sign-in page, which says
+          // why when the sign-in timed out or ran out of sends.
+          onRestart={(restart) => window.location.assign(signInRestartUrl(restart))}
         />
       </AuthPage>
     );
