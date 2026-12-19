@@ -242,4 +242,57 @@ describe('live hub', () => {
     hub.publish(created(CHANNEL_B));
     expect(seen).toEqual([created(CHANNEL_A)]);
   });
+
+  describe('log lines', () => {
+    const logging = () => {
+      const lines: string[] = [];
+      const hub = createLiveHub({
+        bootId: 'boot1',
+        bufferSize: 2,
+        log: (line) => lines.push(line),
+      });
+      return { hub, lines };
+    };
+    const labelled = (label: string, receive?: Receive) =>
+      Object.assign(recordingClient(receive), { label });
+
+    it('logs each stream opening, with how it starts and how many are open', () => {
+      const { hub, lines } = logging();
+      hub.publish(created(CHANNEL_A));
+      hub.publish(created(CHANNEL_B));
+      hub.publish(created(CHANNEL_A));
+      hub.connect(labelled('staff 1'));
+      hub.connect(labelled('staff 2'), 'boot1:2');
+      hub.connect(labelled('staff 3'), 'boot0:3');
+      expect(lines).toEqual([
+        'Live stream opened for staff 1 (new), 1 open',
+        'Live stream opened for staff 2 (resumed, 1 events to replay), 2 open',
+        'Live stream opened for staff 3 (resumed too late to replay, told to resync), 3 open',
+      ]);
+    });
+
+    it('logs each stream closing once, with why, and nothing per event or heartbeat', async () => {
+      const { hub, lines } = logging();
+      const leaving = hub.connect(labelled('staff 1'));
+      const disconnectGone = hub.connect(labelled('staff 2', async () => 'gone'));
+      const disconnectFailing = hub.connect(
+        labelled('staff 3', async () => {
+          throw new Error('database unreachable');
+        }),
+      );
+      lines.length = 0;
+      hub.publish(created(CHANNEL_A));
+      await settle();
+      await vi.advanceTimersByTimeAsync(25_000);
+      // The cut-off streams' browsers then leave too: no second line.
+      disconnectGone();
+      disconnectFailing();
+      leaving();
+      expect(lines).toEqual([
+        'Live stream closed for staff 2 (Deactivated), 2 open',
+        'Live stream closed for staff 3 (a check or write failed), 1 open',
+        'Live stream closed for staff 1 (the browser left), 0 open',
+      ]);
+    });
+  });
 });
