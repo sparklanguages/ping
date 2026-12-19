@@ -26,7 +26,7 @@ async function readMail(name: string): Promise<Mail | undefined> {
 
 /**
  * Waits for a One-time password email to `email` written after `since` (ms), and returns the
- * One-time password: its first line. File names start with the time they were written.
+ * One-time password: its 6-digit line. File names start with the time they were written.
  */
 export async function oneTimePasswordFor(email: string, since: number): Promise<string> {
   const deadline = Date.now() + 10_000;
@@ -39,7 +39,7 @@ export async function oneTimePasswordFor(email: string, since: number): Promise<
     for (const name of recent) {
       const mail = await readMail(name);
       if (mail?.to === email && mail.subject === 'Your Ping sign-in code') {
-        const otp = mail.text.split('\n')[0];
+        const otp = mail.text.split('\n').find((line) => /^\d{6}$/.test(line));
         if (otp) return otp;
       }
     }
