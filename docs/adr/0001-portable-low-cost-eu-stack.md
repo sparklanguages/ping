@@ -59,3 +59,27 @@ Ping started on Patrick's personal accounts. Before it rolls out widely it moves
 - **Fly** moves to the Free plan on a Spark login. The two apps move into it in place rather than being recreated. Fly apps can't be renamed, so they keep their `bypatrick-ping` and `bypatrick-ping-staging` names. Only their hosts change. The personal-organisation waiver above becomes the Free plan's $5 monthly allowance: going over it bills the whole month, with no spend cap.
 - **Hosts.** `ping.sparklanguages.com` and `staging.ping.sparklanguages.com`, with DNS at WordPress.com. The former `bypatrick.app` hosts redirect to them for three months, and the app treats links to them in a body as its own (`PING_FORMER_ORIGINS`).
 - **Cost.** The proof of concept cost close to €0. From the move, Spark pays about $11 (€10) a month: GitHub Team $4 and Neon Launch about $6–7, with Fly inside its allowance. The worst case is about $25, if the database stays awake around the clock (about $19 on Neon) and Fly goes over its allowance. Both are under the €50 cap.
+
+## Amendment (2026-12-19): email moves from Brevo to Resend
+
+Ping's emails now go through Resend's SMTP relay instead of Brevo's. This reverses "Resend for email: rejected" above, for email only. The rest of the stack keeps its EU residency.
+
+**Why.** Brevo adds a `List-Unsubscribe` header to every email, transactional ones included. Gmail shows it as an Unsubscribe link, so a sign-in email looks like bulk mail. It may also be why Gmail's iOS app shows no "Copy code" button on the One-time password email (#152). Brevo removes the header only on Enterprise plans, and replaces it with `List-Help`. Resend's docs leave unsubscribe headers to the sender outside its Broadcasts, and Ping sets none. The staging check below confirms this for SMTP before the switch.
+
+**Why the US is acceptable here.** Every email Ping sends is an account email: an invite, a password reset, an email-change link or a One-time password. None of them carries a Thread, a Thread Response or anything else written in Ping. What Resend holds is a Staff member's email address, the email's text and its delivery log. That is personal data, so Resend's DPA, with its standard contractual clauses, is accepted in Spark's name like every other vendor's. Thread content and attachments stay in the EU (Neon Frankfurt, Fly Frankfurt, R2).
+
+**What changes.**
+
+- **No code change.** The mailer already speaks plain SMTP. Each app's `SMTP_*` secrets point at Resend instead: `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=587`, `SMTP_USER=resend`, and an API key as `SMTP_PASSWORD`. Staging and prod get one key each, with sending access only.
+- **DNS** on `ping.sparklanguages.com`, at WordPress.com: Resend's DKIM and SPF records replace Brevo's. DMARC stays at `p=none`. Resend's bounce addresses use the `send.ping` and `rsend.ping` subdomains, so its records don't touch Spark's own mail on `sparklanguages.com`. Resend sends through Amazon SES in Ireland (`eu-west-1`).
+- **Sender:** still `Ping <no-reply@ping.sparklanguages.com>`, with no Reply-To.
+- **Plan:** Resend's free plan, 3,000 emails a month and 100 a day, with one sending domain, shared by staging and prod. Ping sends a few hundred a month at most, about one One-time password per device every 30 days for about 20 Staff, plus invites and resets. Above the cap Resend stops sending rather than billing, so the cost stays €0. A rollout day that invites everyone is the busiest case, and it's still under 100.
+- **Before switching**, a staging email must arrive in a Gmail inbox with no `List-Unsubscribe` header (Gmail › Show original), and score at least 9/10 on mail-tester.com, the same bar as for Brevo.
+- **Brevo** is closed once prod has sent through Resend for a week: remove its DNS records, revoke its SMTP keys and delete the account.
+
+**Consequences.**
+
+- **Hitting the daily cap blocks sign-in.** With `SIGN_IN_CODES=on`, a Staff member on a new device can't sign in without the email. If Resend refuses sends, the kill switch in [platform.md](../spec/platform.md#email) (`fly secrets set SIGN_IN_CODES=off`) lets people in with a password alone until the cap resets. Failed sends already reach Sentry.
+- **Leaving stays mechanical:** new `SMTP_*` secrets and DNS records, as with any SMTP provider.
+- **Docs to update with the switch:** [platform.md](../spec/platform.md) (Email, Cost, GDPR), [product.md](../spec/product.md), [go-live.md](../spec/go-live.md) (the DPA lists), [deploy-runbook.md](../deploy-runbook.md) and `README.md`.
+- **Research:** [Get Gmail to offer "Copy code" on the One-time password email](https://github.com/sparklanguages/ping/issues/152).
