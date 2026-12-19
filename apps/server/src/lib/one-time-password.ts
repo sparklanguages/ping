@@ -3,10 +3,14 @@
 // obvious One-time password, alone at the top, and nothing else that looks like one. No
 // other numbers anywhere: no IP address, device, time or reference number, which is why it
 // says "ten minutes" in words. It must still work without the button.
+//
+// The subject and the line under it say "code", though the Glossary's term is One-time password:
+// Gmail may only offer the button for an email that names a code (#152). The sign-in
+// screen still says one-time password.
 import { escapeHtml, type MailMessage } from './email';
 
 const LINES = [
-  'Use this one-time password to sign in to Ping.',
+  'Use this code to sign in to Ping.',
   'It stops working ten minutes after it was sent.',
   'If you didn’t just try to sign in, someone else has your password: change your password now with “Forgot password?” on the sign-in page, and tell a Ping Admin.',
 ] as const;
@@ -23,7 +27,7 @@ export function oneTimePasswordEmail(input: {
   const origin = new URL(input.appUrl).origin;
   return {
     to: input.to,
-    subject: 'Ping one-time password',
+    subject: 'Your Ping sign-in code',
     text: [input.otp, ...LINES].join('\n\n'),
     html: [
       `<p style="font-size:xx-large;font-weight:bold;letter-spacing:.3em;margin:0">${escapeHtml(input.otp)}</p>`,

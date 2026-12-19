@@ -82,7 +82,7 @@ function uniqueIp(): string {
 /** The One-time password in the latest email to `email`: its first line. */
 function latestOtp(email: string): string {
   const mail = testApp.mailbox.sent.findLast(
-    (sent) => sent.to === email && sent.subject === 'Ping one-time password',
+    (sent) => sent.to === email && sent.subject === 'Your Ping sign-in code',
   );
   const otp = mail?.text.split('\n')[0];
   if (!otp) throw new Error('No one-time password email was sent to that address');

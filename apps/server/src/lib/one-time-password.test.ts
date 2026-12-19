@@ -20,7 +20,12 @@ function visibleText(html: string): string {
 describe('oneTimePasswordEmail', () => {
   it('has the subject, with no One-time password in it (subjects show on lock screens)', () => {
     expect(mail.to).toBe('rosa@example.com');
-    expect(mail.subject).toBe('Ping one-time password');
+    expect(mail.subject).toBe('Your Ping sign-in code');
+  });
+
+  it('calls the One-time password a code, the word Gmail may look for (#152)', () => {
+    expect(mail.subject).toMatch(/\bcode\b/);
+    expect(mail.text.split('\n').filter(Boolean)[1]).toBe('Use this code to sign in to Ping.');
   });
 
   it('puts the One-time password alone on the first line, leading zero kept', () => {
@@ -34,7 +39,7 @@ describe('oneTimePasswordEmail', () => {
     expect(htmlLines).toEqual(textLines);
     expect(textLines).toEqual([
       '012345',
-      'Use this one-time password to sign in to Ping.',
+      'Use this code to sign in to Ping.',
       'It stops working ten minutes after it was sent.',
       expect.stringContaining('change your password'),
     ]);
