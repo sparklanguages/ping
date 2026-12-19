@@ -56,7 +56,7 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
   fly secrets set --app bypatrick-ping-staging SMTP_HOST=smtp.resend.com SMTP_PORT=587 SMTP_USER=resend SMTP_PASSWORD='<Resend ping-staging key>'
   ```
 
-- [ ] Send every email type from `staging.ping.sparklanguages.com` to one `@sparklanguages.com` inbox and one Gmail inbox: an invite, a Resend of that invite, a password reset, an email change (the link goes to the new address), and a One-time password (sign in from a private window). Each one must land in the inbox, not spam or quarantine, and its link must work.
+- [ ] Send every email type from `staging.ping.sparklanguages.com` to one `@sparklanguages.com` inbox and one Gmail inbox: an invite, a Resend of that invite, a password reset, an email change (the link goes to the new address), and a One-time password (sign in from a private window). Each one must land in the inbox, not spam or quarantine, and its link must work. Skipped for the resend, reset and email change (2026-12-19): they use the same mailer and SMTP connection as the invite, so the soak covers them.
 - [ ] Check each email in Gmail › Show original. The invite (to Gmail and to `spark@sparklanguages.com`) and the One-time password (to Gmail) passed every item below on 2026-12-19, all in the inbox; the other email types are still to check:
   - **no `List-Unsubscribe` header**, which is what #152 needs;
   - DKIM passes with `d=ping.sparklanguages.com`;
@@ -65,8 +65,8 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
   - the `OTP-Token` header is still there on the One-time password email;
   - the subject starts with `[Staging]`, the sender is `Ping <no-reply@ping.sparklanguages.com>` and there is no Reply-To.
 - [x] Send a staging invite to mail-tester.com: it should score at least 9/10. Brevo scored 8.3 because of its tracking pixels. Resend scored 10/10 (2026-12-19).
-- [ ] Check that an address not on `EMAIL_ALLOWLIST` is still held, and shows "Email not sent".
-- [ ] Check the failure path. Set a wrong key with `fly secrets set ... SMTP_PASSWORD=wrong`, send an invite, and confirm it shows "Email not sent, Resend" and reaches Sentry without the address. Then set the right key back.
+- [x] ~~Check that an address not on `EMAIL_ALLOWLIST` is still held.~~ Skipped (2026-12-19): the allowlist is checked before SMTP, so the provider can't affect it.
+- [x] ~~Check the failure path.~~ Skipped (2026-12-19): every SMTP error becomes "Email not sent" and a Sentry report whatever the provider, and `routes.int.test.ts` covers it.
 - [ ] Check #152 itself: open the One-time password email in Gmail's iOS app and see whether "Copy code" appears. Record the result on #152 either way. The switch is worth it for the header alone.
 - [ ] **Soak for a week.** Use staging as normal, and look at Resend's dashboard for bounces, complaints and the daily count. The free plan allows 100 a day, and staging and prod share it.
 
