@@ -12,7 +12,7 @@ Staging moves first and soaks for a week, while prod stays on Brevo. Prod moves 
 
 ## Timing against the Spark cutover
 
-The [Spark migration](spark-migration-plan.md) cutover (Phase 6, second half of January 2027) moves prod's SMTP from Patrick's Brevo to Spark's Brevo. That change has already been rehearsed.
+The [Spark migration](spark-migration-plan.md) cutover (Phase 6, no longer waiting for January as of 2026-12-19) moves prod's SMTP from Patrick's Brevo to Spark's Brevo. That change has already been rehearsed.
 
 **Decided (2026-12-19): prod switches to Resend after the cutover's go/no-go.** Cutover day then changes nothing it hasn't already rehearsed. Phases 1–3 below (the Resend account, DNS, and staging on Resend) can run before the cutover. The cost is one more prod secret change later, which takes a few minutes.
 
@@ -68,6 +68,7 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
 - [x] ~~Check that an address not on `EMAIL_ALLOWLIST` is still held.~~ Skipped (2026-12-19): the allowlist is checked before SMTP, so the provider can't affect it.
 - [x] ~~Check the failure path.~~ Skipped (2026-12-19): every SMTP error becomes "Email not sent" and a Sentry report whatever the provider, and `routes.int.test.ts` covers it.
 - [x] Check #152 itself: open the One-time password email in Gmail's iOS app and see whether "Copy code" appears. Record the result on #152 either way. The switch is worth it for the header alone. Result (2026-12-19): no "Copy code" button, even without `List-Unsubscribe`.
+- [x] Try wording that names a code ([#194](https://github.com/sparklanguages/ping/pull/194), merged 2026-12-19): the subject "Your Ping sign-in code" and the line "Use this code to sign in to Ping." Result (2026-12-19): still no "Copy code" in Gmail. The wording stays anyway. The next things to try are a sentence before the code and the code in the subject, as in a Spotify login email that does get the button.
 - [ ] **Soak for a week.** Use staging as normal, and look at Resend's dashboard for bounces, complaints and the daily count. The free plan allows 100 a day, and staging and prod share it.
 
 **Rollback:** set staging's Brevo values back from the vault with `fly secrets set`.
@@ -87,7 +88,7 @@ There's no behaviour change, so the PR can wait, green, until prod switches. Mer
   - [go-live.md](spec/go-live.md): Resend instead of Brevo in both DPA lists, and Resend in the record of processing;
   - [deploy-runbook.md](deploy-runbook.md): the `SMTP_*` row and both `fly secrets set` examples;
   - `README.md`: the `SMTP_*` row;
-  - [spark-migration-plan.md](spark-migration-plan.md): a note under its Brevo section pointing here. Its cutover stays on Brevo.
+  - [x] [spark-migration-plan.md](spark-migration-plan.md): notes pointing here, in its status, its Brevo section, staging's secrets, cutover step 2 and Phase 7. Its cutover stays on Brevo. Done 2026-12-19.
 - [ ] `pnpm check` is green, and `git grep -i brevo` leaves only the ADR, the two migration plans and #152's history.
 
 ## Phase 5: prod on Resend (Patrick, a quiet 30 minutes)
