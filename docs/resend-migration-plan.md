@@ -35,14 +35,16 @@ The alternative is to stage Resend's SMTP values instead of Brevo's at cutover s
 
 ## Phase 2: DNS, sitting 1 (Patrick, with a code from Doug, 20 minutes)
 
+Done 2026-12-19: the zone was screenshotted first, the three records were added, public DNS shows them alongside Brevo's unchanged records, and Resend verified the domain (8:44 PM).
+
 WordPress.com holds `sparklanguages.com`, including Spark's website and email. Screenshot or export the records first. Then **only add** records: change and delete nothing.
 
-- [ ] Add Resend's three records, as its dashboard listed them on 2026-12-19. The names are relative to `sparklanguages.com`, and none of them existed before:
+- [x] Add Resend's three records, as its dashboard listed them on 2026-12-19. The names are relative to `sparklanguages.com`, and none of them existed before:
   - TXT `resend._domainkey.ping`: the DKIM key (`p=MIGfMA0…QIDAQAB`), copied from the dashboard;
   - CNAME `send.ping` to `send.forge.rmta.net`: the Return-Path, where Resend's SPF (`include:_spf.forge.rmta.net`) and bounce MX live;
   - CNAME `rsend.ping` to `rsend-euw1.forge.rmta.net`.
-- [ ] Leave Brevo's DKIM CNAMEs, its code TXT, the SPF on `ping` and the DMARC record exactly as they are.
-- [ ] Check through public DNS (`dig TXT resend._domainkey.ping.sparklanguages.com`, `dig CNAME send.ping.sparklanguages.com`, `dig CNAME rsend.ping.sparklanguages.com`), then press Verify in Resend until the domain shows as verified.
+- [x] Leave Brevo's DKIM CNAMEs, its code TXT, the SPF on `ping` and the DMARC record exactly as they are.
+- [x] Check through public DNS (`dig TXT resend._domainkey.ping.sparklanguages.com`, `dig CNAME send.ping.sparklanguages.com`, `dig CNAME rsend.ping.sparklanguages.com`), then press Verify in Resend until the domain shows as verified.
 - [ ] Send a test from prod (an invite to yourself, or a One-time password in a private window) and check that it still lands in the inbox with DKIM passing. Prod is still on Brevo, so this shows that nothing broke.
 
 ## Phase 3: staging on Resend (Patrick, with Claude, then a week's soak)
