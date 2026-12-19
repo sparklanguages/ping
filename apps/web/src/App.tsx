@@ -23,10 +23,25 @@ import { call } from './lib/api-client';
 import { authClient } from './lib/auth-client';
 import { tokenFromHash } from './lib/link-token';
 import { createQueryClient } from './lib/query-client';
+import { restartFromSearch, restartMessage } from './lib/sign-in-error';
 import { createAppRouter } from './router';
 import { SignIn } from './SignIn';
 
 const router = createAppRouter();
+
+/**
+ * Why the invite page sent the person to sign in, read once per page load: the invite
+ * page's One-time password step timed out or ran out of sends (#154). The query is
+ * removed, so a reload doesn't say it again. App forgets it once someone signs in.
+ */
+const initialRestartError = (() => {
+  const restart = restartFromSearch(window.location.search);
+  if (!restart) return null;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('restart');
+  window.history.replaceState(window.history.state, '', url);
+  return restartMessage(restart);
+})();
 
 /**
  * The page a reset or email-change link, or the sign-in page's "Forgot password?" link,
@@ -62,6 +77,9 @@ export function App() {
   const [answered, setAnswered] = useState(false);
   if (!isPending && !answered) setAnswered(true);
   const loading = !answered;
+  // Shown on the first sign-in page only: after signing out, the page starts clean.
+  const [restartError, setRestartError] = useState(initialRestartError);
+  if (session && restartError) setRestartError(null);
   // An invite link opens the set-password page, signed in or not. It sits outside the
   // router on purpose: the router lives inside the signed-in app (one per Staff member),
   // and this page comes before anyone is signed in, like SignIn. Accepting signs the new
@@ -95,7 +113,7 @@ export function App() {
         // Keyed by Staff member: a new person gets a new, empty cache.
         <SignedIn key={session.user.id} onUnauthenticated={() => void refetch()} />
       ) : (
-        <SignIn />
+        <SignIn initialError={restartError} />
       )}
     </QueryClientProvider>
   );

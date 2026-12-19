@@ -13,32 +13,68 @@ export function signInErrorMessage(error: { status: number; code?: string | unde
   return 'Something went wrong. Try again.';
 }
 
-/** What the One-time password step does with a refusal: show it, or go back to the password. */
-export type OneTimePasswordRefusal = { message: string; restart: boolean };
+/**
+ * Why the One-time password step went back to the password step: a fixed key, so the
+ * invite page can carry it to the sign-in page in the URL without carrying any text.
+ */
+export type SignInRestart = 'timed-out' | 'send-limit';
+
+const RESTART_MESSAGES: Record<SignInRestart, string> = {
+  'timed-out': 'Your sign-in timed out. Sign in again.',
+  'send-limit': 'No more one-time passwords for this sign-in. Sign in again to get a new one.',
+};
+
+/** What the sign-in page says after the One-time password step went back to it. */
+export function restartMessage(restart: SignInRestart): string {
+  return RESTART_MESSAGES[restart];
+}
+
+const RESTART_PARAM = 'restart';
+
+/** The sign-in page, saying why when the One-time password step went back to it. */
+export function signInRestartUrl(restart?: SignInRestart): string {
+  return restart ? `/?${new URLSearchParams({ [RESTART_PARAM]: restart })}` : '/';
+}
+
+/** The restart a sign-in page URL's query names, or null for anything but a known key. */
+export function restartFromSearch(search: string): SignInRestart | null {
+  const value = new URLSearchParams(search).get(RESTART_PARAM);
+  return value !== null && isRestart(value) ? value : null;
+}
+
+function isRestart(value: string): value is SignInRestart {
+  return Object.hasOwn(RESTART_MESSAGES, value);
+}
+
+/**
+ * What the One-time password step does with a refusal: show it and stay (`restart` null),
+ * or go back to the password step.
+ */
+export type OneTimePasswordRefusal = { message: string; restart: SignInRestart | null };
 
 /** Better Auth's and Ping's codes for a refused One-time password or send. */
 const ONE_TIME_PASSWORD_REFUSALS: Record<string, OneTimePasswordRefusal> = {
   INVALID_CODE: {
     message: 'That one-time password isn’t right. Check the email and try again.',
-    restart: false,
+    restart: null,
   },
   OTP_HAS_EXPIRED: {
     message: 'That one-time password has expired. Send a new one.',
-    restart: false,
+    restart: null,
   },
   TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: {
     message: 'Too many wrong tries. Send a new one-time password.',
-    restart: false,
+    restart: null,
   },
   ACCOUNT_TEMPORARILY_LOCKED: {
     message: 'Too many wrong one-time passwords. Your account is locked for 15 minutes.',
-    restart: false,
+    restart: null,
   },
   ONE_TIME_PASSWORD_SEND_LIMIT: {
-    message: 'No more one-time passwords for this sign-in. Sign in again to get a new one.',
-    restart: true,
+    message: RESTART_MESSAGES['send-limit'],
+    restart: 'send-limit',
   },
-  INVALID_TWO_FACTOR_COOKIE: { message: 'Your sign-in timed out. Sign in again.', restart: true },
+  INVALID_TWO_FACTOR_COOKIE: { message: RESTART_MESSAGES['timed-out'], restart: 'timed-out' },
 };
 
 /**
@@ -53,13 +89,13 @@ export function oneTimePasswordError(error: {
   if (error.code === 'ONE_TIME_PASSWORD_WAIT') {
     return {
       message: `Wait ${error.retryAfterSeconds ?? ONE_TIME_PASSWORD_SEND_GAP_SECONDS} seconds before sending a new one-time password.`,
-      restart: false,
+      restart: null,
     };
   }
   const known = error.code ? ONE_TIME_PASSWORD_REFUSALS[error.code] : undefined;
   if (known) return known;
   if (error.status === 429) {
-    return { message: 'Too many attempts. Wait a few minutes, then try again.', restart: false };
+    return { message: 'Too many attempts. Wait a few minutes, then try again.', restart: null };
   }
-  return { message: 'Something went wrong. Try again.', restart: false };
+  return { message: 'Something went wrong. Try again.', restart: null };
 }

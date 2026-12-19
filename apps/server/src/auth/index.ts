@@ -22,10 +22,9 @@ import {
 } from './one-time-password';
 import { findStaffForSignIn, isActiveStaff } from './queries';
 import { signInAuditPlugin } from './sign-in-audit';
+import { DEACTIVATED_CODE } from './sign-in-failure';
 
 const SEVEN_DAYS = 60 * 60 * 24 * 7;
-
-const DEACTIVATED_CODE = 'STAFF_MEMBER_DEACTIVATED';
 
 /** What password reset, changing your email and One-time passwords need beyond the database. */
 export type AuthEmailServices = {
@@ -176,7 +175,7 @@ export function createAuth(
     plugins: [
       haveIBeenPwned({ paths: ['/change-password'] }),
       ...(config.signInCodes
-        ? [oneTimePasswordPlugin({ mailer: services.mailer, appUrl: services.appUrl })]
+        ? [oneTimePasswordPlugin(database, { mailer: services.mailer, appUrl: services.appUrl })]
         : []),
       signInAuditPlugin({ database, signInCodes: config.signInCodes }),
     ],
