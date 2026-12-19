@@ -38,7 +38,7 @@ export async function oneTimePasswordFor(email: string, since: number): Promise<
       .reverse();
     for (const name of recent) {
       const mail = await readMail(name);
-      if (mail?.to === email && mail.subject === 'Ping one-time password') {
+      if (mail?.to === email && mail.subject === 'Your Ping sign-in code') {
         const otp = mail.text.split('\n')[0];
         if (otp) return otp;
       }
