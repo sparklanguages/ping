@@ -79,12 +79,12 @@ function uniqueIp(): string {
   return `101.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
 }
 
-/** The One-time password in the latest email to `email`: its first line. */
+/** The One-time password in the latest email to `email`: its 6-digit line. */
 function latestOtp(email: string): string {
   const mail = testApp.mailbox.sent.findLast(
     (sent) => sent.to === email && sent.subject === 'Your Ping sign-in code',
   );
-  const otp = mail?.text.split('\n')[0];
+  const otp = mail?.text.split('\n').find((line) => /^\d{6}$/.test(line));
   if (!otp) throw new Error('No one-time password email was sent to that address');
   return otp;
 }
