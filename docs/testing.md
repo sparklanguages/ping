@@ -29,7 +29,7 @@ Run one file with `pnpm exec vitest run <path>`.
 
 ### Unit tests (`*.test.ts`)
 
-Pure logic only, with no database: permission decisions, validators, text extraction, who gets a Ping, and the front end's pure helpers. Anything that touches SQL is an integration test. There are no React component tests.
+Pure logic only, with no database: permission decisions, validators, text extraction, who gets a Ping, and the front end's pure helpers. Anything that touches SQL is an integration test. There are no React component tests, with one exception: `apps/web/src/route-errors.test.tsx` mounts a router in happy-dom (`// @vitest-environment happy-dom`), because an error boundary only catches in a real DOM render. It checks Ping's error screen and that a route error is reported once.
 
 ### Integration tests (`*.int.test.ts`)
 

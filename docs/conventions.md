@@ -159,7 +159,8 @@ The structure ([ADR 0006](adr/0006-web-data-and-routing.md)):
 | No permission logic beyond hiding controls the Staff member can't use | review only |
 | Screens follow `docs/spec/screens.md` (prototype B2) | review only; Impeccable's detector runs after every edit |
 | A 404 from the API shows "not found", the same for a missing Channel and a hidden one | Playwright |
-| No React component tests. Unit-test pure helpers and routes; Playwright covers the journeys | review only |
+| No React component tests. Unit-test pure helpers and routes; Playwright covers the journeys. The one exception is `route-errors.test.tsx`, which renders in happy-dom because error boundaries need a real render | review only |
+| A route that throws shows Ping's error screen (`route-errors.tsx`) and is reported to Sentry once, with its route; errors outside any route are reported through `createRoot`'s error options (`lib/error-reporting.ts`) | `route-errors.test.tsx` |
 
 Forms ([ADR 0008](adr/0008-forms-on-tanstack-form.md)). Copy `features/channel/CreateChannelDialog.tsx` (with a server call) or `SignIn.tsx` (with one form-level error):
 

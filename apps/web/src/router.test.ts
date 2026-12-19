@@ -7,7 +7,7 @@ const id = '00000000-0000-4000-8000-000000000101';
 
 /** Loads `path` and says which route matched, or that none did. */
 async function resolve(path: string) {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+  const router = createAppRouter({ history: createMemoryHistory({ initialEntries: [path] }) });
   await router.load();
   const matches = router.state.matches;
   const leaf = matches.at(-1);
@@ -24,7 +24,7 @@ async function resolve(path: string) {
  * load whose search the schema rewrites (a default filled in) settles asynchronously.
  */
 function searchOf(path: string) {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+  const router = createAppRouter({ history: createMemoryHistory({ initialEntries: [path] }) });
   const leaf = router.matchRoutes(router.state.location).at(-1);
   return { routeId: leaf?.routeId, search: leaf?.search };
 }
@@ -110,7 +110,7 @@ describe('routes', () => {
 });
 
 describe('isAppPath', () => {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: ['/'] }));
+  const router = createAppRouter({ history: createMemoryHistory({ initialEntries: ['/'] }) });
   const threadId = '00000000-0000-4000-8000-000000000201';
 
   it.each(['/', `/channels/${id}`, `/channels/${id}/threads/${threadId}`, '/saved', '/search'])(

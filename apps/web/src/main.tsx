@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { reportAppError, rootErrorOptions } from './lib/error-reporting';
 import { initSentry } from './lib/sentry';
 import '@fontsource-variable/figtree';
 import './index.css';
@@ -12,7 +13,8 @@ if (!root) {
   throw new Error('Missing #root element');
 }
 
-createRoot(root).render(
+// Errors outside any route; the router reports its own (route-errors.tsx).
+createRoot(root, rootErrorOptions(reportAppError)).render(
   <StrictMode>
     <App />
   </StrictMode>,
