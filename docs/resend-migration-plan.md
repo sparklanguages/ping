@@ -7,7 +7,7 @@ Staging moves first and soaks for a week, while prod stays on Brevo. Prod moves 
 **What makes it safe:**
 
 - **No code change.** The mailer speaks plain SMTP ([email.ts](../apps/server/src/lib/email.ts)), so each step is a change of `SMTP_*` secrets on one app. Rolling back means putting the Brevo values back, and they stay in the vault until the last phase.
-- **Brevo and Resend can sign for the same domain at once.** Brevo's DKIM uses its own selectors and its SPF is on `ping.sparklanguages.com`. Resend's DKIM uses the `resend._domainkey` selector, and its SPF and bounce MX sit behind a CNAME on the `send.` subdomain. Adding Resend's records changes nothing for Brevo, so staging can send through Resend while prod sends through Brevo, both from `no-reply@ping.sparklanguages.com`.
+- **Brevo and Resend can sign for the same domain at once.** Brevo's DKIM uses its own selectors and its SPF is on `ping.sparklanguages.com`. Resend's DKIM uses the `resend._domainkey` selector, and its bounce addresses use CNAMEs on the `send.` and `rsend.` subdomains. Adding Resend's records changes nothing for Brevo, so staging can send through Resend while prod sends through Brevo, both from `no-reply@ping.sparklanguages.com`.
 - **The kill switch still works.** If One-time password emails stop arriving in prod, `fly secrets set SIGN_IN_CODES=off --app bypatrick-ping` lets Staff sign in with their password alone ([platform.md › Email](spec/platform.md#email)).
 
 ## Timing against the Spark cutover
@@ -41,8 +41,8 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
 
 - [x] Add Resend's three records, as its dashboard listed them on 2026-12-19. The names are relative to `sparklanguages.com`, and none of them existed before:
   - TXT `resend._domainkey.ping`: the DKIM key (`p=MIGfMA0…QIDAQAB`), copied from the dashboard;
-  - CNAME `send.ping` to `send.forge.rmta.net`: the Return-Path, where Resend's SPF (`include:_spf.forge.rmta.net`) and bounce MX live;
-  - CNAME `rsend.ping` to `rsend-euw1.forge.rmta.net`.
+  - CNAME `send.ping` to `send.forge.rmta.net`, which carries an SPF (`include:_spf.forge.rmta.net`) and a bounce MX;
+  - CNAME `rsend.ping` to `rsend-euw1.forge.rmta.net`: the Return-Path staging's mail actually used, and where its SPF passes (Amazon SES in `eu-west-1`).
 - [x] Leave Brevo's DKIM CNAMEs, its code TXT, the SPF on `ping` and the DMARC record exactly as they are.
 - [x] Check through public DNS (`dig TXT resend._domainkey.ping.sparklanguages.com`, `dig CNAME send.ping.sparklanguages.com`, `dig CNAME rsend.ping.sparklanguages.com`), then press Verify in Resend until the domain shows as verified.
 - [x] Send a test from prod (an invite to yourself, or a One-time password in a private window) and check that it still lands in the inbox with DKIM passing. Prod is still on Brevo, so this shows that nothing broke. Done 2026-12-19: prod mail still arrives.
@@ -57,10 +57,10 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
   ```
 
 - [ ] Send every email type from `staging.ping.sparklanguages.com` to one `@sparklanguages.com` inbox and one Gmail inbox: an invite, a Resend of that invite, a password reset, an email change (the link goes to the new address), and a One-time password (sign in from a private window). Each one must land in the inbox, not spam or quarantine, and its link must work.
-- [ ] Check each email in Gmail › Show original:
+- [ ] Check each email in Gmail › Show original. The invite and the One-time password passed every item below on 2026-12-19, both in a Gmail inbox; the rest are still to check:
   - **no `List-Unsubscribe` header**, which is what #152 needs;
   - DKIM passes with `d=ping.sparklanguages.com`;
-  - SPF passes, on `send.ping.sparklanguages.com`;
+  - SPF passes, on `rsend.ping.sparklanguages.com`;
   - DMARC passes;
   - the `OTP-Token` header is still there on the One-time password email;
   - the subject starts with `[Staging]`, the sender is `Ping <no-reply@ping.sparklanguages.com>` and there is no Reply-To.
@@ -126,7 +126,7 @@ Do this at a quiet time, with Staff told only if something goes wrong. Have the 
 Screenshot or export first. Change only Ping's records on `ping.sparklanguages.com`, and nothing else in Spark's zone.
 
 - [ ] Delete Brevo's DKIM CNAMEs (Brevo's `._domainkey.ping` selectors) and the Brevo code TXT on `ping`.
-- [ ] Replace the SPF on `ping`, `v=spf1 include:spf.brevo.com ~all`, with `v=spf1 -all`. Nothing sends with `ping.sparklanguages.com` itself as its bounce domain any more: Resend uses `send.ping`, and DMARC's relaxed alignment accepts it.
+- [ ] Replace the SPF on `ping`, `v=spf1 include:spf.brevo.com ~all`, with `v=spf1 -all`. Nothing sends with `ping.sparklanguages.com` itself as its bounce domain any more: Resend uses `rsend.ping`, and DMARC's relaxed alignment accepts it.
 - [ ] Remove Brevo's address from the DMARC `rua`, so reports go only to the Spark mailbox. This is also a good moment for the Spark plan's later visit, moving DMARC to `p=quarantine`, if go-live has been a few weeks ago. It saves a code from Doug.
 - [ ] Check through public DNS. Then send a One-time password from prod and check that DKIM, SPF and DMARC still pass in Show original.
 

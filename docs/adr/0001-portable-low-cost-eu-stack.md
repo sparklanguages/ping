@@ -71,7 +71,7 @@ Ping's emails now go through Resend's SMTP relay instead of Brevo's. This revers
 **What changes.**
 
 - **No code change.** The mailer already speaks plain SMTP. Each app's `SMTP_*` secrets point at Resend instead: `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=587`, `SMTP_USER=resend`, and an API key as `SMTP_PASSWORD`. Staging and prod get one key each, with sending access only.
-- **DNS** on `ping.sparklanguages.com`, at WordPress.com: Resend's DKIM and SPF records replace Brevo's. DMARC stays at `p=none`. Resend also sends from a `send.` subdomain for bounces, so its records go there and don't touch Spark's own mail on `sparklanguages.com`.
+- **DNS** on `ping.sparklanguages.com`, at WordPress.com: Resend's DKIM and SPF records replace Brevo's. DMARC stays at `p=none`. Resend's bounce addresses use the `send.ping` and `rsend.ping` subdomains, so its records don't touch Spark's own mail on `sparklanguages.com`. Resend sends through Amazon SES in Ireland (`eu-west-1`).
 - **Sender:** still `Ping <no-reply@ping.sparklanguages.com>`, with no Reply-To.
 - **Plan:** Resend's free plan, 3,000 emails a month and 100 a day, with one sending domain, shared by staging and prod. Ping sends a few hundred a month at most, about one One-time password per device every 30 days for about 20 Staff, plus invites and resets. Above the cap Resend stops sending rather than billing, so the cost stays €0. A rollout day that invites everyone is the busiest case, and it's still under 100.
 - **Before switching**, a staging email must arrive in a Gmail inbox with no `List-Unsubscribe` header (Gmail › Show original), and score at least 9/10 on mail-tester.com, the same bar as for Brevo.
