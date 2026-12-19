@@ -16,7 +16,7 @@ Ping's server logs lived only in Fly's log stream, whose log search keeps 7 days
 
 - No new vendor, DPA, DPIA entry, CSP origin or cost. Sentry is already EU-region and in the DPA list.
 - Logs are still shipped from inside the 256 MB process, in batches, by the SDK that is already loaded. `Sentry.close` on shutdown flushes the last batch.
-- Few lines exist to ship yet: the start-up line, skipped and failed email sends, and unhandled errors. The sweepers and SSE write nothing to the console today.
+- The lines that ship: the start-up line, skipped and failed email sends, unhandled errors, one line per sweeper run and quota check, and one per live-update stream opened and closed ([#190](https://github.com/sparklanguages/ping/issues/190)). Nothing is logged per live-update event or heartbeat.
 - A line Ping wants kept must be a string in the first argument. Interpolate values into it; never pass an object.
 - The rule that logs never hold message bodies is still kept by the code first: no call site logs a body. The redaction only catches email addresses and failed-query parameters.
 
