@@ -3,17 +3,19 @@
 // here. With no DSN (local dev, tests) Sentry isn't initialised and captureException sends
 // nothing. Tests inject their own function in place of `sendToSentry`.
 import * as Sentry from '@sentry/browser';
+import { isNotFound, isRedirect } from '@tanstack/react-router';
 import type { RootOptions } from 'react-dom/client';
 
 export interface ErrorDetails {
   /** The React component stack, from the error boundary. */
-  componentStack?: string;
+  componentStack?: string | undefined;
   /** The deepest matched route when the error was caught, such as `/channels/$channelId`. */
-  routeId?: string;
+  routeId?: string | undefined;
   /** Every matched route, root first. */
   routeIds?: string[];
 }
 
+/** Sends a caught error somewhere: Sentry in the app, a mock in tests. */
 export type ReportError = (error: unknown, details: ErrorDetails) => void;
 
 const sendToSentry: ReportError = (error, { componentStack, routeId, routeIds }) => {
@@ -26,9 +28,15 @@ const sendToSentry: ReportError = (error, { componentStack, routeId, routeIds })
   });
 };
 
+/** The router's notFound() and redirect() throws: navigation, not errors. */
+export function isNavigation(error: unknown): boolean {
+  return isNotFound(error) || isRedirect(error);
+}
+
 /**
  * Sends each thrown object once. A route error reaches both the router's `onCatch` (with
- * the route) and React's `onCaughtError`; whichever comes first wins.
+ * the route) and React's `onCaughtError`; whichever comes first wins. A thrown primitive
+ * can't be told apart from the next one with the same value, so it is always sent.
  */
 export function reportOnce(send: ReportError): ReportError {
   const sent = new WeakSet<object>();
@@ -45,7 +53,7 @@ export function reportOnce(send: ReportError): ReportError {
 export const reportAppError: ReportError = reportOnce(sendToSentry);
 
 /**
- * `createRoot`'s error options: errors outside any route. Overriding React's defaults
+ * `createRoot`'s error options, for errors outside any route. Overriding React's defaults
  * drops its console logging, so both log as well.
  */
 export function rootErrorOptions(
@@ -53,14 +61,15 @@ export function rootErrorOptions(
 ): Pick<RootOptions, 'onCaughtError' | 'onUncaughtError'> {
   return {
     onCaughtError: (error, { componentStack }) => {
+      if (isNavigation(error)) return;
       console.error(error);
       // React calls this before the boundary's componentDidCatch, where the router reports
       // with the route. Waiting a microtask lets that report win.
-      queueMicrotask(() => report(error, componentStack ? { componentStack } : {}));
+      queueMicrotask(() => report(error, { componentStack }));
     },
     onUncaughtError: (error, { componentStack }) => {
       console.error(error);
-      report(error, componentStack ? { componentStack } : {});
+      report(error, { componentStack });
     },
   };
 }

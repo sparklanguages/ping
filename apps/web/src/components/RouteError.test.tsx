@@ -13,8 +13,8 @@ import {
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type ErrorDetails, reportOnce, rootErrorOptions } from './lib/error-reporting';
-import { routeErrorOptions } from './route-errors';
+import { type ErrorDetails, reportOnce, rootErrorOptions } from '#/lib/error-reporting';
+import { routeErrorOptions } from './RouteError';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;

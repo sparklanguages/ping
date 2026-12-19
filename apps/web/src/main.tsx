@@ -13,7 +13,7 @@ if (!root) {
   throw new Error('Missing #root element');
 }
 
-// Errors outside any route; the router reports its own (route-errors.tsx).
+// Errors outside any route; the router reports its own (components/RouteError.tsx).
 createRoot(root, rootErrorOptions(reportAppError)).render(
   <StrictMode>
     <App />

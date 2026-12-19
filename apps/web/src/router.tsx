@@ -14,6 +14,7 @@ import {
 } from '@tanstack/react-router';
 import { AppShell } from './components/AppShell';
 import { PageNotFound } from './components/NotFound';
+import { routeErrorOptions } from './components/RouteError';
 import { BrowseChannelsPage } from './features/channel/BrowseChannelsPage';
 import { ChannelPage } from './features/channel/ChannelPage';
 import { SearchPage } from './features/search/SearchPage';
@@ -26,8 +27,7 @@ import { StartThreadButton } from './features/thread/StartThreadDialog';
 import { ThreadList } from './features/thread/ThreadList';
 import { ThreadListControls } from './features/thread/ThreadListControls';
 import { ThreadPanel } from './features/thread/ThreadPanel';
-import { type ReportError, reportAppError } from './lib/error-reporting';
-import { routeErrorOptions } from './route-errors';
+import { reportAppError } from './lib/error-reporting';
 
 const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: PageNotFound });
 
@@ -172,21 +172,15 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 /**
- * The browser's router, reporting to Sentry, by default; tests pass a memory history. A
- * route that throws shows Ping's error screen and is reported with the matched routes.
+ * The browser's router by default; tests pass a memory history. A route that throws
+ * shows Ping's error screen and is reported to Sentry with the matched routes.
  */
-export function createAppRouter({
-  history,
-  report = reportAppError,
-}: {
-  history?: RouterHistory;
-  report?: ReportError;
-} = {}) {
+export function createAppRouter(history?: RouterHistory) {
   const router = createRouter({
     routeTree,
     trailingSlash: 'preserve',
     ...(history ? { history } : {}),
-    ...routeErrorOptions(report, (): string[] =>
+    ...routeErrorOptions(reportAppError, (): string[] =>
       router.state.matches.map((match) => match.routeId),
     ),
   });
