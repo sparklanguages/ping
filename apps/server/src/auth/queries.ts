@@ -206,7 +206,8 @@ export async function takeOneTimePasswordSend(
     const [count = 0, last = 0] = (row?.value ?? '0:0').split(':').map(Number);
     if (count >= input.max) return { allowed: false, reason: 'limit' };
     const wait = last + input.gapMs - input.now;
-    if (count > 0 && wait > 0) {
+    // `last`, not `count`: a send given back after a failed email still starts the gap.
+    if (last > 0 && wait > 0) {
       return { allowed: false, reason: 'wait', retryAfterSeconds: Math.ceil(wait / 1000) };
     }
     const value = `${count + 1}:${input.now}`;
@@ -216,6 +217,30 @@ export async function takeOneTimePasswordSend(
       await tx.insert(verification).values({ identifier, value, expiresAt: input.expiresAt });
     }
     return { allowed: true };
+  });
+}
+
+/**
+ * Gives back a send that takeOneTimePasswordSend counted, when the email then failed to go
+ * out: the count drops by one, never below 0. The time of the last send stays, so the gap
+ * before the next send still applies. Does nothing when no send was counted.
+ */
+export async function giveBackOneTimePasswordSend(
+  authDb: Database['authDb'],
+  challenge: string,
+): Promise<void> {
+  const identifier = `2fa-sends-${challenge}`;
+  await authDb.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${identifier}))`);
+    const rows = await tx
+      .select({ id: verification.id, value: verification.value })
+      .from(verification)
+      .where(eq(verification.identifier, identifier));
+    const row = rows[0];
+    if (!row) return;
+    const [count = 0, last = 0] = row.value.split(':').map(Number);
+    const value = `${Math.max(count - 1, 0)}:${last}`;
+    await tx.update(verification).set({ value }).where(eq(verification.id, row.id));
   });
 }
 

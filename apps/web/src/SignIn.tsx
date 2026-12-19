@@ -9,17 +9,18 @@ import { OneTimePasswordStep, sendOneTimePassword } from './components/OneTimePa
 import { FORGOT_PASSWORD_PATH } from './features/password-reset/ForgotPasswordPage';
 import { OFFLINE_MESSAGE } from './lib/api-client';
 import { authClient } from './lib/auth-client';
-import { signInErrorMessage } from './lib/sign-in-error';
+import { restartMessage, signInErrorMessage } from './lib/sign-in-error';
 
 const defaultValues: SignInBody = { email: '', password: '' };
 
 /** Where sign-in is: the password, or the One-time password step after it (#129). */
 type Step = { step: 'password' } | { step: 'one-time-password'; sendError: string | null };
 
-export function SignIn() {
+/** `initialError`: why the page opened, such as the invite page's timed-out sign-in. */
+export function SignIn({ initialError = null }: { initialError?: string | null }) {
   const [step, setStep] = useState<Step>({ step: 'password' });
   // Better Auth's refusal: one message for the whole form, never which field was wrong.
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
 
   if (step.step === 'one-time-password') {
     return (
@@ -27,8 +28,8 @@ export function SignIn() {
         <OneTimePasswordStep
           initialError={step.sendError}
           // Better Auth's client refetches the session, and App shows the signed-in app.
-          onRestart={(message) => {
-            setError(message ?? null);
+          onRestart={(restart) => {
+            setError(restart ? restartMessage(restart) : null);
             setStep({ step: 'password' });
           }}
         />

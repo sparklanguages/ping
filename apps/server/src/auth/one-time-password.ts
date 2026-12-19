@@ -20,7 +20,13 @@ import { twoFactor } from 'better-auth/plugins';
 import type { Database } from '../db';
 import type { Mailer } from '../lib/email';
 import { oneTimePasswordEmail } from '../lib/one-time-password';
-import { type OneTimePasswordSend, takeOneTimePasswordSend } from './queries';
+import { clientIp } from './client-ip';
+import {
+  giveBackOneTimePasswordSend,
+  type OneTimePasswordSend,
+  takeOneTimePasswordSend,
+} from './queries';
+import { recordSignInFailure } from './sign-in-failure';
 
 /** The plugin's challenge cookie, before Better Auth adds its prefix. */
 export const CHALLENGE_COOKIE = 'two_factor';
@@ -51,7 +57,10 @@ export const ONE_TIME_PASSWORD_RATE_LIMITS = {
   '/two-factor/verify-otp': { window: 10 * 60, max: 150 },
 };
 
-export function oneTimePasswordPlugin(services: { mailer: Mailer; appUrl: string }) {
+export function oneTimePasswordPlugin(
+  database: Database,
+  services: { mailer: Mailer; appUrl: string },
+) {
   return twoFactor({
     totpOptions: { disable: true },
     otpOptions: {
@@ -59,11 +68,23 @@ export function oneTimePasswordPlugin(services: { mailer: Mailer; appUrl: string
       // Only a hash is stored: a database read never shows a usable One-time password.
       storeOTP: 'hashed',
       // A failed send is logged by the plugin, which still answers that it was sent (the
-      // issue's known gap). "Send a new one-time password" is the fallback.
-      sendOTP: async ({ user, otp }) => {
-        await services.mailer.send(
-          oneTimePasswordEmail({ to: user.email, otp, appUrl: services.appUrl }),
-        );
+      // known gap from #129). "Send a new one-time password" is the fallback, so the failed
+      // send is given back first: a mail outage doesn't use up the sign-in's sends (#154).
+      sendOTP: async ({ user, otp }, ctx) => {
+        try {
+          await services.mailer.send(
+            oneTimePasswordEmail({ to: user.email, otp, appUrl: services.appUrl }),
+          );
+        } catch (error) {
+          const challenge = ctx
+            ? await ctx.getSignedCookie(
+                ctx.context.createAuthCookie(CHALLENGE_COOKIE).name,
+                ctx.context.secret,
+              )
+            : null;
+          if (challenge) await giveBackOneTimePasswordSend(database.authDb, challenge);
+          throw error;
+        }
       },
     },
   });
@@ -97,7 +118,10 @@ function noChallenge(): APIError {
  * One-time passwords are on.
  *
  * Both routes need a sign-in challenge: without one, the plugin would let a signed-in
- * session mail itself One-time passwords. A send must also come at least
+ * session mail itself One-time passwords. A check refused for that is audited here, with
+ * reason `no_challenge`, because no plugin's after hook runs once this hook throws. It
+ * names the Staff member when the challenge timed out but is still stored. A send must
+ * also come at least
  * ONE_TIME_PASSWORD_SEND_GAP_SECONDS after the last one for that challenge, and there are at
  * most ONE_TIME_PASSWORDS_PER_SIGN_IN.
  */
@@ -106,9 +130,19 @@ export function oneTimePasswordBeforeHook(database: Database) {
     if (ctx.path !== '/two-factor/send-otp' && ctx.path !== '/two-factor/verify-otp') return;
     const cookie = ctx.context.createAuthCookie(CHALLENGE_COOKIE);
     const challenge = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
-    if (!challenge) throw noChallenge();
-    const found = await ctx.context.internalAdapter.findVerificationValue(challenge);
-    if (!found || found.expiresAt.getTime() <= Date.now()) throw noChallenge();
+    const found = challenge
+      ? await ctx.context.internalAdapter.findVerificationValue(challenge)
+      : null;
+    if (!challenge || !found || found.expiresAt.getTime() <= Date.now()) {
+      if (ctx.path === '/two-factor/verify-otp') {
+        await recordSignInFailure(database, {
+          staffId: found?.value,
+          ip: clientIp(ctx.request?.headers ?? ctx.headers),
+          reason: 'no_challenge',
+        });
+      }
+      throw noChallenge();
+    }
     if (ctx.path !== '/two-factor/send-otp') return;
     const result = await takeOneTimePasswordSend(database.authDb, {
       challenge,
