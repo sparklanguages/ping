@@ -30,7 +30,7 @@ The alternative is to stage Resend's SMTP values instead of Brevo's at cutover s
 - [x] Accept Resend's DPA in Spark's name, and save a copy with the others (2026-12-19).
 - [x] Add Patrick's own address as a second recipient for account and billing alerts (2026-12-19).
 - [x] Add the domain `ping.sparklanguages.com` (2026-12-19): region Ireland (`eu-west-1`), custom Return-Path `send`, no tracking subdomain, and open and click tracking **off**. Ping wants neither.
-- [ ] Create two API keys with **sending access** only, restricted to that domain: `ping-staging` and `ping-prod`. Save both in the vault. Resend shows a key only once.
+- [x] Create two API keys with **sending access** only, restricted to that domain: `ping-staging` and `ping-prod`. Save both in the vault. Resend shows a key only once. Done 2026-12-19.
 - [x] Note the exact DNS records Resend lists for the domain. Phase 2 adds them as they are (2026-12-19).
 
 ## Phase 2: DNS, sitting 1 (Patrick, with a code from Doug, 20 minutes)
@@ -45,7 +45,7 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
   - CNAME `rsend.ping` to `rsend-euw1.forge.rmta.net`.
 - [x] Leave Brevo's DKIM CNAMEs, its code TXT, the SPF on `ping` and the DMARC record exactly as they are.
 - [x] Check through public DNS (`dig TXT resend._domainkey.ping.sparklanguages.com`, `dig CNAME send.ping.sparklanguages.com`, `dig CNAME rsend.ping.sparklanguages.com`), then press Verify in Resend until the domain shows as verified.
-- [ ] Send a test from prod (an invite to yourself, or a One-time password in a private window) and check that it still lands in the inbox with DKIM passing. Prod is still on Brevo, so this shows that nothing broke.
+- [x] Send a test from prod (an invite to yourself, or a One-time password in a private window) and check that it still lands in the inbox with DKIM passing. Prod is still on Brevo, so this shows that nothing broke. Done 2026-12-19: prod mail still arrives.
 
 ## Phase 3: staging on Resend (Patrick, with Claude, then a week's soak)
 
