@@ -67,6 +67,7 @@ export function liveRoutes({ auth, database }: { auth: Auth; database: Database 
       return new Promise<void>((resolve) => {
         const disconnect = liveHub.connect(
           {
+            label: `staff ${staffId}`,
             receive,
             send,
             heartbeat: () =>
