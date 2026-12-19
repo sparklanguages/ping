@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scrubSentryBreadcrumb, scrubSentryEvent } from './sentry-scrub';
+import { scrubSentryBreadcrumb, scrubSentryEvent, scrubSentryLog } from './sentry-scrub';
 
 describe('scrubSentryEvent', () => {
   it('drops request bodies, cookies, query strings and credential headers', () => {
@@ -96,5 +96,47 @@ describe('scrubSentryEvent', () => {
 
   it('leaves an event with nothing to scrub alone', () => {
     expect(scrubSentryEvent({ message: 'plain' })).toEqual({ message: 'plain' });
+  });
+});
+
+describe('scrubSentryLog', () => {
+  it('redacts email addresses in the log line', () => {
+    const log = scrubSentryLog({ level: 'info', message: 'Invite sent to anna@example.org' });
+    expect(log).toEqual({ level: 'info', message: 'Invite sent to [email]', attributes: {} });
+  });
+
+  it('redacts the bound values of a failed query, which can be message bodies', () => {
+    const log = scrubSentryLog({
+      level: 'error',
+      message: 'Failed query: insert into "thread_response" values ($1)\nparams: Secret body text',
+    });
+    expect(log.message).toBe(
+      'Failed query: insert into "thread_response" values ($1)\nparams: [redacted]',
+    );
+  });
+
+  it("drops console arguments and the scope's user email and name", () => {
+    const log = scrubSentryLog({
+      level: 'warn',
+      message: 'saving [email]',
+      attributes: {
+        'sentry.origin': 'auto.log.console',
+        'sentry.environment': 'production',
+        'sentry.release': 'abc123',
+        'sentry.message.template': 'saving %s',
+        'sentry.message.parameter.0': 'anna@example.org',
+        'sentry.message.parameter.1': { body: 'Secret body text' },
+        'user.id': 'staff-1',
+        'user.email': 'anna@example.org',
+        'user.name': 'Anna',
+        body: 'Secret body text',
+      },
+    });
+    expect(log.attributes).toEqual({
+      'sentry.origin': 'auto.log.console',
+      'sentry.environment': 'production',
+      'sentry.release': 'abc123',
+      'user.id': 'staff-1',
+    });
   });
 });

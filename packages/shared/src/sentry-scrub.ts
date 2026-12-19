@@ -116,3 +116,22 @@ export function scrubSentryBreadcrumb<B extends { message?: string; data?: unkno
   if (breadcrumb.message !== undefined) scrubbed.message = redactSensitiveText(breadcrumb.message);
   return scrubbed;
 }
+
+type ScrubbableLog = { message: unknown; attributes?: Record<string, unknown> };
+
+/** Log attributes that carry the SDK's own metadata, never what the code logged. */
+function isMetadataAttribute(key: string): boolean {
+  return key === 'user.id' || (key.startsWith('sentry.') && !key.startsWith('sentry.message.'));
+}
+
+/**
+ * Sentry's beforeSendLog for the server. Redacts the log line, and keeps only the SDK's own
+ * attributes: console arguments (`sentry.message.*`) and the scope's user email and name
+ * are dropped, as anything else attached to the line.
+ */
+export function scrubSentryLog<L extends ScrubbableLog>(log: L): L {
+  const attributes = Object.fromEntries(
+    Object.entries(log.attributes ?? {}).filter(([key]) => isMetadataAttribute(key)),
+  );
+  return { ...log, message: redactSensitiveText(String(log.message)), attributes };
+}

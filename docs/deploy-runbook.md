@@ -335,6 +335,14 @@ Every deploy uploads the SPA's and the server's source maps to Sentry from the i
 
 If an upload fails, the deploy fails at the image build, before anything changes on Fly. A `401` means the token is wrong or revoked: rotate it.
 
+## Server logs
+
+The server's console lines also go to Sentry Logs, kept for 30 days, so an incident can be read after Fly's 7-day log search has dropped it ([ADR 0012](adr/0012-server-logs-in-sentry-logs.md)). Only the text of each line ships, with email addresses and failed-query parameters redacted.
+
+**Read them:** in Sentry, open **Explore › Logs**, and filter on `environment:production` or `environment:staging`. Each line carries the deployed commit as `release`. Live tailing stays `fly logs --app <app>`.
+
+**Check it on staging** after the first deploy with this change: the server's start-up line, "Ping server listening on …", shows up in Explore › Logs under `environment:staging` within a minute.
+
 ## Monthly
 
 On the first of each month:

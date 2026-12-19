@@ -134,6 +134,7 @@ export {
   SENTRY_DATA_COLLECTION,
   scrubSentryBreadcrumb,
   scrubSentryEvent,
+  scrubSentryLog,
 } from './sentry-scrub';
 export {
   type AcceptInviteBody,
