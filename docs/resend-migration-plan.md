@@ -20,16 +20,16 @@ The alternative is to stage Resend's SMTP values instead of Brevo's at cutover s
 
 ## Phase 0: before starting
 
-- [ ] ADR 0001's amendment is merged (commit `fc40417`).
-- [ ] Doug knows about the new vendor: free plan, no cost, and the email text and Staff email addresses are held in the US under Resend's DPA. A Thread in "Development of Ping" is enough.
+- [x] ADR 0001's amendment is merged, with this plan in [#193](https://github.com/sparklanguages/ping/pull/193).
+- [x] Doug knows about the new vendor (2026-12-19): free plan, no cost, and the email text and Staff email addresses are held in the US under Resend's DPA. A Thread in "Development of Ping" is enough.
 - [x] Choose the timing (above): after the Spark cutover's go/no-go (2026-12-19).
 
 ## Phase 1: the Resend account (Patrick, 30 minutes)
 
-- [ ] Create the account with the Spark mailbox. Use a passkey or email codes for two-step sign-in, not an authenticator app (Spark plan, Phase 0). Save the login and recovery codes in the Spark vault.
-- [ ] Accept Resend's DPA in Spark's name, and save a copy with the others.
-- [ ] Add Patrick's own address as a second recipient for account and billing alerts, if Resend allows it.
-- [ ] Add the domain `ping.sparklanguages.com`. If Resend offers a sending region, pick the EU one. Keep open and click tracking **off**; Ping wants neither.
+- [x] Create the account with the Spark mailbox (2026-12-19). Use a passkey or email codes for two-step sign-in, not an authenticator app (Spark plan, Phase 0). Save the login and recovery codes in the Spark vault.
+- [x] Accept Resend's DPA in Spark's name, and save a copy with the others (2026-12-19).
+- [x] Add Patrick's own address as a second recipient for account and billing alerts (2026-12-19).
+- [ ] Add the domain `ping.sparklanguages.com`: region Ireland (`eu-west-1`), custom Return-Path `send`, no tracking subdomain, and open and click tracking **off**. Ping wants neither.
 - [ ] Create two API keys with **sending access** only, restricted to that domain: `ping-staging` and `ping-prod`. Save both in the vault. Resend shows a key only once.
 - [ ] Note the exact DNS records Resend lists for the domain. Phase 2 adds them as they are.
 
