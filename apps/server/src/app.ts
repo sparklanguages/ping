@@ -27,6 +27,7 @@ import { setLiveErrorReporter } from './lib/sse/publish';
 import { liveRoutes } from './lib/sse/routes';
 import type { Storage } from './lib/storage/storage';
 import { noStoreOnApi, securityHeaders } from './security-headers';
+import { type ForwardToSentry, sentryTunnelRoutes } from './sentry-tunnel';
 import type { SystemActions } from './system-actions';
 
 /** The request an unhandled error came from: its route, never its data. */
@@ -56,8 +57,10 @@ type AppOptions = {
   formerOrigins?: string[];
   /** Which deployment this is. On staging the SPA's title and top bar say so. */
   environment?: PingEnvironment;
-  /** When set, the SPA reports to Sentry, and the CSP allows Sentry's ingest origin. */
+  /** When set, the SPA reports to Sentry, through the tunnel at POST /api/monitoring. */
   sentry?: SentrySettings;
+  /** How the tunnel reaches Sentry's ingest. Defaults to fetch; tests pass a fake. */
+  forwardToSentry?: ForwardToSentry;
   /** Called with every unhandled error (Sentry, in production). */
   captureError?: (error: unknown, route: ErrorRoute) => void;
   /**
@@ -77,9 +80,9 @@ function escapeAttribute(value: string): string {
 
 /**
  * index.html with what it learns at runtime, so one image serves staging and prod: the
- * Sentry settings as meta tags (an inline script would break the CSP), and on staging a
- * "(Staging)" title and a ping-environment meta tag the SPA reads for its label, and the
- * former origins whose links open in place.
+ * Sentry settings and the deployed release as meta tags (an inline script would break the
+ * CSP), and on staging a "(Staging)" title and a ping-environment meta tag the SPA reads
+ * for its label, and the former origins whose links open in place.
  */
 function withRuntimeHead(
   indexHtml: string,
@@ -95,6 +98,9 @@ function withRuntimeHead(
     meta +=
       `<meta name="sentry-dsn" content="${escapeAttribute(sentry.dsn)}">` +
       `<meta name="sentry-environment" content="${escapeAttribute(sentry.environment)}">`;
+    if (sentry.release) {
+      meta += `<meta name="sentry-release" content="${escapeAttribute(sentry.release)}">`;
+    }
   }
   if (formerOrigins?.length) {
     meta += `<meta name="ping-former-origins" content="${escapeAttribute(formerOrigins.join(','))}">`;
@@ -123,7 +129,7 @@ export function createApp(options: AppOptions) {
   const app = new Hono()
     .use(
       '/*',
-      securityHeaders({ sentryDsn: options.sentry?.dsn, storageOrigin: options.storage?.origin }),
+      securityHeaders({ storageOrigin: options.storage?.origin }),
       csrf({ origin: options.trustedOrigins }),
       noStoreOnApi,
     )
@@ -146,6 +152,7 @@ export function createApp(options: AppOptions) {
     .route('/api/channels/:channelId/attachments', addAttachmentRoutes(options))
     .route('/api/attachments', attachmentRoutes(options))
     .route('/api/live', liveRoutes(options))
+    .route('/api/monitoring', sentryTunnelRoutes(options))
     .route(
       '/api/staff',
       staffRoutes({
@@ -172,11 +179,12 @@ export function createApp(options: AppOptions) {
   // Typed errors and Hono's own (a malformed JSON body, the Origin check) become their
   // status and one envelope the UI can show, and aren't reported. Anything else is a bug: a
   // bare 500, reported. The log line leaves out the error's message, which can hold email
-  // addresses or a failed query's parameters. Sentry gets the scrubbed error.
+  // addresses or a failed query's parameters. Sentry gets the scrubbed error. Both name the
+  // route's pattern, not the path, which can hold a token (the log line goes to Sentry Logs).
   app.onError((error, c) => {
     const known = errorResponse(error);
     if (known) return c.json(known.body, known.status);
-    const route: ErrorRoute = { method: c.req.method, path: c.req.path };
+    const route: ErrorRoute = { method: c.req.method, path: c.req.routePath };
     options.captureError?.(error, route);
     console.error(`Unhandled ${error.name} on ${route.method} ${route.path}`);
     return c.text('Internal Server Error', 500);
@@ -205,8 +213,20 @@ export function createApp(options: AppOptions) {
         ? c.html(indexHtml)
         : next(),
     );
+    // Source maps go to Sentry at build time and never out to the browser. A local build
+    // keeps them in dist, and without this the SPA fallback would answer 200. Any case, since
+    // macOS's file system would serve main.js.map for main.js.MAP.
+    app.use('/*', async (c, next) =>
+      c.req.path.toLowerCase().endsWith('.map') ? c.notFound() : next(),
+    );
     app.use('/*', serveStatic({ root: options.webDistDir }));
-    app.get('*', (c) => (c.req.path.startsWith('/api/') ? c.notFound() : c.html(indexHtml)));
+    // Client-side routes get index.html. Unknown API paths and assets this build doesn't have
+    // (a chunk asked for by a tab left open from the last deploy) get a 404, not the SPA.
+    app.get('*', (c) =>
+      c.req.path.startsWith('/api/') || c.req.path.startsWith('/assets/')
+        ? c.notFound()
+        : c.html(indexHtml),
+    );
   }
 
   return app;

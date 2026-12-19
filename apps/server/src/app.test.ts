@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HTTPException } from 'hono/http-exception';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { createAuth } from './auth';
 import { createDatabase } from './db';
@@ -84,6 +84,20 @@ describe('serving the built SPA', () => {
     expect(await res.text()).toContain('<title>Ping</title>');
   });
 
+  it('answers 404 for an asset that is not in the build, not with the SPA', async () => {
+    // A tab left open from the last deploy asks for a chunk this build doesn't have. HTML with
+    // a 200 would surface as a MIME-type error, not as a missing file.
+    const res = await createApp({
+      auth,
+      database,
+      trustedOrigins,
+      invites,
+      webDistDir: builtSpa(),
+    }).request('/assets/index-OLDHASH.js');
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toContain('<title>Ping</title>');
+  });
+
   it('does not answer unknown API paths with the SPA', async () => {
     const res = await createApp({
       auth,
@@ -136,11 +150,11 @@ describe('security headers', () => {
     expect(res.headers.get('strict-transport-security')).toContain('max-age=');
   });
 
-  it('allows Sentry as the only third-party origin', async () => {
+  it('keeps connections same-origin with Sentry on: the SPA reports through the tunnel', async () => {
     const res = await createApp({ auth, database, trustedOrigins, invites, sentry }).request(
       '/healthz',
     );
-    expect(csp(res).get('connect-src')).toBe("'self' https://o42.ingest.de.sentry.io");
+    expect(csp(res).get('connect-src')).toBe("'self'");
     expect(csp(res).get('script-src')).toBe("'self'");
   });
 
@@ -178,7 +192,28 @@ describe('security headers', () => {
       webDistDir: builtSpa(),
     }).request('/channels/123');
     expect(csp(res).get('default-src')).toBe("'self'");
-    expect(csp(res).get('connect-src')).toBe("'self' https://o42.ingest.de.sentry.io");
+    expect(csp(res).get('connect-src')).toBe("'self'");
+  });
+});
+
+describe('source maps', () => {
+  // The maps go to Sentry at build time. Served, they would hand anyone Ping's source.
+  it.each([
+    ['present', '/assets/main.js.map'],
+    ['absent', '/assets/other.js.map'],
+    ['asked for in capitals', '/assets/main.js.MAP'],
+  ])('answers 404 for a map that is %s', async (_, path) => {
+    const dir = builtSpa();
+    writeFileSync(join(dir, 'assets', 'main.js.map'), '{"version":3}');
+    const res = await createApp({
+      auth,
+      database,
+      trustedOrigins,
+      invites,
+      webDistDir: dir,
+    }).request(path);
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toContain('version');
   });
 });
 
@@ -202,6 +237,32 @@ describe('Sentry settings for the SPA', () => {
       expect(html).toContain('<title>Ping</title>');
     },
   );
+
+  it('puts the release in, so the SPA and the server report the same deploy', async () => {
+    const res = await createApp({
+      auth,
+      database,
+      trustedOrigins,
+      invites,
+      sentry: { ...sentry, release: '1621e95caee043a533da01c7340be1e81e961bb3' },
+      webDistDir: builtSpa(),
+    }).request('/');
+    expect(await res.text()).toContain(
+      '<meta name="sentry-release" content="1621e95caee043a533da01c7340be1e81e961bb3">',
+    );
+  });
+
+  it('leaves the release out when there is none', async () => {
+    const res = await createApp({
+      auth,
+      database,
+      trustedOrigins,
+      invites,
+      sentry,
+      webDistDir: builtSpa(),
+    }).request('/');
+    expect(await res.text()).not.toContain('sentry-release');
+  });
 
   it('leaves them out when Sentry is off', async () => {
     const res = await createApp({
@@ -355,6 +416,29 @@ describe('errors', () => {
     expect(res.status).toBe(500);
     expect(await res.text()).toBe('Internal Server Error');
     expect(reported).toEqual([boom]);
+  });
+
+  it('logs and reports the route pattern, never the path, which can hold a token', async () => {
+    const routes: unknown[] = [];
+    const app = createApp({
+      auth,
+      database,
+      trustedOrigins,
+      invites,
+      captureError: (_error, route) => routes.push(route),
+    });
+    app.get('/api/test-only/throw/:token', () => {
+      throw new Error('boom');
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await app.request('/api/test-only/throw/secret-token');
+      expect(res.status).toBe(500);
+      expect(logged).toHaveBeenCalledWith('Unhandled Error on GET /api/test-only/throw/:token');
+      expect(routes).toEqual([{ method: 'GET', path: '/api/test-only/throw/:token' }]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it('answers 401 to a Channel route with no session, without touching the database', async () => {

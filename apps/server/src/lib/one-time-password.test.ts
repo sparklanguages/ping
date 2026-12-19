@@ -20,12 +20,18 @@ function visibleText(html: string): string {
 describe('oneTimePasswordEmail', () => {
   it('has the subject, with no One-time password in it (subjects show on lock screens)', () => {
     expect(mail.to).toBe('rosa@example.com');
-    expect(mail.subject).toBe('Ping one-time password');
+    expect(mail.subject).toBe('Your Ping sign-in code');
   });
 
-  it('puts the One-time password alone on the first line, leading zero kept', () => {
-    expect(mail.text.split('\n')[0]).toBe('012345');
-    expect(visibleText(mail.html).split('\n')[0]).toBe('012345');
+  it('calls the One-time password a code, the word Gmail may look for (#152)', () => {
+    expect(mail.subject).toMatch(/\bcode\b/);
+  });
+
+  it('introduces the One-time password with a sentence naming a code, as login emails Gmail recognises do (#152)', () => {
+    const textLines = mail.text.split('\n').filter(Boolean);
+    const htmlLines = visibleText(mail.html).split('\n').filter(Boolean);
+    expect(textLines.slice(0, 2)).toEqual(['Use this code to sign in to Ping:', '012345']);
+    expect(htmlLines.slice(0, 2)).toEqual(['Use this code to sign in to Ping:', '012345']);
   });
 
   it('gives the text and HTML parts the same content in the same order', () => {
@@ -33,15 +39,15 @@ describe('oneTimePasswordEmail', () => {
     const htmlLines = visibleText(mail.html).split('\n').filter(Boolean);
     expect(htmlLines).toEqual(textLines);
     expect(textLines).toEqual([
+      'Use this code to sign in to Ping:',
       '012345',
-      'Use this one-time password to sign in to Ping.',
       'It stops working ten minutes after it was sent.',
       expect.stringContaining('change your password'),
     ]);
   });
 
   it('contains no other numbers, in either part', () => {
-    const rest = (lines: string) => lines.split('\n').slice(1).join('\n');
+    const rest = (lines: string) => lines.replace('012345', '');
     expect(rest(mail.text)).not.toMatch(/\d/);
     expect(rest(visibleText(mail.html))).not.toMatch(/\d/);
     expect(mail.subject).not.toMatch(/\d/);
@@ -49,7 +55,7 @@ describe('oneTimePasswordEmail', () => {
 
   it('shows the One-time password as large, spaced text in the HTML, never an image', () => {
     expect(mail.html).not.toContain('<img');
-    expect(mail.html).toMatch(/^<p style="[^"]*font-size:[^"]*letter-spacing:[^"]*">012345<\/p>/);
+    expect(mail.html).toMatch(/<p style="[^"]*font-size:[^"]*letter-spacing:[^"]*">012345<\/p>/);
   });
 
   it('sends an OTP-Token header with the app’s origin', () => {

@@ -159,6 +159,36 @@ describe('readConfig › Sentry', () => {
     ).toThrow('production or staging');
   });
 
+  const withSentry = {
+    ...production,
+    SENTRY_DSN: 'https://abc@o42.ingest.de.sentry.io/7',
+    SENTRY_ENVIRONMENT: 'staging',
+  };
+  const sha = '1621e95caee043a533da01c7340be1e81e961bb3';
+
+  it('reports the deployed commit as the release, from the image Fly runs', () => {
+    const config = readConfig({
+      ...withSentry,
+      FLY_IMAGE_REF: `registry.fly.io/bypatrick-ping-staging:${sha}`,
+    });
+    expect(config.sentry?.release).toBe(sha);
+  });
+
+  it('has no release locally, where Fly sets no image', () => {
+    expect(readConfig(withSentry).sentry).not.toHaveProperty('release');
+  });
+
+  it.each([
+    [
+      'a deploy without --image-label',
+      'registry.fly.io/bypatrick-ping:deployment-01H9RK9EYO9PGNBYAKGXSHV0PH',
+    ],
+    ['an image without a tag', 'registry.fly.io/bypatrick-ping'],
+    ['a digest', `registry.fly.io/bypatrick-ping@sha256:${'a'.repeat(64)}`],
+  ])('has no release for %s, and still boots', (_, ref) => {
+    expect(readConfig({ ...withSentry, FLY_IMAGE_REF: ref }).sentry).not.toHaveProperty('release');
+  });
+
   it('refuses a DSN outside Sentry’s EU region', () => {
     expect(() =>
       readConfig({
@@ -271,6 +301,74 @@ describe('readConfig › EMAIL_OUTBOX_DIR', () => {
   it('is refused outside local, where email holds real One-time passwords', () => {
     expect(() => readConfig({ ...production, EMAIL_OUTBOX_DIR: '/tmp/outbox' })).toThrow(
       'EMAIL_OUTBOX_DIR',
+    );
+  });
+});
+
+describe('readConfig › monitoring', () => {
+  const heartbeat = 'https://uptime.betterstack.com/api/v1/heartbeat/abc123';
+
+  it('is empty when unset, so prod boots before the secrets are set', () => {
+    expect(readConfig(production).monitoring).toEqual({ heartbeats: {} });
+    expect(readConfig({}).monitoring).toEqual({ heartbeats: {} });
+  });
+
+  it('reads the heartbeat URLs and Neon access in prod', () => {
+    const config = readConfig({
+      ...production,
+      HEARTBEAT_PENDING_UPLOAD_SWEEP_URL: `${heartbeat}/1`,
+      HEARTBEAT_FILE_SWEEP_URL: `${heartbeat}/2`,
+      HEARTBEAT_AUDIT_RETENTION_SWEEP_URL: `${heartbeat}/3`,
+      HEARTBEAT_QUOTA_CHECK_URL: `${heartbeat}/4`,
+      NEON_API_KEY: 'neon-key',
+      NEON_PROJECT_ID: 'calm-river-123',
+      NEON_BACKUP_SCHEDULE: 'on',
+    });
+    expect(config.monitoring).toEqual({
+      heartbeats: {
+        pendingUploadSweep: `${heartbeat}/1`,
+        fileSweep: `${heartbeat}/2`,
+        auditRetentionSweep: `${heartbeat}/3`,
+        quotaCheck: `${heartbeat}/4`,
+      },
+      neon: { apiKey: 'neon-key', projectId: 'calm-river-123', backupSchedule: true },
+    });
+  });
+
+  it('leaves the snapshot check off until NEON_BACKUP_SCHEDULE is on', () => {
+    const config = readConfig({ ...production, NEON_API_KEY: 'k', NEON_PROJECT_ID: 'p' });
+    expect(config.monitoring.neon?.backupSchedule).toBe(false);
+    expect(() =>
+      readConfig({
+        ...production,
+        NEON_API_KEY: 'k',
+        NEON_PROJECT_ID: 'p',
+        NEON_BACKUP_SCHEDULE: 'yes',
+      }),
+    ).toThrow('NEON_BACKUP_SCHEDULE');
+  });
+
+  it('refuses heartbeats and Neon access on staging, which sends no heartbeats', () => {
+    const staging = { ...production, PING_ENVIRONMENT: 'staging' };
+    expect(() => readConfig({ ...staging, HEARTBEAT_FILE_SWEEP_URL: heartbeat })).toThrow(
+      'prod only',
+    );
+  });
+
+  it('ignores Neon access outside prod, since neonctl reads the same NEON_API_KEY', () => {
+    const neon = { NEON_API_KEY: 'neon-key', NEON_PROJECT_ID: 'calm-river-123' };
+    expect(readConfig(neon).monitoring).toEqual({ heartbeats: {} });
+    expect(readConfig({ ...production, PING_ENVIRONMENT: 'staging', ...neon }).monitoring).toEqual({
+      heartbeats: {},
+    });
+  });
+
+  it('refuses a heartbeat that is not https, and half the Neon settings', () => {
+    expect(() =>
+      readConfig({ ...production, HEARTBEAT_QUOTA_CHECK_URL: 'http://example.com/hb' }),
+    ).toThrow('HEARTBEAT_QUOTA_CHECK_URL must be an https URL');
+    expect(() => readConfig({ ...production, NEON_API_KEY: 'neon-key' })).toThrow(
+      'NEON_API_KEY and NEON_PROJECT_ID',
     );
   });
 });

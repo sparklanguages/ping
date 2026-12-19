@@ -5,16 +5,23 @@
 import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { Database } from '../db';
-import type { SignInFailureReason } from '../db/schema';
 import { clientIp } from './client-ip';
-import { CHALLENGE_COOKIE } from './one-time-password';
+import { challengeId } from './one-time-password';
 import { deleteTrustedDevices, findUserIdByEmail, insertAuditEvent } from './queries';
+import { recordSignInFailure, signInFailureReason } from './sign-in-failure';
 
 const AUDITED_PATHS = new Set(['/sign-in/email', '/two-factor/verify-otp']);
 const PASSWORD_PATHS = new Set(['/change-password', '/reset-password']);
 
 /** Whose reset a /reset-password request is, read by the before hook while the token exists. */
 const resetStaffIds = new WeakMap<object, string>();
+
+/**
+ * Whose sign-in challenge a /two-factor/verify-otp request checks, read by the before hook:
+ * a correct One-time password uses the challenge up before the session is refused (a
+ * Deactivated Staff member), so the after hook can't read it then.
+ */
+const challengeStaffIds = new WeakMap<object, string>();
 
 export function signInAuditPlugin(options: {
   database: Database;
@@ -35,21 +42,6 @@ export function signInAuditPlugin(options: {
     );
   }
 
-  async function recordFailure(
-    staffId: string | undefined,
-    ip: string | null,
-    reason: SignInFailureReason,
-  ) {
-    await database.withAnonymousTx((tx) =>
-      insertAuditEvent(tx, {
-        kind: 'sign_in_failed',
-        targetStaffId: staffId ?? null,
-        ipAddress: ip,
-        reason,
-      }),
-    );
-  }
-
   return {
     id: 'ping-sign-in-audit',
     hooks: {
@@ -65,6 +57,15 @@ export function signInAuditPlugin(options: {
             if (found) resetStaffIds.set(ctx.context, found.value);
           }),
         },
+        {
+          matcher: (ctx) => ctx.path === '/two-factor/verify-otp',
+          handler: createAuthMiddleware(async (ctx) => {
+            const challenge = await challengeId(ctx);
+            if (!challenge) return;
+            const found = await ctx.context.internalAdapter.findVerificationValue(challenge);
+            if (found) challengeStaffIds.set(ctx.context, found.value);
+          }),
+        },
       ],
       after: [
         {
@@ -72,7 +73,9 @@ export function signInAuditPlugin(options: {
           handler: createAuthMiddleware(async (ctx) => {
             const ip = clientIp(ctx.request?.headers ?? ctx.headers);
             const newSession = ctx.context.newSession;
-            const failed = isAPIError(ctx.context.returned);
+            const returned = ctx.context.returned;
+            const failed = isAPIError(returned);
+            const code = failed ? refusalCode(returned.body) : undefined;
 
             // An audit insert that fails makes the sign-in fail loudly too, even though the
             // session row exists: a sign-in with no audit record is worse than a retry.
@@ -85,13 +88,11 @@ export function signInAuditPlugin(options: {
             }
 
             if (ctx.path === '/two-factor/verify-otp') {
-              // The challenge is still there after a wrong One-time password.
-              const cookie = ctx.context.createAuthCookie(CHALLENGE_COOKIE);
-              const challenge = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
-              const found = challenge
-                ? await ctx.context.internalAdapter.findVerificationValue(challenge)
-                : null;
-              await recordFailure(found?.value, ip, 'code');
+              await recordSignInFailure(database, {
+                staffId: challengeStaffIds.get(ctx.context),
+                ip,
+                reason: signInFailureReason('one-time-password', code),
+              });
               return;
             }
 
@@ -101,7 +102,11 @@ export function signInAuditPlugin(options: {
             // Failed: record the matched Staff member's ID when there is one. Never the email.
             const email = typeof ctx.body?.email === 'string' ? ctx.body.email : '';
             const matchedId = email ? await findUserIdByEmail(database.authDb, email) : undefined;
-            await recordFailure(matchedId, ip, 'password');
+            await recordSignInFailure(database, {
+              staffId: matchedId,
+              ip,
+              reason: signInFailureReason('password', code),
+            });
           }),
         },
         {
@@ -121,4 +126,10 @@ export function signInAuditPlugin(options: {
       ],
     },
   } satisfies BetterAuthPlugin;
+}
+
+/** The code in a refusal's body, when it has one. */
+function refusalCode(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || !('code' in body)) return undefined;
+  return typeof body.code === 'string' ? body.code : undefined;
 }

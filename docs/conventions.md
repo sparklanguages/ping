@@ -1,6 +1,6 @@
 # Code conventions
 
-How code in Ping is written. This file is the single source: the path-scoped files in `.claude/rules/` only point here. Decided in [Which code conventions and lint rules does agent-written code follow?](https://github.com/Patchalv/ping/issues/19#issuecomment-6866693803) and first applied in [Exemplar: create a Channel and open it](https://github.com/Patchalv/ping/issues/31).
+How code in Ping is written. This file is the single source: the path-scoped files in `.claude/rules/` only point here. Decided in [Which code conventions and lint rules does agent-written code follow?](https://github.com/sparklanguages/ping/issues/19#issuecomment-6866693803) and first applied in [Exemplar: create a Channel and open it](https://github.com/sparklanguages/ping/issues/31).
 
 Where a tool can check a rule, the tool checks it. Each rule below names its tool. A rule marked **review only** has no tool behind it, so reviewers check it by hand.
 
@@ -56,7 +56,7 @@ apps/server/src/
   system-actions/  the only owner of the ping_system pool and the only caller of system functions (ADR 0004)
   features/<channel|thread|thread-response|mention|ping|saved|mute|search|attachment|staff|section>/
                    routes.ts, queries.ts, colocated tests
-  lib/             errors, validation, email, storage/ (the S3 client for Attachments), sse/ (live updates: the hub, publish() and GET /api/live)
+  lib/             errors, validation, email, storage/ (the S3 client for Attachments), sse/ (live updates: the hub, publish() and GET /api/live), monitoring/ (heartbeats, the Neon API reader and the quota thresholds)
   test/            permission-matrix/, rls/, the catalog guard, route coverage
 apps/web/src/
   router.tsx       the routes (TanStack Router)
@@ -91,7 +91,7 @@ Every route in `features/<name>/routes.ts` follows the same steps, in this order
 | Do all the route's database work in one `withActorTx(c, (ctx) => …)`. It sets `app.staff_id`, reads the actor's role in the same transaction (401 when Deactivated), and passes queries one `{ tx, actor }`, so the two never disagree. Two exceptions: the live-update stream (`GET /api/live`) opens with one `withActorTx`, then checks each event in a short transaction of its own, so none stays open on the stream; and a route that sends an email (an invite, Resend, an email-change link) sends it after its transaction commits, so SMTP never holds a pooled connection open, then records the outcome (an email-change link also stores its token's hash in Better Auth's tables first) in a second `withActorTx`. | review only; ESLint (`no-floating-promises`) for the awaits |
 | Call a `require…` helper from `permissions/` inside `withActorTx`, before returning or changing anything, even when every actor is allowed. A route that needs the row to decide (reading a Channel needs its visibility) loads it first. Keep permission logic out of routes | review only; the permission matrix catches wrong answers |
 | Throw errors, never return them: `NotFoundError`, `ForbiddenError`, `ConflictError`, `ValidationError`, `UnauthenticatedError`. Routes never set an error status | ESLint (`no-restricted-syntax` on `c.json` with a 4xx or 5xx); `app.test.ts` covers the mapping |
-| Every error answers in one envelope, `{ error: { code, message, issues? } }`. A `ValidationError` lists every failing field as `issues: [{ path, message }]`. Hono's own errors (a malformed body, the Origin check) and unknown `/api` paths use the same envelope. Better Auth's routes keep their own | `app.test.ts` |
+| Every error answers in one envelope, `{ error: { code, message, issues? } }`. A `ValidationError` lists every failing field as `issues: [{ path, message }]`. Hono's own errors (a malformed body, the Origin check) and unknown `/api` paths use the same envelope. Better Auth's routes keep their own, and the Sentry tunnel (`POST /api/monitoring`) passes on Sentry's own status and rate-limit headers with no body, because the SDK reads them to back off | `app.test.ts` |
 | An unknown error is a bare 500 and goes to Sentry. Typed errors are never reported | `app.test.ts` |
 | 404 when the actor can't see the Channel (a Private channel they aren't in, Admins included); 403 when they can see it but can't act | the permission matrix |
 | Every change calls `publish()` from `lib/sse/publish.ts` after its transaction commits, with a kind and IDs, never content | the publish-coverage check (`test/publish-coverage.int.test.ts`) for the call; review for after-commit and no content |
@@ -159,7 +159,8 @@ The structure ([ADR 0006](adr/0006-web-data-and-routing.md)):
 | No permission logic beyond hiding controls the Staff member can't use | review only |
 | Screens follow `docs/spec/screens.md` (prototype B2) | review only; Impeccable's detector runs after every edit |
 | A 404 from the API shows "not found", the same for a missing Channel and a hidden one | Playwright |
-| No React component tests. Unit-test pure helpers and routes; Playwright covers the journeys | review only |
+| No React component tests. Unit-test pure helpers and routes; Playwright covers the journeys. The one exception is `components/RouteError.test.tsx`, which renders in happy-dom because error boundaries need a real render | review only |
+| A route that throws shows Ping's error screen (`components/RouteError.tsx`) and is reported to Sentry once, with its route; errors outside any route are reported through `createRoot`'s error options (`lib/error-reporting.ts`) | `components/RouteError.test.tsx` |
 
 Forms ([ADR 0008](adr/0008-forms-on-tanstack-form.md)). Copy `features/channel/CreateChannelDialog.tsx` (with a server call) or `SignIn.tsx` (with one form-level error):
 

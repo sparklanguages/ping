@@ -1,12 +1,18 @@
 // The One-time password email (#129). Gmail's mobile apps sometimes offer a "Copy code"
 // button, with no published rule for when, so the email follows the usual advice: one
-// obvious One-time password, alone at the top, and nothing else that looks like one. No
+// obvious One-time password, and nothing else that looks like one. No
 // other numbers anywhere: no IP address, device, time or reference number, which is why it
 // says "ten minutes" in words. It must still work without the button.
+//
+// The subject and the sentence above the One-time password say "code", though the Glossary's
+// term is One-time password: Gmail may only offer the button for an email that names a code,
+// and login emails that get it introduce the code with a sentence like this one (#152). The
+// sign-in screen still says one-time password.
 import { escapeHtml, type MailMessage } from './email';
 
+const INTRO = 'Use this code to sign in to Ping:';
+
 const LINES = [
-  'Use this one-time password to sign in to Ping.',
   'It stops working ten minutes after it was sent.',
   'If you didn’t just try to sign in, someone else has your password: change your password now with “Forgot password?” on the sign-in page, and tell a Ping Admin.',
 ] as const;
@@ -23,9 +29,10 @@ export function oneTimePasswordEmail(input: {
   const origin = new URL(input.appUrl).origin;
   return {
     to: input.to,
-    subject: 'Ping one-time password',
-    text: [input.otp, ...LINES].join('\n\n'),
+    subject: 'Your Ping sign-in code',
+    text: [INTRO, input.otp, ...LINES].join('\n\n'),
     html: [
+      `<p>${escapeHtml(INTRO)}</p>`,
       `<p style="font-size:xx-large;font-weight:bold;letter-spacing:.3em;margin:0">${escapeHtml(input.otp)}</p>`,
       ...LINES.map((line) => `<p>${escapeHtml(line)}</p>`),
     ].join('\n'),

@@ -79,12 +79,12 @@ function uniqueIp(): string {
   return `101.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
 }
 
-/** The One-time password in the latest email to `email`: its first line. */
+/** The One-time password in the latest email to `email`: its 6-digit line. */
 function latestOtp(email: string): string {
   const mail = testApp.mailbox.sent.findLast(
-    (sent) => sent.to === email && sent.subject === 'Ping one-time password',
+    (sent) => sent.to === email && sent.subject === 'Your Ping sign-in code',
   );
-  const otp = mail?.text.split('\n')[0];
+  const otp = mail?.text.split('\n').find((line) => /^\d{6}$/.test(line));
   if (!otp) throw new Error('No one-time password email was sent to that address');
   return otp;
 }
@@ -172,6 +172,15 @@ describe('the password step', () => {
     expect(res.status).toBe(403);
     expect(browser.has('two_factor')).toBe(false);
     expect(testApp.mailbox.sent.some((mail) => mail.to === deactivated.email)).toBe(false);
+    expect(await auditFor(browser.ip)).toEqual([
+      {
+        kind: 'sign_in_failed',
+        actor_id: null,
+        target_staff_id: deactivated.id,
+        reason: 'deactivated',
+        trusted_device: null,
+      },
+    ]);
   });
 });
 
@@ -237,6 +246,74 @@ describe('the One-time password step', () => {
         actor_id: null,
         target_staff_id: member.id,
         reason: 'code',
+        trusted_device: null,
+      },
+    ]);
+  });
+
+  it('refuses a Staff member Deactivated while signing in, and records it with reason deactivated', async () => {
+    const member = await createStaffMember();
+    const admin = await createStaffMember();
+    const browser = new Browser();
+    await browser.signIn(member);
+    await browser.sendOtp();
+    await asOwner((query) =>
+      query('update staff_member set deactivated_at = now(), deactivated_by = $2 where id = $1', [
+        member.id,
+        admin.id,
+      ]),
+    );
+    const res = await browser.verifyOtp(latestOtp(member.email));
+    expect(res.status).toBe(403);
+    expect(await errorCode(res)).toBe('STAFF_MEMBER_DEACTIVATED');
+    expect(browser.has('session_token')).toBe(false);
+    expect(await auditFor(browser.ip)).toEqual([
+      {
+        kind: 'sign_in_failed',
+        actor_id: null,
+        target_staff_id: member.id,
+        reason: 'deactivated',
+        trusted_device: null,
+      },
+    ]);
+  });
+
+  it('records a check with no sign-in in progress with reason no_challenge', async () => {
+    const browser = new Browser();
+    const res = await browser.verifyOtp('123456');
+    expect(res.status).toBe(401);
+    expect(await errorCode(res)).toBe('INVALID_TWO_FACTOR_COOKIE');
+    expect(await auditFor(browser.ip)).toEqual([
+      {
+        kind: 'sign_in_failed',
+        actor_id: null,
+        target_staff_id: null,
+        reason: 'no_challenge',
+        trusted_device: null,
+      },
+    ]);
+  });
+
+  it('records a check after the sign-in timed out with reason no_challenge, naming the Staff member', async () => {
+    const member = await createStaffMember();
+    const browser = new Browser();
+    await browser.signIn(member);
+    await browser.sendOtp();
+    await asOwner((query) =>
+      query(
+        `update verification set expires_at = now() - interval '1 second' where identifier = $1`,
+        [browser.challenge()],
+      ),
+    );
+    const res = await browser.verifyOtp(latestOtp(member.email));
+    expect(res.status).toBe(401);
+    expect(await errorCode(res)).toBe('INVALID_TWO_FACTOR_COOKIE');
+    expect(await auditFor(browser.ip)).toEqual([
+      {
+        kind: 'sign_in_failed',
+        actor_id: null,
+        target_staff_id: member.id,
+        reason: 'no_challenge',
         trusted_device: null,
       },
     ]);
@@ -319,6 +396,15 @@ describe('the One-time password step', () => {
     const res = await next.verifyOtp(latestOtp(member.email));
     expect(res.status).toBe(429);
     expect(await errorCode(res)).toBe('ACCOUNT_TEMPORARILY_LOCKED');
+    expect(await auditFor(next.ip)).toEqual([
+      {
+        kind: 'sign_in_failed',
+        actor_id: null,
+        target_staff_id: member.id,
+        reason: 'locked',
+        trusted_device: null,
+      },
+    ]);
   });
 
   it('needs a sign-in challenge: a signed-in session can’t mail itself One-time passwords', async () => {
@@ -359,6 +445,31 @@ describe('sending a new One-time password', () => {
     // Each new One-time password replaces the last.
     const res = await browser.verifyOtp(latestOtp(member.email));
     expect(res.status).toBe(200);
+  });
+});
+
+describe('a One-time password email that fails to send', () => {
+  it('gives the send back, so it doesn’t use up the sign-in’s 3 sends', async () => {
+    const member = await createStaffMember();
+    const browser = new Browser();
+    await browser.signIn(member);
+    testApp.mailbox.failingTo = member.email;
+    try {
+      // The plugin still answers that it was sent.
+      expect((await browser.sendOtp()).status).toBe(200);
+    } finally {
+      testApp.mailbox.failingTo = undefined;
+    }
+
+    // The 60-second gap still applies after a failed send.
+    expect((await browser.sendOtp()).status).toBe(429);
+    for (let i = 0; i < 3; i++) {
+      await ageSends();
+      expect((await browser.sendOtp()).status).toBe(200);
+    }
+    await ageSends();
+    expect(await errorCode(await browser.sendOtp())).toBe('ONE_TIME_PASSWORD_SEND_LIMIT');
+    expect(testApp.mailbox.sent.filter((mail) => mail.to === member.email)).toHaveLength(3);
   });
 });
 

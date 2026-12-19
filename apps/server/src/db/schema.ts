@@ -614,8 +614,14 @@ export const sectionChannel = pgTable(
   ],
 );
 
-/** Why a sign_in_failed event failed: the password step or the One-time password step. */
-export type SignInFailureReason = 'password' | 'code';
+/**
+ * Why a sign_in_failed event failed: a wrong password, a wrong or used-up One-time
+ * password (`code`), a Deactivated Staff member, an account locked after too many wrong
+ * One-time passwords, a One-time password check with no sign-in in progress
+ * (`no_challenge`: never started, or timed out), or any other refusal.
+ */
+export type SignInFailureReason =
+  'password' | 'code' | 'deactivated' | 'locked' | 'no_challenge' | 'other';
 
 /** Every kind of audit_event. Later slices add the rest. */
 export type AuditEventKind =
@@ -666,7 +672,7 @@ export const auditEvent = pgTable(
     // The Channel a membership change happened in. No foreign key, like target_staff_id.
     channelId: uuid('channel_id'),
     ipAddress: text('ip_address'),
-    // Why a sign-in failed: `password` or `code` (a One-time password). Null otherwise.
+    // Why a sign-in failed (SignInFailureReason). Null otherwise.
     reason: text('reason').$type<SignInFailureReason>(),
     // A sign-in that skipped the One-time password on a trusted device. Null otherwise.
     trustedDevice: boolean('trusted_device'),

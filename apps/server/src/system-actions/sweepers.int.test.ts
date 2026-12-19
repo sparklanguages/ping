@@ -1,12 +1,14 @@
-// The two Attachment sweepers (data-model.md › Housekeeping), as ping_system against this
-// worker's database, with a fake object store. Other tests' rows share the database, so
-// each case checks only its own files.
+// The housekeeping sweepers (data-model.md › Housekeeping) and their heartbeats, as
+// ping_system against this worker's database, with a fake object store. Other tests' rows
+// share the database, so each case checks only its own rows.
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { asOwner, createStaffMember, insertAttachment, testUrls } from '../db/test-support';
+import type { Heartbeat } from '../lib/monitoring/heartbeat';
 import type { Storage } from '../lib/storage/storage';
+import { housekeepingJobs } from './daily-jobs';
 import { createSystemActions, type SystemActions } from './index';
-import { sweepFiles, sweepPendingUploads } from './sweepers';
+import { sweepAuditEvents, sweepFiles, sweepPendingUploads } from './sweepers';
 
 let systemActions: SystemActions;
 beforeAll(() => {
@@ -91,5 +93,196 @@ describe('sweepPendingUploads', () => {
     expect(left).toEqual([recent.id]);
     expect(await queueRow(old.objectKey)).toEqual({ attempts: 0, last_error: null });
     expect(await queueRow(recent.objectKey)).toBeUndefined();
+  });
+});
+
+describe('sweepAuditEvents', () => {
+  it('deletes audit_event rows older than a year and keeps the rest', async () => {
+    const ids = await asOwner(async (query) => {
+      const insert = async (age: string) =>
+        (
+          await query<{ id: string }>(
+            `insert into audit_event (kind, created_at) values ('staff_invited', now() - $1::interval) returning id`,
+            [age],
+          )
+        ).rows[0]?.id;
+      return { old: await insert('366 days'), recent: await insert('364 days') };
+    });
+
+    await sweepAuditEvents({ systemActions });
+
+    const left = await asOwner(async (query) =>
+      (
+        await query<{ id: string }>('select id from audit_event where id = any($1)', [
+          [ids.old, ids.recent],
+        ])
+      ).rows.map((r) => r.id),
+    );
+    expect(left).toEqual([ids.recent]);
+  });
+});
+
+function recordingHeartbeat() {
+  return {
+    succeed: vi.fn(async () => {}),
+    fail: vi.fn(async (_output: string) => {}),
+  } satisfies Heartbeat;
+}
+
+describe('housekeepingJobs', () => {
+  const storage = { ...fakeStorage().storage, totalBytes: async () => 1000 };
+
+  it('pings each sweeper’s heartbeat after a successful run', async () => {
+    const heartbeats = {
+      pendingUploadSweep: recordingHeartbeat(),
+      fileSweep: recordingHeartbeat(),
+      auditRetentionSweep: recordingHeartbeat(),
+    };
+    const jobs = housekeepingJobs({ systemActions, storage, heartbeats });
+    expect(jobs.map((job) => job.name)).toEqual([
+      'pending-upload-sweeper',
+      'file-deletion-sweeper',
+      'audit-event-retention-sweeper',
+    ]);
+    for (const job of jobs) await job.run();
+    for (const heartbeat of Object.values(heartbeats)) {
+      expect(heartbeat.succeed).toHaveBeenCalledTimes(1);
+      expect(heartbeat.fail).not.toHaveBeenCalled();
+    }
+  });
+
+  it('logs one line per sweeper run, with its counts', async () => {
+    const none = recordingHeartbeat();
+    const log = { info: vi.fn((_line: string) => {}), warn: vi.fn((_line: string) => {}) };
+    const jobs = housekeepingJobs({
+      systemActions,
+      storage,
+      heartbeats: { pendingUploadSweep: none, fileSweep: none, auditRetentionSweep: none },
+      log,
+    });
+    for (const job of jobs) await job.run();
+    expect(log.info.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringMatching(/^pending-upload-sweeper: swept \d+ pending Attachments$/),
+      expect.stringMatching(/^file-deletion-sweeper: deleted \d+ files, 0 failed$/),
+      expect.stringMatching(
+        /^audit-event-retention-sweeper: removed \d+ audit events older than a year$/,
+      ),
+    ]);
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it('warns when a file can’t be deleted, with counts and never the key or the error', async () => {
+    const key = randomUUID();
+    // The oldest in the queue, so this sweep takes it whatever else is queued.
+    await asOwner((query) =>
+      query(
+        `insert into pending_file_deletion (object_key, requested_at) values ($1, '2000-01-01')`,
+        [key],
+      ),
+    );
+    try {
+      const none = recordingHeartbeat();
+      const log = { info: vi.fn((_line: string) => {}), warn: vi.fn((_line: string) => {}) };
+      const fileJob = housekeepingJobs({
+        systemActions,
+        storage: { ...fakeStorage(new Set([key])).storage, totalBytes: async () => 0 },
+        heartbeats: { pendingUploadSweep: none, fileSweep: none, auditRetentionSweep: none },
+        log,
+      }).find((job) => job.name === 'file-deletion-sweeper');
+      await fileJob?.run();
+      expect(log.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^file-deletion-sweeper: deleted \d+ files, [1-9]\d* failed$/),
+      );
+    } finally {
+      await asOwner((query) =>
+        query('delete from pending_file_deletion where object_key = $1', [key]),
+      );
+    }
+  });
+
+  it('sends no heartbeat when a sweep fails, so Better Stack alerts when the ping is late', async () => {
+    const broken = createSystemActions(testUrls().system);
+    await broken.close();
+    const heartbeats = {
+      pendingUploadSweep: recordingHeartbeat(),
+      fileSweep: recordingHeartbeat(),
+      auditRetentionSweep: recordingHeartbeat(),
+    };
+    for (const job of housekeepingJobs({ systemActions: broken, storage, heartbeats })) {
+      await expect(job.run()).rejects.toThrow();
+    }
+    for (const heartbeat of Object.values(heartbeats)) {
+      expect(heartbeat.succeed).not.toHaveBeenCalled();
+    }
+  });
+
+  it('skips the file sweeper without storage, and the quota check without its heartbeat', () => {
+    const heartbeat = recordingHeartbeat();
+    const jobs = housekeepingJobs({
+      systemActions,
+      storage: undefined,
+      heartbeats: {
+        pendingUploadSweep: heartbeat,
+        fileSweep: heartbeat,
+        auditRetentionSweep: heartbeat,
+      },
+    });
+    expect(jobs.map((job) => job.name)).toEqual([
+      'pending-upload-sweeper',
+      'audit-event-retention-sweeper',
+    ]);
+  });
+
+  it('fails the quota check’s heartbeat with every breach, and passes it when all is well', async () => {
+    const quotaJob = (
+      neonStorageBytes: number,
+      usage = async () => ({ storageBytes: neonStorageBytes, computeSeconds: 0 }),
+    ) => {
+      const heartbeat = recordingHeartbeat();
+      const none = recordingHeartbeat();
+      const log = { info: vi.fn((_line: string) => {}), warn: vi.fn((_line: string) => {}) };
+      const [job] = housekeepingJobs({
+        systemActions,
+        storage,
+        log,
+        heartbeats: { pendingUploadSweep: none, fileSweep: none, auditRetentionSweep: none },
+        quotaCheck: {
+          heartbeat,
+          neon: {
+            backupSchedule: false,
+            reader: {
+              usage,
+              latestScheduledSnapshot: async () => null,
+            },
+          },
+        },
+      }).filter((candidate) => candidate.name === 'quota-check');
+      return { job, heartbeat, log };
+    };
+
+    const quiet = quotaJob(1000);
+    await quiet.job?.run();
+    expect(quiet.heartbeat.succeed).toHaveBeenCalledTimes(1);
+    expect(quiet.heartbeat.fail).not.toHaveBeenCalled();
+    expect(quiet.log.info).toHaveBeenCalledWith(
+      'quota-check: every reading is under its threshold',
+    );
+
+    const full = quotaJob(0.9e9);
+    await full.job?.run();
+    expect(full.heartbeat.succeed).not.toHaveBeenCalled();
+    expect(full.heartbeat.fail).toHaveBeenCalledWith(expect.stringContaining('Neon storage'));
+    expect(full.log.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^quota-check: \d+ problems: .*Neon storage/),
+    );
+
+    const unreadable = quotaJob(0, async () => {
+      throw new Error('fetch failed for https://console.neon.tech/api/v2/projects/secret');
+    });
+    await unreadable.job?.run();
+    expect(unreadable.heartbeat.fail).toHaveBeenCalledWith(expect.stringContaining('https://'));
+    const [warning] = unreadable.log.warn.mock.calls[0] ?? [];
+    expect(warning).toContain("Couldn't read Neon usage");
+    expect(warning).not.toContain('https://');
   });
 });

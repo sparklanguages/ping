@@ -1,6 +1,6 @@
 # Screens
 
-Ping uses a channel-first layout modelled on Slack: prototype variant **B2** in `prototypes/ping-screens/index.html` on the throwaway branch [`prototype/ping-screens`](https://github.com/Patchalv/ping/tree/prototype/ping-screens/prototypes/ping-screens). Open that file for the look; this page is the written contract. Variants A, B and C on the same branch are for reference only.
+Ping uses a channel-first layout modelled on Slack: prototype variant **B2** in `prototypes/ping-screens/index.html` on the throwaway branch [`prototype/ping-screens`](https://github.com/sparklanguages/ping/tree/prototype/ping-screens/prototypes/ping-screens). Open that file for the look; this page is the written contract. Variants A, B and C on the same branch are for reference only.
 
 Product principles behind the layout: clearing Pings and working through Saved on a laptop takes as few steps as possible, and a Thread can be read and answered from a phone without effort.
 
@@ -26,7 +26,8 @@ Dark, on the left, from top to bottom:
 
 Rules:
 
-- The sidebar lists only Channels you're a member of. Public channels you haven't joined are reached through search or Browse channels, which lists every Public channel with a Join button. This keeps the sidebar usable with hundreds of Channels.
+- The sidebar lists only Channels you're a member of, and never an Archived channel. Public channels you haven't joined are reached through search or Browse channels, which lists every Public channel with a Join button. This keeps the sidebar usable with hundreds of Channels.
+- Archiving a Channel takes it out of every member's sidebar at once, from their Sections and the default Channels section. It's still reached through search, Pings, Saved or a link. Unarchiving puts it back in the Section it was in.
 - A Channel with Pings shows in bold with a count. A muted Channel's count is grey.
 - A Private channel shows a lock icon.
 - Sections are personal: you create, name, reorder and collapse your own, and nobody else sees them. A collapsed Section still shows any of its Channels that have Pings.
@@ -140,11 +141,11 @@ Source: the [plan review](README.md#changes-from-the-plan-review).
 ## Other flows
 
 - **Sign-in**, **forgot password** and **set password** (from an invite or reset link) pages.
-- **One-time password step** ([#129](https://github.com/Patchalv/ping/issues/129)), after a correct password when `SIGN_IN_CODES` is on, and after setting a password from an invite: "Check your email", one input (`autocomplete="one-time-code"`, numeric keyboard, pasted spaces stripped) that submits itself once 6 digits are in, **Trust this device for 30 days** (ticked), **Send a new one-time password** with its countdown, and **Use a different account** back to the password. It never shows the email address. A wrong, expired or used-up One-time password and a locked account each say what to do; an expired sign-in goes back to the password.
+- **One-time password step** ([#129](https://github.com/sparklanguages/ping/issues/129)), after a correct password when `SIGN_IN_CODES` is on, and after setting a password from an invite: "Check your email", one input (`autocomplete="one-time-code"`, numeric keyboard, pasted spaces stripped) that submits itself once 6 digits are in, **Trust this device for 30 days** (ticked), **Send a new one-time password** with its countdown, and **Use a different account** back to the password. It never shows the email address. A wrong, expired or used-up One-time password and a locked account each say what to do; an expired sign-in, or the last send for it, goes back to the password and says why. From an invite, that means the sign-in page, which shows the same message once (the invite page passes a fixed key, `?restart=timed-out` or `?restart=send-limit`, and the sign-in page removes it).
 - **Accepting an invite** lands the new Staff member on **Browse channels**.
 - **Create channel:** name, description and visibility.
 - **Changing your email** sends a link to the new address, and the change takes effect when you open it. A link an Admin asked for opens the same page.
 - **Leaving as the last active Channel admin** is stopped with an explanation (see [product.md](product.md#members-and-channel-admins)).
 - **Deleting a Thread that has other people's Thread Responses** asks for confirmation and says how many Thread Responses will be deleted.
 
-Source: [How should Ping's inbox, Channel and Thread screens look on laptop and phone?](https://github.com/Patchalv/ping/issues/8#issuecomment-6862576413)
+Source: [How should Ping's inbox, Channel and Thread screens look on laptop and phone?](https://github.com/sparklanguages/ping/issues/8#issuecomment-6862576413)

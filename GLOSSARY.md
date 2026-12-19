@@ -29,7 +29,7 @@ _Avoid_: Deleted, baja
 ## Signing in
 
 **One-time password**:
-A 6-digit number Ping emails to a Staff member after they enter a correct password, which they enter to finish signing in. It works once, for ten minutes. Every Staff member gets one, except on a Trusted device. "OTP" is fine in code and docs.
+A 6-digit number Ping emails to a Staff member after they enter a correct password, which they enter to finish signing in. It works once, for ten minutes. Every Staff member gets one, except on a Trusted device. "OTP" is fine in code and docs. One exception: the email that carries it calls it a "sign-in code", because Gmail may only offer its "Copy code" button for an email that names a code (#152).
 _Avoid_: Code, sign-in code, verification code, 2FA
 
 **Trusted device**:

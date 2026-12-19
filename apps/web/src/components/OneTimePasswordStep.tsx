@@ -13,7 +13,7 @@ import { useAppForm } from '#/components/form';
 import { Button } from '#/components/ui/button';
 import { OFFLINE_MESSAGE } from '#/lib/api-client';
 import { authClient } from '#/lib/auth-client';
-import { oneTimePasswordError } from '#/lib/sign-in-error';
+import { oneTimePasswordError, type SignInRestart } from '#/lib/sign-in-error';
 
 const defaultValues: OneTimePasswordBody = { code: '', trustDevice: true };
 
@@ -55,7 +55,7 @@ function useSecondsUntil(until: number): number {
  * The One-time password step after a correct password (screens.md › Sign-in, #129). The
  * caller has already sent the first One-time password. A correct one signs the Staff member
  * in: Better Auth's client then refetches the session. `onRestart` goes back to the
- * password step, with a message when the sign-in challenge is gone.
+ * password step, saying why when the sign-in challenge is gone.
  */
 export function OneTimePasswordStep({
   initialError,
@@ -66,7 +66,7 @@ export function OneTimePasswordStep({
   initialError: string | null;
   /** After a correct One-time password, beyond the session refetch. */
   onSignedIn?(): void;
-  onRestart(message?: string): void;
+  onRestart(restart?: SignInRestart): void;
 }) {
   const [error, setError] = useState<string | null>(initialError);
   // No countdown when the first send failed: there is nothing to wait for. The server
@@ -91,7 +91,7 @@ export function OneTimePasswordStep({
           return;
         }
         const refusal = oneTimePasswordError(refused);
-        if (refusal.restart) onRestart(refusal.message);
+        if (refusal.restart) onRestart(refusal.restart);
         else setError(refusal.message);
       } catch {
         setError(OFFLINE_MESSAGE);
