@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { oneTimePasswordError, signInErrorMessage } from './sign-in-error';
+import {
+  oneTimePasswordError,
+  restartFromSearch,
+  restartMessage,
+  signInErrorMessage,
+  signInRestartUrl,
+} from './sign-in-error';
 
 describe('signInErrorMessage', () => {
   it('says the email or password is wrong, without saying which', () => {
@@ -41,7 +47,7 @@ describe('oneTimePasswordError', () => {
   ])('explains %s and stays on the step', (_, status, code, message) => {
     const refusal = oneTimePasswordError({ status, code });
     expect(refusal.message).toContain(message);
-    expect(refusal.restart).toBe(false);
+    expect(refusal.restart).toBeNull();
   });
 
   it('says how long to wait before sending another', () => {
@@ -49,15 +55,15 @@ describe('oneTimePasswordError', () => {
       oneTimePasswordError({ status: 429, code: 'ONE_TIME_PASSWORD_WAIT', retryAfterSeconds: 42 }),
     ).toEqual({
       message: 'Wait 42 seconds before sending a new one-time password.',
-      restart: false,
+      restart: null,
     });
   });
 
   it.each([
-    ['an expired sign-in challenge', 401, 'INVALID_TWO_FACTOR_COOKIE'],
-    ['the last send for this sign-in', 429, 'ONE_TIME_PASSWORD_SEND_LIMIT'],
-  ])('goes back to the password step after %s', (_, status, code) => {
-    expect(oneTimePasswordError({ status, code }).restart).toBe(true);
+    ['an expired sign-in challenge', 401, 'INVALID_TWO_FACTOR_COOKIE', 'timed-out'],
+    ['the last send for this sign-in', 429, 'ONE_TIME_PASSWORD_SEND_LIMIT', 'send-limit'],
+  ])('goes back to the password step after %s', (_, status, code, restart) => {
+    expect(oneTimePasswordError({ status, code }).restart).toBe(restart);
   });
 
   it('asks the person to wait when the rate limiter refuses', () => {
@@ -65,4 +71,25 @@ describe('oneTimePasswordError', () => {
       'Too many attempts. Wait a few minutes, then try again.',
     );
   });
+});
+
+describe('carrying a restart to the sign-in page', () => {
+  it('puts a fixed key in the URL, and reads it back as its message', () => {
+    const url = signInRestartUrl('timed-out');
+    expect(url).toBe('/?restart=timed-out');
+    const restart = restartFromSearch(new URL(url, 'https://ping.test').search);
+    expect(restart).toBe('timed-out');
+    expect(restart && restartMessage(restart)).toBe('Your sign-in timed out. Sign in again.');
+  });
+
+  it('goes to the plain sign-in page with no restart', () => {
+    expect(signInRestartUrl()).toBe('/');
+  });
+
+  it.each([[''], ['?restart='], ['?restart=Your%20account%20was%20hacked'], ['?other=timed-out']])(
+    'ignores anything but a known key: %s',
+    (search) => {
+      expect(restartFromSearch(search)).toBeNull();
+    },
+  );
 });
