@@ -14,7 +14,7 @@ import {
 } from '@tanstack/react-router';
 import { AppShell } from './components/AppShell';
 import { PageNotFound } from './components/NotFound';
-import { routeErrorOptions } from './components/RouteError';
+import { RouteError, reportRouteErrors } from './components/RouteError';
 import { BrowseChannelsPage } from './features/channel/BrowseChannelsPage';
 import { ChannelPage } from './features/channel/ChannelPage';
 import { SearchPage } from './features/search/SearchPage';
@@ -173,17 +173,16 @@ const routeTree = rootRoute.addChildren([
 
 /**
  * The browser's router by default; tests pass a memory history. A route that throws
- * shows Ping's error screen and is reported to Sentry with the matched routes.
+ * shows Ping's error screen and is reported to Sentry with its route ID.
  */
 export function createAppRouter(history?: RouterHistory) {
   const router = createRouter({
     routeTree,
     trailingSlash: 'preserve',
     ...(history ? { history } : {}),
-    ...routeErrorOptions(reportAppError, (): string[] =>
-      router.state.matches.map((match) => match.routeId),
-    ),
+    defaultErrorComponent: RouteError,
   });
+  reportRouteErrors(router, reportAppError);
   return router;
 }
 

@@ -9,22 +9,17 @@ import type { RootOptions } from 'react-dom/client';
 export interface ErrorDetails {
   /** The React component stack, from the error boundary. */
   componentStack?: string | undefined;
-  /** The deepest matched route when the error was caught, such as `/channels/$channelId`. */
+  /** The route whose error boundary caught it, such as `/channels/$channelId`. */
   routeId?: string | undefined;
-  /** Every matched route, root first. */
-  routeIds?: string[];
 }
 
 /** Sends a caught error somewhere: Sentry in the app, a mock in tests. */
 export type ReportError = (error: unknown, details: ErrorDetails) => void;
 
-const sendToSentry: ReportError = (error, { componentStack, routeId, routeIds }) => {
+const sendToSentry: ReportError = (error, { componentStack, routeId }) => {
   Sentry.captureException(error, {
     ...(routeId ? { tags: { route: routeId } } : {}),
-    contexts: {
-      ...(componentStack ? { react: { componentStack } } : {}),
-      ...(routeIds ? { router: { routeIds } } : {}),
-    },
+    ...(componentStack ? { contexts: { react: { componentStack } } } : {}),
   });
 };
 

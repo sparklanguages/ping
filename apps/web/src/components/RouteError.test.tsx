@@ -14,7 +14,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ErrorDetails, reportOnce, rootErrorOptions } from '#/lib/error-reporting';
-import { routeErrorOptions } from './RouteError';
+import { RouteError, reportRouteErrors } from './RouteError';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -38,8 +38,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Mounts a router whose `/broken` route throws while `broken.on` is true. */
-async function mountBrokenRoute(send: (error: unknown, details: ErrorDetails) => void) {
+/**
+ * Mounts a router at `path`, wired as `createAppRouter` wires it. Its `/broken` route throws
+ * while `broken.on` is true, and has a child route, `/broken/child`.
+ */
+async function mountBrokenRoute(
+  send: (error: unknown, details: ErrorDetails) => void,
+  path = '/broken',
+) {
   const report = reportOnce(send);
   const broken = { on: true };
   const rootRoute = createRootRoute({ component: Outlet });
@@ -48,14 +54,25 @@ async function mountBrokenRoute(send: (error: unknown, details: ErrorDetails) =>
     path: '/broken',
     component: () => {
       if (broken.on) throw new Error('The Thread list fell over');
-      return <p>Threads</p>;
+      return (
+        <>
+          <p>Threads</p>
+          <Outlet />
+        </>
+      );
     },
   });
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([brokenRoute]),
-    history: createMemoryHistory({ initialEntries: ['/broken'] }),
-    ...routeErrorOptions(report, (): string[] => router.state.matches.map((m) => m.routeId)),
+  const childRoute = createRoute({
+    getParentRoute: () => brokenRoute,
+    path: 'child',
+    component: () => <p>Child</p>,
   });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([brokenRoute.addChildren([childRoute])]),
+    history: createMemoryHistory({ initialEntries: [path] }),
+    defaultErrorComponent: RouteError,
+  });
+  reportRouteErrors(router, report);
   await act(async () => {
     root = createRoot(container, rootErrorOptions(report));
     root.render(<RouterProvider router={router} />);
@@ -74,6 +91,14 @@ describe('a route that throws', () => {
     expect(error.message).toBe('The Thread list fell over');
     expect(details.routeId).toBe('/broken');
     expect(details.componentStack).toEqual(expect.any(String));
+  });
+
+  it('tags the route that threw, not the deepest one open', async () => {
+    const send = vi.fn();
+    await mountBrokenRoute(send, '/broken/child');
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((send.mock.calls[0] as [Error, ErrorDetails])[1].routeId).toBe('/broken');
   });
 
   it('draws the route again on Try again', async () => {
