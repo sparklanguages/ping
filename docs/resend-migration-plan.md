@@ -14,15 +14,15 @@ Staging moves first and soaks for a week, while prod stays on Brevo. Prod moves 
 
 The [Spark migration](spark-migration-plan.md) cutover (Phase 6, second half of January 2027) moves prod's SMTP from Patrick's Brevo to Spark's Brevo. That change has already been rehearsed.
 
-**Recommended: switch prod to Resend after the cutover's go/no-go.** Cutover day then changes nothing it hasn't already rehearsed. Phases 1–3 below (the Resend account, DNS, and staging on Resend) can run before the cutover. The cost is one more prod secret change later, which takes a few minutes.
+**Decided (2026-12-19): prod switches to Resend after the cutover's go/no-go.** Cutover day then changes nothing it hasn't already rehearsed. Phases 1–3 below (the Resend account, DNS, and staging on Resend) can run before the cutover. The cost is one more prod secret change later, which takes a few minutes.
 
-The alternative is to stage Resend's SMTP values instead of Brevo's at cutover step 2. That saves one prod change, but cutover day then has one more new thing in it. If this route is chosen, update the cutover's step 2 and its rollback values in the Spark plan.
+The alternative is to stage Resend's SMTP values instead of Brevo's at cutover step 2. That would have saved one prod change, but put one more new thing into cutover day, so it was turned down.
 
 ## Phase 0: before starting
 
 - [ ] ADR 0001's amendment is merged (commit `fc40417`).
 - [ ] Doug knows about the new vendor: free plan, no cost, and the email text and Staff email addresses are held in the US under Resend's DPA. A Thread in "Development of Ping" is enough.
-- [ ] Choose the timing (above).
+- [x] Choose the timing (above): after the Spark cutover's go/no-go (2026-12-19).
 
 ## Phase 1: the Resend account (Patrick, 30 minutes)
 
@@ -85,7 +85,7 @@ There's no behaviour change, so the PR can wait, green, until prod switches. Mer
   - [go-live.md](spec/go-live.md): Resend instead of Brevo in both DPA lists, and Resend in the record of processing;
   - [deploy-runbook.md](deploy-runbook.md): the `SMTP_*` row and both `fly secrets set` examples;
   - `README.md`: the `SMTP_*` row;
-  - [spark-migration-plan.md](spark-migration-plan.md): a note under its Brevo section pointing here, and a change to Phase 6 step 2 only if the cutover carries Resend.
+  - [spark-migration-plan.md](spark-migration-plan.md): a note under its Brevo section pointing here. Its cutover stays on Brevo.
 - [ ] `pnpm check` is green, and `git grep -i brevo` leaves only the ADR, the two migration plans and #152's history.
 
 ## Phase 5: prod on Resend (Patrick, a quiet 30 minutes)
