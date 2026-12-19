@@ -8,7 +8,7 @@ Ping's server logs lived only in Fly's log stream, whose log search keeps 7 days
 
 - **Sentry Logs, in the existing `ping` project.** Logs from staging and prod carry the same `environment` and `release` as the errors. Sentry keeps logs for 30 days, and the free plan includes 5 GB a month.
 - **Only the text of a console line ships.** A small integration in `apps/server/src/sentry.ts` wraps `console.log`, `info`, `warn` and `error`, and sends the first argument when it is a string. Further arguments, objects and errors stay in Fly's stream. Sentry's own `consoleLoggingIntegration` was not used, because it serialises every argument into the line, so an object that held a message body would ship.
-- **Redaction before sending.** `beforeSendLog` runs `scrubSentryLog` from `packages/shared/src/sentry-scrub.ts`: the same email and failed-query redaction as Sentry events, and only the SDK's own attributes kept (`sentry.*` metadata and `user.id`, never console arguments or the user's email or name).
+- **Redaction before sending.** `beforeSendLog` runs `scrubSentryLog` from `packages/shared/src/sentry-scrub.ts`: the same email and failed-query redaction as Sentry events, URLs cut before their query string or fragment (Better Auth's warnings can quote a callback URL), and only the SDK's own attributes kept (`sentry.*` metadata and `user.id`, never console arguments or the user's email or name).
 - **The server only, not the CLIs.** `initSentry` ships console lines only when the server asks (`consoleLines: true`). The CLIs, such as `bootstrap-admin`, print things meant for one terminal, like a live invite link, and still report errors.
 - **Staging ships too.** Its volume is tiny and its logs help when a change misbehaves before promotion.
 

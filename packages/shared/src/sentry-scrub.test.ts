@@ -115,6 +115,17 @@ describe('scrubSentryLog', () => {
     );
   });
 
+  it('drops the query string and fragment of any URL in the line, which can carry a token', () => {
+    const log = scrubSentryLog({
+      level: 'warn',
+      message:
+        'Invalid callbackURL: https://ping.example/reset?token=abc123&x=1 then http://a.test/p#t=9.',
+    });
+    expect(log.message).toBe(
+      'Invalid callbackURL: https://ping.example/reset then http://a.test/p',
+    );
+  });
+
   it("drops console arguments and the scope's user email and name", () => {
     const log = scrubSentryLog({
       level: 'warn',

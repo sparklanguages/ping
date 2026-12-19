@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HTTPException } from 'hono/http-exception';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { createAuth } from './auth';
 import { createDatabase } from './db';
@@ -416,6 +416,29 @@ describe('errors', () => {
     expect(res.status).toBe(500);
     expect(await res.text()).toBe('Internal Server Error');
     expect(reported).toEqual([boom]);
+  });
+
+  it('logs and reports the route pattern, never the path, which can hold a token', async () => {
+    const routes: unknown[] = [];
+    const app = createApp({
+      auth,
+      database,
+      trustedOrigins,
+      invites,
+      captureError: (_error, route) => routes.push(route),
+    });
+    app.get('/api/test-only/throw/:token', () => {
+      throw new Error('boom');
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await app.request('/api/test-only/throw/secret-token');
+      expect(res.status).toBe(500);
+      expect(logged).toHaveBeenCalledWith('Unhandled Error on GET /api/test-only/throw/:token');
+      expect(routes).toEqual([{ method: 'GET', path: '/api/test-only/throw/:token' }]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it('answers 401 to a Channel route with no session, without touching the database', async () => {

@@ -37,6 +37,8 @@ function consoleLinesIntegration(): Integration {
           shipping = true;
           try {
             Sentry.logger[CONSOLE_LEVELS[name]](line);
+          } catch {
+            // Logging never throws into the caller: the line is already in Fly's stream.
           } finally {
             shipping = false;
           }

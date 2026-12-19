@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/node';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initSentry } from './sentry';
 
 type Envelope = Parameters<ReturnType<NonNullable<Sentry.NodeOptions['transport']>>['send']>[0];
@@ -67,5 +67,18 @@ describe('server logs in Sentry', () => {
     await Sentry.flush(2000);
 
     expect(shippedLogs(envelopes)).toEqual([]);
+  });
+
+  it('never throws from a console call, even when shipping the line fails', () => {
+    const { transport } = recordingTransport();
+    initSentry(SETTINGS, { consoleLines: true, transport });
+    const failing = vi.spyOn(Sentry.logger, 'error').mockImplementation(() => {
+      throw new Error('capture failed');
+    });
+    try {
+      expect(() => console.error('Password reset email not sent (Error)')).not.toThrow();
+    } finally {
+      failing.mockRestore();
+    }
   });
 });

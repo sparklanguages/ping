@@ -118,6 +118,9 @@ export function scrubSentryBreadcrumb<B extends { message?: string; data?: unkno
   return scrubbed;
 }
 
+/** A URL's query string and fragment, which can carry a token or an email address. */
+const URL_QUERY = /(\bhttps?:\/\/[^\s?#]*)[?#]\S*/gi;
+
 type ScrubbableLog = { message: unknown; attributes?: Record<string, unknown> };
 
 /** Log attributes that carry the SDK's own metadata, never what the code logged. */
@@ -126,7 +129,8 @@ function isMetadataAttribute(key: string): boolean {
 }
 
 /**
- * Sentry's beforeSendLog for the server. Redacts the log line, and keeps only the SDK's own
+ * Sentry's beforeSendLog for the server. Redacts the log line, drops the query string and
+ * fragment of any URL in it, such as one in a Better Auth warning, and keeps only the SDK's own
  * attributes: console arguments (`sentry.message.*`) and the scope's user email and name
  * are dropped, as is anything else attached to the line.
  */
@@ -134,5 +138,6 @@ export function scrubSentryLog<L extends ScrubbableLog>(log: L): L {
   const attributes = Object.fromEntries(
     Object.entries(log.attributes ?? {}).filter(([key]) => isMetadataAttribute(key)),
   );
-  return { ...log, message: redactSensitiveText(String(log.message)), attributes };
+  const message = redactSensitiveText(String(log.message)).replace(URL_QUERY, '$1');
+  return { ...log, message, attributes };
 }

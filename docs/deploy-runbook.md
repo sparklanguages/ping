@@ -337,7 +337,7 @@ If an upload fails, the deploy fails at the image build, before anything changes
 
 ## Server logs
 
-The server's console lines also go to Sentry Logs, kept for 30 days, so an incident can be read after Fly's 7-day log search has dropped it ([ADR 0012](adr/0012-server-logs-in-sentry-logs.md)). Only the text of each line ships, with email addresses and failed-query parameters redacted.
+The server's console lines also go to Sentry Logs, kept for 30 days, so an incident can be read after Fly's 7-day log search has dropped it ([ADR 0012](adr/0012-server-logs-in-sentry-logs.md)). Only the text of each line ships, with email addresses, failed-query parameters and URL query strings redacted.
 
 **Read them:** in Sentry, open **Explore › Logs**, and filter on `environment:production` or `environment:staging`. Each line carries the deployed commit as `release`. Live tailing stays `fly logs --app <app>`.
 

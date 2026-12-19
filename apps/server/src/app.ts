@@ -179,11 +179,12 @@ export function createApp(options: AppOptions) {
   // Typed errors and Hono's own (a malformed JSON body, the Origin check) become their
   // status and one envelope the UI can show, and aren't reported. Anything else is a bug: a
   // bare 500, reported. The log line leaves out the error's message, which can hold email
-  // addresses or a failed query's parameters. Sentry gets the scrubbed error.
+  // addresses or a failed query's parameters. Sentry gets the scrubbed error. Both name the
+  // route's pattern, not the path, which can hold a token (the log line goes to Sentry Logs).
   app.onError((error, c) => {
     const known = errorResponse(error);
     if (known) return c.json(known.body, known.status);
-    const route: ErrorRoute = { method: c.req.method, path: c.req.path };
+    const route: ErrorRoute = { method: c.req.method, path: c.req.routePath };
     options.captureError?.(error, route);
     console.error(`Unhandled ${error.name} on ${route.method} ${route.path}`);
     return c.text('Internal Server Error', 500);
