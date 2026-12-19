@@ -57,14 +57,14 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
   ```
 
 - [ ] Send every email type from `staging.ping.sparklanguages.com` to one `@sparklanguages.com` inbox and one Gmail inbox: an invite, a Resend of that invite, a password reset, an email change (the link goes to the new address), and a One-time password (sign in from a private window). Each one must land in the inbox, not spam or quarantine, and its link must work.
-- [ ] Check each email in Gmail › Show original. The invite and the One-time password passed every item below on 2026-12-19, both in a Gmail inbox; the rest are still to check:
+- [ ] Check each email in Gmail › Show original. The invite (to Gmail and to `spark@sparklanguages.com`) and the One-time password (to Gmail) passed every item below on 2026-12-19, all in the inbox; the other email types are still to check:
   - **no `List-Unsubscribe` header**, which is what #152 needs;
   - DKIM passes with `d=ping.sparklanguages.com`;
   - SPF passes, on `rsend.ping.sparklanguages.com`;
   - DMARC passes;
   - the `OTP-Token` header is still there on the One-time password email;
   - the subject starts with `[Staging]`, the sender is `Ping <no-reply@ping.sparklanguages.com>` and there is no Reply-To.
-- [ ] Send a staging invite to mail-tester.com: it should score at least 9/10. Brevo scored 8.3 because of its tracking pixels.
+- [x] Send a staging invite to mail-tester.com: it should score at least 9/10. Brevo scored 8.3 because of its tracking pixels. Resend scored 10/10 (2026-12-19).
 - [ ] Check that an address not on `EMAIL_ALLOWLIST` is still held, and shows "Email not sent".
 - [ ] Check the failure path. Set a wrong key with `fly secrets set ... SMTP_PASSWORD=wrong`, send an invite, and confirm it shows "Email not sent, Resend" and reaches Sentry without the address. Then set the right key back.
 - [ ] Check #152 itself: open the One-time password email in Gmail's iOS app and see whether "Copy code" appears. Record the result on #152 either way. The switch is worth it for the header alone.
