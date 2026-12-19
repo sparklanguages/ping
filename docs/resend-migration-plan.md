@@ -49,8 +49,8 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
 
 ## Phase 3: staging on Resend (Patrick, with Claude, then a week's soak)
 
-- [ ] Confirm that staging's Brevo SMTP values are in the vault (`ping-staging`, saved 2026-12-18). They are the rollback.
-- [ ] Set staging's secrets. This restarts staging. `EMAIL_FROM` and `EMAIL_ALLOWLIST` stay as they are.
+- [x] Confirm that staging's Brevo SMTP values are in the vault (`ping-staging`, saved 2026-12-18). They are the rollback.
+- [x] Set staging's secrets (2026-12-19). This restarts staging. `EMAIL_FROM` and `EMAIL_ALLOWLIST` stay as they are.
 
   ```bash
   fly secrets set --app bypatrick-ping-staging SMTP_HOST=smtp.resend.com SMTP_PORT=587 SMTP_USER=resend SMTP_PASSWORD='<Resend ping-staging key>'
@@ -67,7 +67,7 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
 - [x] Send a staging invite to mail-tester.com: it should score at least 9/10. Brevo scored 8.3 because of its tracking pixels. Resend scored 10/10 (2026-12-19).
 - [x] ~~Check that an address not on `EMAIL_ALLOWLIST` is still held.~~ Skipped (2026-12-19): the allowlist is checked before SMTP, so the provider can't affect it.
 - [x] ~~Check the failure path.~~ Skipped (2026-12-19): every SMTP error becomes "Email not sent" and a Sentry report whatever the provider, and `routes.int.test.ts` covers it.
-- [ ] Check #152 itself: open the One-time password email in Gmail's iOS app and see whether "Copy code" appears. Record the result on #152 either way. The switch is worth it for the header alone.
+- [x] Check #152 itself: open the One-time password email in Gmail's iOS app and see whether "Copy code" appears. Record the result on #152 either way. The switch is worth it for the header alone. Result (2026-12-19): no "Copy code" button, even without `List-Unsubscribe`.
 - [ ] **Soak for a week.** Use staging as normal, and look at Resend's dashboard for bounces, complaints and the daily count. The free plan allows 100 a day, and staging and prod share it.
 
 **Rollback:** set staging's Brevo values back from the vault with `fly secrets set`.
