@@ -142,6 +142,15 @@ test('a timed-out sign-in from an invite says so on the sign-in page, once', asy
   await expect(page.getByRole('alert')).toHaveText('Your sign-in timed out. Sign in again.');
   expect(new URL(page.url()).search).toBe('');
 
+  // Once she signs in, the message is forgotten: signing out shows a clean page.
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  const since = Date.now();
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('One-time password').fill(await oneTimePasswordFor(email, since));
+  await signOut(page, `Núria ${id}`);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Sign in to Ping' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
