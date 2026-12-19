@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Copy every Attachment file from one R2 bucket to another, then check the two match.
+# Used for the Spark cutover (docs/spark-migration-plan.md, Phase 6 steps 3 and 5, and
+# rollback step 3). Run it in your own terminal: it asks for each bucket's endpoint,
+# name and keys, keeps the keys in this process only, and writes nothing to disk.
+#
+# Run it twice. The first run copies everything; the second copies only what was
+# uploaded in between, so on cutover day it should move a handful of files at most.
+#
+# Each bucket's token can stay scoped to its own bucket: the source needs Object Read,
+# the destination Object Read & Write. Copying never deletes anything at either end.
+set -euo pipefail
+
+command -v rclone >/dev/null || { echo "rclone isn't installed: brew install rclone" >&2; exit 1; }
+# Every remote comes from environment variables, so skip the config file (and its "not found" notice).
+export RCLONE_CONFIG=/dev/null
+
+ask_bucket() {
+  local side=$1 prefix=$2 endpoint bucket key secret
+  echo "== $side bucket =="
+  read -r -p "Endpoint (https://<account_id>.eu.r2.cloudflarestorage.com): " endpoint
+  read -r -p "Bucket name: " bucket
+  read -r -p "Access key ID: " key
+  read -r -s -p "Secret access key (hidden): " secret
+  echo
+  # rclone reads a remote's whole configuration from RCLONE_CONFIG_<NAME>_* variables,
+  # so no config file is created.
+  export "RCLONE_CONFIG_${prefix}_TYPE=s3"
+  export "RCLONE_CONFIG_${prefix}_PROVIDER=Cloudflare"
+  export "RCLONE_CONFIG_${prefix}_ENDPOINT=$endpoint"
+  export "RCLONE_CONFIG_${prefix}_ACCESS_KEY_ID=$key"
+  export "RCLONE_CONFIG_${prefix}_SECRET_ACCESS_KEY=$secret"
+  # The tokens are scoped to one bucket and can't list or create buckets.
+  export "RCLONE_CONFIG_${prefix}_NO_CHECK_BUCKET=true"
+  printf -v "${prefix}_BUCKET" '%s' "$bucket"
+}
+
+ask_bucket "Source (copied from)" SRC
+ask_bucket "Destination (copied to)" DST
+src="SRC:${SRC_BUCKET}"
+dst="DST:${DST_BUCKET}"
+
+echo
+echo "Copying $SRC_BUCKET -> $DST_BUCKET ..."
+rclone copy "$src" "$dst" --stats-one-line --stats 10s -v
+
+echo
+echo "Source:"
+rclone size "$src"
+echo "Destination:"
+rclone size "$dst"
+
+echo
+echo "Checking every source file is in the destination with the same size and MD5 ..."
+# --one-way: the destination may hold more (files uploaded there since), never less.
+if rclone check "$src" "$dst" --one-way; then
+  echo "COPY CHECK PASSED: every file in $SRC_BUCKET is in $DST_BUCKET."
+else
+  echo "COPY CHECK FAILED: see the differences above, then run this again." >&2
+  exit 1
+fi
