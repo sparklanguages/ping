@@ -28,6 +28,8 @@ function shippedLogs(envelopes: Envelope[]) {
   );
 }
 
+const SETTINGS = { dsn: 'https://key@o1.ingest.de.sentry.io/1', environment: 'staging' } as const;
+
 describe('server logs in Sentry', () => {
   afterEach(async () => {
     await Sentry.close();
@@ -35,7 +37,7 @@ describe('server logs in Sentry', () => {
 
   it('ships the text of console lines, without email addresses, message bodies or objects', async () => {
     const { envelopes, transport } = recordingTransport();
-    initSentry({ dsn: 'https://key@o1.ingest.de.sentry.io/1', environment: 'staging' }, transport);
+    initSentry(SETTINGS, { consoleLines: true, transport });
 
     console.info('Invite sent to anna@example.org');
     console.error('Failed query: insert into "thread_response" ($1)\nparams: Secret body text');
@@ -55,5 +57,15 @@ describe('server logs in Sentry', () => {
     const shipped = JSON.stringify(logs);
     expect(shipped).not.toContain('anna@example.org');
     expect(shipped).not.toContain('Secret body text');
+  });
+
+  it('ships no console lines unless asked to, as in the CLIs', async () => {
+    const { envelopes, transport } = recordingTransport();
+    initSentry(SETTINGS, { transport });
+
+    console.log('Open this link to set the password: https://ping.example/invite/secret-token');
+    await Sentry.flush(2000);
+
+    expect(shippedLogs(envelopes)).toEqual([]);
   });
 });

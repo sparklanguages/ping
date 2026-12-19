@@ -11,6 +11,8 @@ import * as Sentry from '@sentry/node';
 import type { ErrorRoute } from './app';
 import type { SentrySettings } from './config';
 
+type Integration = Extract<NonNullable<Sentry.NodeOptions['integrations']>, unknown[]>[number];
+
 const CONSOLE_LEVELS = { log: 'info', info: 'info', warn: 'warn', error: 'error' } as const;
 
 /**
@@ -19,19 +21,25 @@ const CONSOLE_LEVELS = { log: 'info', info: 'info', warn: 'warn', error: 'error'
  * message body; here further arguments and non-text lines stay in Fly's log stream only.
  * beforeSendLog then redacts email addresses and failed-query parameters from the text.
  */
-type Integration = Extract<NonNullable<Sentry.NodeOptions['integrations']>, unknown[]>[number];
-
 function consoleLinesIntegration(): Integration {
   return {
     name: 'PingConsoleLines',
     setup(client) {
+      let shipping = false;
       const originals = Object.keys(CONSOLE_LEVELS).map((method) => {
         const name = method as keyof typeof CONSOLE_LEVELS;
         const original = console[name];
         console[name] = (...args: unknown[]) => {
           original.apply(console, args);
           const [line] = args;
-          if (typeof line === 'string') Sentry.logger[CONSOLE_LEVELS[name]](line);
+          // The SDK can write to the console while it ships a line; that write isn't shipped.
+          if (typeof line !== 'string' || shipping) return;
+          shipping = true;
+          try {
+            Sentry.logger[CONSOLE_LEVELS[name]](line);
+          } finally {
+            shipping = false;
+          }
         };
         return [name, original] as const;
       });
@@ -42,10 +50,19 @@ function consoleLinesIntegration(): Integration {
   };
 }
 
-/** `transport` replaces Sentry's HTTP transport, for tests. */
+type SentryOptions = {
+  /**
+   * Ship console lines as Sentry logs. Only the server turns this on: the CLIs print
+   * things meant for one terminal only, such as bootstrap-admin's invite link.
+   */
+  consoleLines?: boolean;
+  /** Replaces Sentry's HTTP transport, for tests. */
+  transport?: Sentry.NodeOptions['transport'];
+};
+
 export function initSentry(
   config: SentrySettings | undefined,
-  transport?: Sentry.NodeOptions['transport'],
+  { consoleLines = false, transport }: SentryOptions = {},
 ): void {
   if (!config) return;
   Sentry.init({
@@ -64,7 +81,7 @@ export function initSentry(
       Sentry.onUnhandledRejectionIntegration(),
       Sentry.linkedErrorsIntegration(),
       Sentry.nodeContextIntegration(),
-      consoleLinesIntegration(),
+      ...(consoleLines ? [consoleLinesIntegration()] : []),
     ],
     beforeSend: (event) => scrubSentryEvent(event),
     beforeBreadcrumb: scrubSentryBreadcrumb,

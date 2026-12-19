@@ -1,5 +1,6 @@
-// Sentry's beforeSend for the server and the SPA. Ping never sends request bodies,
-// cookies, credentials or email addresses to Sentry (platform.md › Monitoring).
+// Sentry's beforeSend for the server and the SPA, and beforeSendLog for the server. Ping
+// never sends request bodies, cookies, credentials or email addresses to Sentry
+// (platform.md › Monitoring).
 // Typed structurally so the shared package doesn't depend on a Sentry SDK.
 
 /**
@@ -127,7 +128,7 @@ function isMetadataAttribute(key: string): boolean {
 /**
  * Sentry's beforeSendLog for the server. Redacts the log line, and keeps only the SDK's own
  * attributes: console arguments (`sentry.message.*`) and the scope's user email and name
- * are dropped, as anything else attached to the line.
+ * are dropped, as is anything else attached to the line.
  */
 export function scrubSentryLog<L extends ScrubbableLog>(log: L): L {
   const attributes = Object.fromEntries(

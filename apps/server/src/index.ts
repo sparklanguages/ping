@@ -16,7 +16,7 @@ import { housekeepingJobs, startDailyJobs } from './system-actions/daily-jobs';
 
 loadEnvLocal();
 const config = readConfig();
-initSentry(config.sentry);
+initSentry(config.sentry, { consoleLines: true });
 const port = Number(process.env.PORT ?? '3000');
 const webDistDir =
   process.env.WEB_DIST_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
