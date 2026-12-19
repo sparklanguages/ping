@@ -6,7 +6,7 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { Database } from '../db';
 import { clientIp } from './client-ip';
-import { CHALLENGE_COOKIE } from './one-time-password';
+import { challengeId } from './one-time-password';
 import { deleteTrustedDevices, findUserIdByEmail, insertAuditEvent } from './queries';
 import { recordSignInFailure, signInFailureReason } from './sign-in-failure';
 
@@ -60,8 +60,7 @@ export function signInAuditPlugin(options: {
         {
           matcher: (ctx) => ctx.path === '/two-factor/verify-otp',
           handler: createAuthMiddleware(async (ctx) => {
-            const cookie = ctx.context.createAuthCookie(CHALLENGE_COOKIE);
-            const challenge = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+            const challenge = await challengeId(ctx);
             if (!challenge) return;
             const found = await ctx.context.internalAdapter.findVerificationValue(challenge);
             if (found) challengeStaffIds.set(ctx.context, found.value);

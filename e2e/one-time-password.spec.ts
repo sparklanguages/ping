@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
-import { ONE_TIME_PASSWORD_PORT, oneTimePasswordFor } from './outbox';
-import { PASSWORD, useOwnClientIp } from './support';
+import { linkFor, ONE_TIME_PASSWORD_PORT, oneTimePasswordFor } from './outbox';
+import { PASSWORD, signIn, useOwnClientIp } from './support';
 
 // Against the second server, with SIGN_IN_CODES=on (#129). Each project signs in as its own
 // Staff member, one test at a time, so a spec never reads another's One-time password.
@@ -96,4 +97,52 @@ test('skips the One-time password on a trusted device', async ({ page }, testInf
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(account).toBeVisible();
+});
+
+test('a timed-out sign-in from an invite says so on the sign-in page, once', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const id = randomUUID().slice(0, 8);
+  const email = `nuria-${id}@example.test`;
+
+  // Marta invites Núria from the main server, in a browser of her own.
+  const admin = await browser.newContext({
+    ...testInfo.project.use,
+    baseURL: 'http://localhost:3100',
+    extraHTTPHeaders: {
+      'fly-client-ip': `10.4.${testInfo.workerIndex % 250}.${testInfo.repeatEachIndex + 1}`,
+    },
+  });
+  try {
+    const marta = await admin.newPage();
+    await signIn(marta, 'marta.ruiz@example.com');
+    await marta.goto('/staff');
+    await marta.getByRole('button', { name: 'Invite', exact: true }).click();
+    const invite = marta.getByRole('dialog', { name: 'Invite a Staff member' });
+    await invite.getByLabel('Name').fill(`Núria ${id}`);
+    await invite.getByLabel('Email').fill(email);
+    await invite.getByRole('button', { name: 'Send invite' }).click();
+    await expect(invite).toBeHidden();
+  } finally {
+    await admin.close();
+  }
+
+  // Núria opens the link on the One-time password server and sets her password.
+  const link = new URL(await linkFor(email, '/accept-invite'));
+  await page.goto(`${link.pathname}${link.hash}`);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Set password and join' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+
+  // The sign-in times out: its challenge cookie is gone, as after 10 minutes.
+  await page.context().clearCookies({ name: /two_factor/ });
+  await page.getByLabel('One-time password').fill('000000');
+  await expect(page.getByRole('heading', { name: 'Sign in to Ping' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('Your sign-in timed out. Sign in again.');
+  expect(new URL(page.url()).search).toBe('');
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in to Ping' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });

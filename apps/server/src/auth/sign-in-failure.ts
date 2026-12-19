@@ -8,7 +8,7 @@ import { insertAuditEvent } from './queries';
 export const DEACTIVATED_CODE = 'STAFF_MEMBER_DEACTIVATED';
 
 /** Better Auth's codes for a One-time password that was checked and was wrong or used up. */
-const WRONG_CODE_CODES = new Set([
+const WRONG_ONE_TIME_PASSWORD_CODES = new Set([
   'INVALID_CODE',
   'OTP_HAS_EXPIRED',
   'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE',
@@ -26,7 +26,7 @@ export function signInFailureReason(
 ): SignInFailureReason {
   if (code === DEACTIVATED_CODE) return 'deactivated';
   if (step === 'password') return 'password';
-  if (code && WRONG_CODE_CODES.has(code)) return 'code';
+  if (code && WRONG_ONE_TIME_PASSWORD_CODES.has(code)) return 'code';
   if (code === 'ACCOUNT_TEMPORARILY_LOCKED') return 'locked';
   if (code === 'INVALID_TWO_FACTOR_COOKIE') return 'no_challenge';
   return 'other';

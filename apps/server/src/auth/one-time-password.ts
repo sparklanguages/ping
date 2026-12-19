@@ -15,6 +15,7 @@ import {
   ONE_TIME_PASSWORD_SEND_GAP_SECONDS,
   ONE_TIME_PASSWORDS_PER_SIGN_IN,
 } from '@ping/shared';
+import type { GenericEndpointContext } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { twoFactor } from 'better-auth/plugins';
 import type { Database } from '../db';
@@ -29,7 +30,14 @@ import {
 import { recordSignInFailure } from './sign-in-failure';
 
 /** The plugin's challenge cookie, before Better Auth adds its prefix. */
-export const CHALLENGE_COOKIE = 'two_factor';
+const CHALLENGE_COOKIE = 'two_factor';
+
+/** The sign-in challenge a request carries: the signed two_factor cookie's ID, or null. */
+export async function challengeId(ctx: GenericEndpointContext): Promise<string | null> {
+  const cookie = ctx.context.createAuthCookie(CHALLENGE_COOKIE);
+  // False when the signature is wrong: no challenge either way.
+  return (await ctx.getSignedCookie(cookie.name, ctx.context.secret)) || null;
+}
 
 /**
  * The plugin's routes Ping never uses: the authenticator app, backup codes, and turning
@@ -76,12 +84,7 @@ export function oneTimePasswordPlugin(
             oneTimePasswordEmail({ to: user.email, otp, appUrl: services.appUrl }),
           );
         } catch (error) {
-          const challenge = ctx
-            ? await ctx.getSignedCookie(
-                ctx.context.createAuthCookie(CHALLENGE_COOKIE).name,
-                ctx.context.secret,
-              )
-            : null;
+          const challenge = ctx ? await challengeId(ctx) : null;
           if (challenge) await giveBackOneTimePasswordSend(database.authDb, challenge);
           throw error;
         }
@@ -128,8 +131,7 @@ function noChallenge(): APIError {
 export function oneTimePasswordBeforeHook(database: Database) {
   return createAuthMiddleware(async (ctx) => {
     if (ctx.path !== '/two-factor/send-otp' && ctx.path !== '/two-factor/verify-otp') return;
-    const cookie = ctx.context.createAuthCookie(CHALLENGE_COOKIE);
-    const challenge = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+    const challenge = await challengeId(ctx);
     const found = challenge
       ? await ctx.context.internalAdapter.findVerificationValue(challenge)
       : null;
