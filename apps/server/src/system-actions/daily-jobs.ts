@@ -12,10 +12,18 @@ import { sweepAuditEvents, sweepFiles, sweepPendingUploads } from './sweepers';
 export type DailyJob = { name: string; run(): Promise<void> };
 
 /**
+ * Where a job's one line goes: the console, which ships it to Sentry Logs (ADR 0012). A
+ * line is one string of IDs and counts, never a value that came from a Staff member.
+ */
+export type JobLog = { info(line: string): void; warn(line: string): void };
+
+/**
  * The daily housekeeping jobs. Each sweeper requests its heartbeat after a successful run;
  * a failed run sends nothing, so Better Stack alerts when the ping is late. The file
  * sweeper runs only where storage is set up, and the quota check only where it has a
- * heartbeat to report to (prod), and it reports a breach as a failure at once.
+ * heartbeat to report to (prod), and it reports a breach as a failure at once. Each run
+ * logs one line: a sweeper's counts, or the quota check's result. A run that throws logs
+ * nothing here; startDailyJobs reports it.
  */
 export function housekeepingJobs(deps: {
   systemActions: SystemActions;
@@ -26,19 +34,27 @@ export function housekeepingJobs(deps: {
     auditRetentionSweep: Heartbeat;
   };
   quotaCheck?: { heartbeat: Heartbeat; neon: QuotaSources['neon'] };
+  log?: JobLog;
 }): DailyJob[] {
-  const { systemActions, storage, heartbeats, quotaCheck } = deps;
-  const sweeper = (name: string, sweep: () => Promise<unknown>, heartbeat: Heartbeat) => ({
+  const { systemActions, storage, heartbeats, quotaCheck, log = console } = deps;
+  /** A sweep returns its line, and whether it's a warning. */
+  type Sweep = () => Promise<{ line: string; warn?: boolean }>;
+  const sweeper = (name: string, sweep: Sweep, heartbeat: Heartbeat) => ({
     name,
     run: async () => {
-      await sweep();
+      const { line, warn } = await sweep();
+      if (warn) log.warn(`${name}: ${line}`);
+      else log.info(`${name}: ${line}`);
       await heartbeat.succeed();
     },
   });
   const jobs: DailyJob[] = [
     sweeper(
       'pending-upload-sweeper',
-      () => sweepPendingUploads({ systemActions }),
+      async () => {
+        const { swept } = await sweepPendingUploads({ systemActions });
+        return { line: `swept ${swept} pending Attachments` };
+      },
       heartbeats.pendingUploadSweep,
     ),
   ];
@@ -46,7 +62,11 @@ export function housekeepingJobs(deps: {
     jobs.push(
       sweeper(
         'file-deletion-sweeper',
-        () => sweepFiles({ systemActions, storage }),
+        async () => {
+          // Counts only: a failure's message and the object keys stay in the queue table.
+          const { deleted, failed } = await sweepFiles({ systemActions, storage });
+          return { line: `deleted ${deleted} files, ${failed} failed`, warn: failed > 0 };
+        },
         heartbeats.fileSweep,
       ),
     );
@@ -54,7 +74,10 @@ export function housekeepingJobs(deps: {
   jobs.push(
     sweeper(
       'audit-event-retention-sweeper',
-      () => sweepAuditEvents({ systemActions }),
+      async () => {
+        const { deleted } = await sweepAuditEvents({ systemActions });
+        return { line: `removed ${deleted} audit events older than a year` };
+      },
       heartbeats.auditRetentionSweep,
     ),
   );
@@ -63,8 +86,13 @@ export function housekeepingJobs(deps: {
       name: 'quota-check',
       run: async () => {
         const breaches = await checkQuotas({ systemActions, storage, neon: quotaCheck.neon });
-        if (breaches.length) await quotaCheck.heartbeat.fail(breaches.join('\n'));
-        else await quotaCheck.heartbeat.succeed();
+        if (breaches.length) {
+          log.warn(`quota-check: ${breaches.length} problems: ${breaches.join('; ')}`);
+          await quotaCheck.heartbeat.fail(breaches.join('\n'));
+        } else {
+          log.info('quota-check: every reading is under its threshold');
+          await quotaCheck.heartbeat.succeed();
+        }
       },
     });
   }

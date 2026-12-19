@@ -151,6 +151,55 @@ describe('housekeepingJobs', () => {
     }
   });
 
+  it('logs one line per sweeper run, with its counts', async () => {
+    const none = recordingHeartbeat();
+    const log = { info: vi.fn((_line: string) => {}), warn: vi.fn((_line: string) => {}) };
+    const jobs = housekeepingJobs({
+      systemActions,
+      storage,
+      heartbeats: { pendingUploadSweep: none, fileSweep: none, auditRetentionSweep: none },
+      log,
+    });
+    for (const job of jobs) await job.run();
+    expect(log.info.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringMatching(/^pending-upload-sweeper: swept \d+ pending Attachments$/),
+      expect.stringMatching(/^file-deletion-sweeper: deleted \d+ files, 0 failed$/),
+      expect.stringMatching(
+        /^audit-event-retention-sweeper: removed \d+ audit events older than a year$/,
+      ),
+    ]);
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it('warns when a file can’t be deleted, with counts and never the key or the error', async () => {
+    const key = randomUUID();
+    // The oldest in the queue, so this sweep takes it whatever else is queued.
+    await asOwner((query) =>
+      query(
+        `insert into pending_file_deletion (object_key, requested_at) values ($1, '2000-01-01')`,
+        [key],
+      ),
+    );
+    try {
+      const none = recordingHeartbeat();
+      const log = { info: vi.fn((_line: string) => {}), warn: vi.fn((_line: string) => {}) };
+      const fileJob = housekeepingJobs({
+        systemActions,
+        storage: { ...fakeStorage(new Set([key])).storage, totalBytes: async () => 0 },
+        heartbeats: { pendingUploadSweep: none, fileSweep: none, auditRetentionSweep: none },
+        log,
+      }).find((job) => job.name === 'file-deletion-sweeper');
+      await fileJob?.run();
+      expect(log.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^file-deletion-sweeper: deleted \d+ files, [1-9]\d* failed$/),
+      );
+    } finally {
+      await asOwner((query) =>
+        query('delete from pending_file_deletion where object_key = $1', [key]),
+      );
+    }
+  });
+
   it('sends no heartbeat when a sweep fails, so Better Stack alerts when the ping is late', async () => {
     const broken = createSystemActions(testUrls().system);
     await broken.close();
@@ -188,9 +237,11 @@ describe('housekeepingJobs', () => {
     const quotaJob = (neonStorageBytes: number) => {
       const heartbeat = recordingHeartbeat();
       const none = recordingHeartbeat();
+      const log = { info: vi.fn((_line: string) => {}), warn: vi.fn((_line: string) => {}) };
       const [job] = housekeepingJobs({
         systemActions,
         storage,
+        log,
         heartbeats: { pendingUploadSweep: none, fileSweep: none, auditRetentionSweep: none },
         quotaCheck: {
           heartbeat,
@@ -203,17 +254,23 @@ describe('housekeepingJobs', () => {
           },
         },
       }).filter((candidate) => candidate.name === 'quota-check');
-      return { job, heartbeat };
+      return { job, heartbeat, log };
     };
 
     const quiet = quotaJob(1000);
     await quiet.job?.run();
     expect(quiet.heartbeat.succeed).toHaveBeenCalledTimes(1);
     expect(quiet.heartbeat.fail).not.toHaveBeenCalled();
+    expect(quiet.log.info).toHaveBeenCalledWith(
+      'quota-check: every reading is under its threshold',
+    );
 
     const full = quotaJob(0.9e9);
     await full.job?.run();
     expect(full.heartbeat.succeed).not.toHaveBeenCalled();
     expect(full.heartbeat.fail).toHaveBeenCalledWith(expect.stringContaining('Neon storage'));
+    expect(full.log.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^quota-check: \d+ problems: .*Neon storage/),
+    );
   });
 });

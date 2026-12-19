@@ -24,6 +24,8 @@ export type LiveFrame =
 
 /** One open stream. */
 export type LiveClient = {
+  /** Who it belongs to in the log, by ID only: `staff <id>`. */
+  label?: string;
   receive: Receive;
   send(frame: LiveFrame): Promise<void> | void;
   heartbeat(): Promise<void> | void;
@@ -40,6 +42,9 @@ type Entry = { seq: number; event: LiveEvent };
 
 type Connection = { client: LiveClient; queue: Promise<void>; open: boolean };
 
+/** Why a stream closed, for its log line. */
+type CloseReason = 'the browser left' | 'Deactivated' | 'a check or write failed';
+
 export function createLiveHub(
   options: {
     /** Tells this boot's event IDs apart from the last's, so a restart can't be mistaken for "nothing missed". */
@@ -47,11 +52,17 @@ export function createLiveHub(
     bufferSize?: number;
     /** Sentry, for a check or a write that failed. */
     reportError?: (error: unknown) => void;
+    /**
+     * One line per stream opened and closed, never per event or heartbeat: the console,
+     * which ships it to Sentry Logs (ADR 0012).
+     */
+    log?: (line: string) => void;
   } = {},
 ) {
   const bootId = options.bootId ?? randomUUID();
   const bufferSize = options.bufferSize ?? BUFFER_SIZE;
   const reportError = options.reportError ?? (() => undefined);
+  const log = options.log ?? ((line: string) => console.info(line));
   const connections = new Set<Connection>();
   const watchers = new Set<(event: LiveEvent) => void>();
   const buffer: Entry[] = [];
@@ -60,9 +71,13 @@ export function createLiveHub(
 
   const idOf = (at: number) => `${bootId}:${at}`;
 
-  function drop(connection: Connection) {
+  /** Closes a connection once: a cut-off drops it, then the browser leaving drops it again. */
+  function drop(connection: Connection, reason: CloseReason) {
     connection.open = false;
-    connections.delete(connection);
+    if (!connections.delete(connection)) return;
+    log(
+      `Live stream closed for ${connection.client.label ?? 'a client'} (${reason}), ${connections.size} open`,
+    );
     if (connections.size === 0 && heartbeat) {
       clearInterval(heartbeat);
       heartbeat = undefined;
@@ -77,7 +92,7 @@ export function createLiveHub(
         await step();
       } catch (error) {
         reportError(error);
-        drop(connection);
+        drop(connection, 'a check or write failed');
         connection.client.close();
       }
     });
@@ -88,7 +103,7 @@ export function createLiveHub(
       const decision = await connection.client.receive(entry.event);
       if (!connection.open) return;
       if (decision === 'gone') {
-        drop(connection);
+        drop(connection, 'Deactivated');
         connection.client.close();
       } else if (decision === 'deliver') {
         await connection.client.send({
@@ -136,11 +151,20 @@ export function createLiveHub(
         enqueue(connection, () => client.send({ type: 'position', id: now }));
       else if (missed) for (const entry of missed) deliver(connection, entry);
       else enqueue(connection, () => client.send({ type: 'resync', id: now }));
+      const start =
+        lastEventId === undefined
+          ? 'new'
+          : missed
+            ? `resumed, ${missed.length} events to replay`
+            : 'resumed too late to replay, told to resync';
+      log(
+        `Live stream opened for ${client.label ?? 'a client'} (${start}), ${connections.size} open`,
+      );
       heartbeat ??= setInterval(() => {
         for (const open of connections) enqueue(open, () => open.client.heartbeat());
       }, HEARTBEAT_MS);
       heartbeat.unref?.();
-      return () => drop(connection);
+      return () => drop(connection, 'the browser left');
     },
 
     /** Calls `watcher` with every published event: the publish-coverage check. Returns stop. */
