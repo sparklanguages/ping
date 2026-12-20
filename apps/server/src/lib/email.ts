@@ -1,5 +1,5 @@
 // Sending email (platform.md › Email): inline over SMTP, with no queue. One mailer applies
-// Ping's rules to every message; the transport underneath is any SMTP provider (Brevo in
+// Ping's rules to every message; the transport underneath is any SMTP provider (Resend in
 // staging and prod), a local log, or a fake in tests. Nothing in tests sends real mail.
 //
 // - Every message goes from the deployment's sender (EMAIL_FROM), with no Reply-To.

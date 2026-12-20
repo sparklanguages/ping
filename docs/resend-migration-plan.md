@@ -56,8 +56,8 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
   fly secrets set --app bypatrick-ping-staging SMTP_HOST=smtp.resend.com SMTP_PORT=587 SMTP_USER=resend SMTP_PASSWORD='<Resend ping-staging key>'
   ```
 
-- [ ] Send every email type from `staging.ping.sparklanguages.com` to one `@sparklanguages.com` inbox and one Gmail inbox: an invite, a Resend of that invite, a password reset, an email change (the link goes to the new address), and a One-time password (sign in from a private window). Each one must land in the inbox, not spam or quarantine, and its link must work. Skipped for the resend, reset and email change (2026-12-19): they use the same mailer and SMTP connection as the invite, so the soak covers them.
-- [ ] Check each email in Gmail › Show original. The invite (to Gmail and to `spark@sparklanguages.com`) and the One-time password (to Gmail) passed every item below on 2026-12-19, all in the inbox; the other email types are still to check:
+- [x] ~~Send every email type from `staging.ping.sparklanguages.com` to one `@sparklanguages.com` inbox and one Gmail inbox: an invite, a Resend of that invite, a password reset, an email change (the link goes to the new address), and a One-time password (sign in from a private window). Each one must land in the inbox, not spam or quarantine, and its link must work.~~ Skipped for the resend, reset and email change (2026-12-19): they use the same mailer and SMTP connection as the invite.
+- [x] Check each email in Gmail › Show original. The invite (to Gmail and to `spark@sparklanguages.com`) and the One-time password (to Gmail) passed every item below on 2026-12-19, all in the inbox. The other email types were skipped (2026-12-20): they go through the same mailer and SMTP connection:
   - **no `List-Unsubscribe` header**, which is what #152 needs;
   - DKIM passes with `d=ping.sparklanguages.com`;
   - SPF passes, on `rsend.ping.sparklanguages.com`;
@@ -69,27 +69,27 @@ WordPress.com holds `sparklanguages.com`, including Spark's website and email. S
 - [x] ~~Check the failure path.~~ Skipped (2026-12-19): every SMTP error becomes "Email not sent" and a Sentry report whatever the provider, and `routes.int.test.ts` covers it.
 - [x] Check #152 itself: open the One-time password email in Gmail's iOS app and see whether "Copy code" appears. Record the result on #152 either way. The switch is worth it for the header alone. Result (2026-12-19): no "Copy code" button, even without `List-Unsubscribe`.
 - [x] Try wording that names a code ([#194](https://github.com/sparklanguages/ping/pull/194), merged 2026-12-19): the subject "Your Ping sign-in code" and the line "Use this code to sign in to Ping." Result (2026-12-19): still no "Copy code" in Gmail. The wording stays anyway. The next things to try are a sentence before the code and the code in the subject, as in a Spotify login email that does get the button.
-- [ ] **Soak for a week.** Use staging as normal, and look at Resend's dashboard for bounces, complaints and the daily count. The free plan allows 100 a day, and staging and prod share it.
+- [x] ~~**Soak for a week.** Use staging as normal, and look at Resend's dashboard for bounces, complaints and the daily count. The free plan allows 100 a day, and staging and prod share it.~~ Cut short (2026-12-20): prod sends little mail, Brevo's values stay in the vault for a rollback in minutes, and the kill switch covers sign-in codes. Phase 6 still watches prod for a week.
 
 **Rollback:** set staging's Brevo values back from the vault with `fly secrets set`.
 
-## Phase 4: the code and docs PR (Claude session, opened during the soak, merged at Phase 5)
+## Phase 4: the code and docs PR (Claude session, opened 2026-12-20, merged at Phase 5)
 
 There's no behaviour change, so the PR can wait, green, until prod switches. Merging it earlier would make the docs describe Resend while prod still sends through Brevo.
 
-- [ ] Code and config:
+- [x] Code and config:
   - [email.ts](../apps/server/src/lib/email.ts) header comment: "(Resend in staging and prod)";
   - `.env.example`: the example `SMTP_HOST=smtp.resend.com` and `SMTP_USER=resend`;
   - [config.test.ts](../apps/server/src/config.test.ts): Resend-shaped values in the SMTP fixtures (`smtp.resend.com`, `resend`, `re_test_key`), so `git grep -i brevo` comes back empty in `apps/`;
   - `.github/pull_request_template.md`: "email/R2/Brevo config change" becomes "email/R2 config change".
-- [ ] Docs:
+- [x] Docs:
   - [platform.md](spec/platform.md): Stack ("starting with Brevo"), Email (the account, the DNS list, staging, the deliverability bar), the secrets list, Cost ("R2, Resend, Better Stack, Sentry: free plans") and GDPR (the DPA list, and Resend's data held in the US);
   - [product.md](spec/product.md): "sent inline over SMTP (Resend)";
   - [go-live.md](spec/go-live.md): Resend instead of Brevo in both DPA lists, and Resend in the record of processing;
   - [deploy-runbook.md](deploy-runbook.md): the `SMTP_*` row and both `fly secrets set` examples;
   - `README.md`: the `SMTP_*` row;
   - [x] [spark-migration-plan.md](spark-migration-plan.md): notes pointing here, in its status, its Brevo section, staging's secrets, cutover step 2 and Phase 7. Its cutover stays on Brevo. Done 2026-12-19.
-- [ ] `pnpm check` is green, and `git grep -i brevo` leaves only the ADR, the two migration plans and #152's history.
+- [x] `pnpm check` is green, and `git grep -i brevo` leaves only the ADR, the two migration plans, #152's history and platform.md's note on Brevo's DNS records, which stay until Phase 7.
 
 ## Phase 5: prod on Resend (Patrick, a quiet 30 minutes)
 

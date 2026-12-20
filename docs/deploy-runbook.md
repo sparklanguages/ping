@@ -34,7 +34,7 @@ The pooler smoke test (`apps/server/src/db/cli/pooler-smoke.ts`) connects as `pi
 | `SYSTEM_DATABASE_URL` | `fly secrets`, both apps: `ping_system` on the **pooled** host | the app |
 | `BETTER_AUTH_SECRET` | `fly secrets`, both apps, a different random value each | the app |
 | `SENTRY_DSN` | `fly secrets`, both apps, the same DSN | the app and the SPA |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | `fly secrets`, both apps, the same Brevo SMTP key | invite emails |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | `fly secrets`, both apps: `smtp.resend.com`, port 587, user `resend`, and that app's own Resend API key (`ping-staging` or `ping-prod`, sending access to `ping.sparklanguages.com` only) | invite emails |
 | `EMAIL_FROM` | `fly secrets`, both apps: the sender, such as `Ping <no-reply@ping.sparklanguages.com>`. The app won't start without it | every email |
 | `EMAIL_ALLOWLIST` | `fly secrets`, staging only: who staging may email, comma-separated: exact addresses, `@domain`, or `*` for everyone | invite emails on staging |
 | `HEARTBEAT_PENDING_UPLOAD_SWEEP_URL`, `HEARTBEAT_FILE_SWEEP_URL`, `HEARTBEAT_AUDIT_RETENTION_SWEEP_URL`, `HEARTBEAT_QUOTA_CHECK_URL` | `fly secrets`, prod only: one Better Stack heartbeat URL each. Staging refuses to start with any of them | [monitoring](#monitoring-better-stack) |
@@ -47,11 +47,11 @@ On staging, an invite to an address `EMAIL_ALLOWLIST` doesn't allow is logged, n
 Until the SMTP secrets are set, the app still starts, and every invite shows "Email not sent, Resend" (reported to Sentry). Set them on each app, then send a test invite on staging to an allowlisted address:
 
 ```bash
-fly secrets set --app bypatrick-ping-staging SMTP_HOST=smtp-relay.brevo.com SMTP_PORT=587 SMTP_USER='<Brevo SMTP login>' SMTP_PASSWORD='<Brevo SMTP key>' EMAIL_ALLOWLIST='<you@example.com>'
+fly secrets set --app bypatrick-ping-staging SMTP_HOST=smtp.resend.com SMTP_PORT=587 SMTP_USER=resend SMTP_PASSWORD='<Resend ping-staging key>' EMAIL_ALLOWLIST='<you@example.com>'
 ```
 
 ```bash
-fly secrets set --app bypatrick-ping SMTP_HOST=smtp-relay.brevo.com SMTP_PORT=587 SMTP_USER='<Brevo SMTP login>' SMTP_PASSWORD='<Brevo SMTP key>'
+fly secrets set --app bypatrick-ping SMTP_HOST=smtp.resend.com SMTP_PORT=587 SMTP_USER=resend SMTP_PASSWORD='<Resend ping-prod key>'
 ```
 
 The running app never holds the `neondb_owner` credential, and GitHub never holds the app's.
@@ -145,7 +145,7 @@ The app also scrubs before sending: no request bodies, cookies, headers, query s
    fly certs add staging.ping.sparklanguages.com --app bypatrick-ping-staging
    ```
 
-2. The DNS for `sparklanguages.com` is managed at WordPress.com, in the same account that holds the records for Spark's website and email. Each sign-in needs a code from Doug. Export the DNS settings before the first edit, then only add records: change and delete nothing. For each hostname, add an `A` record to the app's shared IPv4 and an `AAAA` record to its IPv6. Add Brevo's records in the same sitting ([platform.md › Email](spec/platform.md#email)).
+2. The DNS for `sparklanguages.com` is managed at WordPress.com, in the same account that holds the records for Spark's website and email. Each sign-in needs a code from Doug. Export the DNS settings before the first edit, then only add records: change and delete nothing. For each hostname, add an `A` record to the app's shared IPv4 and an `AAAA` record to its IPv6. Add Resend's records in the same sitting ([platform.md › Email](spec/platform.md#email)).
 3. `fly certs show <hostname> --app <app>` should report the certificate as issued within a few minutes.
 
 ### 5. GitHub

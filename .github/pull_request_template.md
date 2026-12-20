@@ -8,7 +8,7 @@
 
 - [ ] Nothing
 
-<!-- At most 5 items each. A new env var or secret, a risky or data-changing migration, an email/R2/Brevo config change, anything needing promote (alone or batched?), or anything for the go-live checklist always adds an After merge item. -->
+<!-- At most 5 items each. A new env var or secret, a risky or data-changing migration, an email/R2 config change, anything needing promote (alone or batched?), or anything for the go-live checklist always adds an After merge item. -->
 
 ## What changed
 

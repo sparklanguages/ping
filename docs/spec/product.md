@@ -73,7 +73,7 @@ Added after the MVP ([#129](https://github.com/sparklanguages/ping/issues/129), 
 
 ### Email sending
 
-- Invite and reset emails are sent inline over SMTP (Brevo), with no queue. Sender details are in [platform.md](platform.md#email).
+- Invite and reset emails are sent inline over SMTP (Resend), with no queue. Sender details are in [platform.md](platform.md#email).
 - If an invite email fails, the invite still exists, the Admin sees "Email not sent, Resend", and the failure is reported to Sentry.
 - If a reset email fails, the person still sees the generic reply, and the failure is reported to Sentry.
 

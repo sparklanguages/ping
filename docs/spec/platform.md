@@ -13,7 +13,7 @@ Recorded in [ADR 0001](../adr/0001-portable-low-cost-eu-stack.md):
 - **Rich text:** TipTap in the browser, ProseMirror JSON in the database.
 - **Live updates:** Server-Sent Events, fanned out in memory by the single app instance.
 - **Attachments:** Cloudflare R2, in EU-jurisdiction buckets, used only through a thin S3-client module in the server. Moving elsewhere is a config change plus an object copy.
-- **Email:** any SMTP provider through config, starting with Brevo.
+- **Email:** any SMTP provider through config: Resend ([ADR 0001 › Amendment (2026-12-19)](../adr/0001-portable-low-cost-eu-stack.md#amendment-2026-12-19-email-moves-from-brevo-to-resend)).
 - **Repo:** a pnpm TypeScript monorepo:
   - `apps/web`: the Vite + React SPA;
   - `apps/server`: the Hono app;
@@ -50,15 +50,17 @@ The former hosts, `ping.bypatrick.app` and `staging.ping.bypatrick.app`, are on 
 
 ## Email
 
-- Mail goes out from the deployment's `EMAIL_FROM` (`Ping <no-reply@ping.sparklanguages.com>`), with no Reply-To, through Spark's Brevo account. Spark's own mail setup on `sparklanguages.com` is untouched.
+- Mail goes out from the deployment's `EMAIL_FROM` (`Ping <no-reply@ping.sparklanguages.com>`), with no Reply-To, through Spark's Resend account (domain region Ireland, `eu-west-1`; open and click tracking off). Resend adds no `List-Unsubscribe` header, which Brevo did ([#152](https://github.com/sparklanguages/ping/issues/152)). Spark's own mail setup on `sparklanguages.com` is untouched.
 - DNS on `ping.sparklanguages.com`, at WordPress.com:
-  - Brevo domain authentication: the DKIM CNAMEs and the Brevo code TXT;
-  - SPF: `v=spf1 include:spf.brevo.com ~all`;
+  - Resend's DKIM: TXT `resend._domainkey.ping`;
+  - Resend's bounce domains: CNAME `send.ping` to `send.forge.rmta.net` and CNAME `rsend.ping` to `rsend-euw1.forge.rmta.net`. Each carries its own SPF, and mail's Return-Path is on `rsend.ping`;
+  - until Brevo is removed ([resend-migration-plan.md › Phase 7](../resend-migration-plan.md#phase-7-remove-brevo-patrick-with-a-code-from-doug)): Brevo's DKIM CNAMEs, its code TXT and the SPF `v=spf1 include:spf.brevo.com ~all` on `ping`;
   - DMARC: `p=none`, with `rua` sent to a mailbox.
-- **Staging** uses the same Brevo account and sender, starts subjects with `[Staging]`, and links to the staging host. It only sends to addresses `EMAIL_ALLOWLIST` allows (exact addresses, `@domain` entries, or `*` for everyone; empty means nobody). Anything else is logged and not sent, and the invite shows "Email not sent".
+- **Staging** uses the same Resend account and sender, with its own API key, starts subjects with `[Staging]`, and links to the staging host. It only sends to addresses `EMAIL_ALLOWLIST` allows (exact addresses, `@domain` entries, or `*` for everyone; empty means nobody). Anything else is logged and not sent, and the invite shows "Email not sent".
 - **One-time passwords** (`SIGN_IN_CODES=on`, off by default; [ADR 0010](../adr/0010-email-one-time-passwords.md)): the email carries an `OTP-Token: "<otp>"; origin="<app URL>"` header (IETF `draft-goto-otp-token`). The flag lives in each `fly.*.toml` `[env]` (on in staging and prod), never in `fly secrets`, which would override it. Switching is a one-line change and a deploy, so the flag is also the kill switch; in a hurry, `fly secrets set SIGN_IN_CODES=off` wins at once, and `fly secrets unset` hands control back to the file. Rotating `BETTER_AUTH_SECRET` must keep the old secret, or every Trusted device stops working.
 - **Locally**, `EMAIL_OUTBOX_DIR` also writes each email to a folder as JSON, for the end-to-end tests. It is refused outside `PING_ENVIRONMENT=local`.
-- **Deliverability check for the POC:** at least 9/10 on mail-tester.com, and a test invite that lands in a Gmail inbox.
+- **Deliverability bar:** at least 9/10 on mail-tester.com (Resend scored 10/10 on 2026-12-19), and a test invite that lands in a Gmail inbox with DKIM, SPF and DMARC passing.
+- **Daily cap:** Resend's free plan allows 100 emails a day, shared by staging and prod. Above it, invites show "Email not sent" and One-time passwords fail, which is what the kill switch is for. Resend's paid plan lifts the cap.
 
 Source: [How do the first Admins get in, and how do invite and reset emails arrive?](https://github.com/sparklanguages/ping/issues/15#issuecomment-6863586131)
 
@@ -87,7 +89,7 @@ Source: [Set up and verify an EU Cloudflare R2 bucket for Attachments](https://g
 - **`fly secrets`** holds every runtime secret, so the running app never has the owner credential:
   - the `ping_app` and `ping_system` database URLs;
   - the Better Auth secret;
-  - Brevo SMTP credentials;
+  - the Resend API key, as the SMTP password;
   - R2 keys;
   - the Sentry DSN.
 - **The `ping_reader` URL** (`READER_DATABASE_URL`) is never in `fly secrets`. It lives only in Patrick's `.env.local`, for `pnpm thread:read`.
@@ -127,7 +129,7 @@ Spark pays for every account. Expected cost is about $11 (€10) a month, with a
 - **Fly:** the Free plan, whose $5 monthly allowance covers prod and staging at about $3. Prod at 256 MB in Frankfurt is about $2.53 (Fly's $2.19 base price times its 1.154 Frankfurt multiplier, checked 2026-11-14). Staging adds under $0.50. At 512 MB, prod alone would be about $4.26 and the total would pass $5.
 - **Going over Fly's allowance** doesn't stop Ping: the account moves to paid on its own and the whole month is billed, not just the amount over $5. Fly has no spend cap. The Free plan allows three Machines at most; prod and staging use two.
 - **Runbook:** look at Fly usage on the first of each month. If the projection reaches $4.50, the first lever is turning staging off. Billing alerts on Neon and Fly reach Patrick.
-- **R2, Brevo, Better Stack, Sentry:** free plans, watched by the quota check where they have limits.
+- **R2, Resend, Better Stack, Sentry:** free plans, watched by the quota check where they have limits.
 - **Hard cap:** €50 a month across everything.
 
 ## Baseline security
@@ -142,7 +144,7 @@ Spark pays for every account. Expected cost is about $11 (€10) a month, with a
 ## GDPR
 
 - The proof of concept runs on fake data only.
-- Each vendor's DPA is accepted in Spark's name when Spark's account is set up: Neon, Fly, Cloudflare, Brevo, Sentry and Better Stack.
+- Each vendor's DPA is accepted in Spark's name when Spark's account is set up: Neon, Fly, Cloudflare, Resend, Sentry and Better Stack. Resend holds each email's text and the Staff member's address in the US, under its DPA.
 - Real Spark data comes in only after the [go-live checklist](go-live.md) is complete.
 
 Source: [How is Ping deployed, backed up and monitored?](https://github.com/sparklanguages/ping/issues/12#issuecomment-6862919205)
