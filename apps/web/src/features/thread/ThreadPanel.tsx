@@ -14,10 +14,10 @@ import { RichTextView } from '#/components/rich-text/RichTextView';
 import { SidePanel } from '#/components/SidePanel';
 import { Button, buttonVariants } from '#/components/ui/button';
 import { ButtonSkeleton, ThreadPanelSkeleton } from '#/components/ViewSkeletons';
-import { formatPostedAt } from '#/lib/format-time';
 import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { NotFound } from '../../components/NotFound';
+import { PostedAt } from '../../components/PostedAt';
 import { ApiError } from '../../lib/api-client';
 import { authClient } from '../../lib/auth-client';
 import { useMarkRead, useMuteThread, useReopenThread, useThread, useThreadResponses } from './api';
@@ -175,7 +175,7 @@ function ResolvedStrip({
         <span className="text-muted-foreground">
           {resolvedByName ? ` by ${resolvedByName}` : null}
           {' · '}
-          <time dateTime={resolvedAt}>{formatPostedAt(resolvedAt)}</time>
+          <PostedAt at={resolvedAt} format="long" />
         </span>
       </p>
       {canReopen ? (

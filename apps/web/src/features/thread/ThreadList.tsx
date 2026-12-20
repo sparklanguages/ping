@@ -134,7 +134,7 @@ export function ThreadRow({
         </p>
       ) : null}
       <div className="flex items-center gap-2">
-        <Byline author={thread.author} at={thread.createdAt} />
+        <Byline author={thread.author} at={thread.createdAt} format="short" />
         {thread.mentionsYou ? <Badge variant="mention">@You</Badge> : null}
         {thread.resolvedAt ? <ResolvedBadge /> : null}
       </div>

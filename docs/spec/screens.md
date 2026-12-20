@@ -50,7 +50,7 @@ A Staff member viewing a Public channel they haven't joined sees a **Join** butt
 
 Each **Thread row** is a white card (flat on the feed once Resolved) showing:
 
-- the author and time;
+- the author and time, in the short format (see [Times](#baseline-behaviours));
 - the title and a preview of the description;
 - the first Attachments;
 - "N Thread Responses · N new", with "N new" in Ping Pink (`--ping`);
@@ -66,8 +66,8 @@ The **Members** tab lists members, marks Channel admins, and shows Deactivated m
 - Opens as a side panel on the right of the Channel view. The Staff member can resize it like the sidebar, by dragging its edge or with the arrow keys, and the width is kept in this browser.
 - Its header holds the Acknowledge buttons (mark read, react, Save) and, on an open Thread, Resolve when allowed.
 - Resolve opens a dialog, "Resolve this Thread?", which says resolving closes it for everyone and Pings everyone following it. It has an optional "Why is it resolved?" field. Confirming resolves the Thread and posts the "Resolved by <name>" Thread Response.
-- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with Reopen when allowed. Reopen happens at once and posts "Reopened by <name>". Above the composer, a note says a Thread Response won't reopen it.
-- Then the Thread itself, its Thread Responses, a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
+- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with the time in the long format, and Reopen when allowed. Reopen happens at once and posts "Reopened by <name>". Above the composer, a note says a Thread Response won't reopen it.
+- Then the Thread itself, its Thread Responses (each byline in the long format, so the order and timing of answers is clear), a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
 - Opening a Thread never clears its Ping.
 - **The "N new" divider** sits above the Thread Responses from the moment your Ping began, and N counts the Thread Responses under it.
 - **What's new is tinted.** Every Thread Response under the divider has a light Ping Pink tint. When your Ping began with the Thread itself, the Thread is tinted too. The tint stays until you Acknowledge the Thread (mark read, react, Save, or send a Thread Response); scrolling past it or reopening the Thread doesn't clear it. The divider and its count carry the same news without colour.
@@ -137,6 +137,7 @@ The rules behind search are in [product.md](product.md#search).
 ## Baseline behaviours
 
 - **Long lists.** A Thread list (a Channel feed, Pings, Saved or search results) loads 50 Threads at a time, with **Load more**. An open Thread loads all its Thread Responses.
+- **Times.** Every time is in the browser's time zone, 24-hour, day before month. Lists (Thread rows in a Channel feed, Pings and Saved, and search results) use the **short format**: `12:07` today, `Yesterday 12:07`, `14 Dec` earlier this year, `14 Dec 2025` before that. The Thread view (the Thread, its Thread Responses and the Resolved strip) uses the **long format**, which always shows the time: `12:07` today, `Yesterday 12:07`, `14 Dec, 12:07` earlier this year, `14 Dec 2025, 12:07` before that. Hovering any time shows the full date and time, such as "Sunday 14 December 2025, 12:07".
 - **Drafts.** The composer keeps an unsent draft in the browser, one per Thread and one per Channel for a new Thread, until it's sent or cleared.
 - **Browsers.** Ping supports the latest two versions of Chrome, Safari, Firefox and Edge.
 - **Accessibility.** Every action works from the keyboard, and text meets WCAG AA contrast.
