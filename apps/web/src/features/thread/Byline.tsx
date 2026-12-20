@@ -1,20 +1,25 @@
 import type { ThreadAuthor } from '@ping/shared';
 import { Badge } from '#/components/ui/badge';
-import { formatPostedAt } from '#/lib/format-time';
 import { cn } from '#/lib/utils';
 import { PingMark } from '../../components/PingMark';
+import { PostedAt } from '../../components/PostedAt';
 import { StaffAvatar } from '../../components/StaffAvatar';
 
 /**
- * Who started a Thread, and when: on its row and in its panel. A System thread comes from
- * Ping; a Deactivated author shows greyed with a label.
+ * Who posted a Thread or Thread Response, and when: on a Thread row and in the Thread view.
+ * The Thread view always shows the time (`long`, the default); a row keeps it `short`. A
+ * System thread comes from Ping; a Deactivated author shows greyed with a label.
  */
-export function Byline({ author, at }: { author: ThreadAuthor | null; at: string }) {
-  const time = (
-    <time dateTime={at} className="text-xs text-muted-foreground">
-      {formatPostedAt(at)}
-    </time>
-  );
+export function Byline({
+  author,
+  at,
+  format = 'long',
+}: {
+  author: ThreadAuthor | null;
+  at: string;
+  format?: 'short' | 'long';
+}) {
+  const time = <PostedAt at={at} format={format} className="text-xs text-muted-foreground" />;
   if (!author) {
     return (
       <div className="flex items-center gap-2">

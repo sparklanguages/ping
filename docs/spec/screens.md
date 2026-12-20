@@ -50,7 +50,7 @@ A Staff member viewing a Public channel they haven't joined sees a **Join** butt
 
 Each **Thread row** is a white card (flat on the feed once Resolved) showing:
 
-- the author and time;
+- the author and time, in the short format (see [Times](#baseline-behaviours));
 - the title and a preview of the description;
 - the first Attachments;
 - "N Thread Responses · N new";
@@ -65,8 +65,8 @@ The **Members** tab lists members, marks Channel admins, and shows Deactivated m
 
 - Opens as a side panel on the right of the Channel view. The Staff member can resize it like the sidebar, by dragging its edge or with the arrow keys, and the width is kept in this browser.
 - Its header holds the Acknowledge buttons (mark read, react, Save) and, on an open Thread, Resolve when allowed.
-- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with Reopen when allowed. Above the composer, a note says a Thread Response won't reopen it.
-- Then the Thread itself, its Thread Responses, a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
+- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with the time in the long format, and Reopen when allowed. Above the composer, a note says a Thread Response won't reopen it.
+- Then the Thread itself, its Thread Responses (each byline in the long format, so the order and timing of answers is clear), a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
 - Opening a Thread never clears its Ping.
 - The Thread and each Thread Response have a ⋯ menu that every viewer sees. It starts with **Copy link**, which copies the Thread link or Thread Response link and says "Link copied" (or "Couldn't copy link"), then Edit and Delete… when allowed. A Thread Response link opens the Thread scrolled to that Thread Response, marked.
 - Placeholders: "Thread Response deleted" and "Attachment removed by <name>".
@@ -132,6 +132,7 @@ The rules behind search are in [product.md](product.md#search).
 ## Baseline behaviours
 
 - **Long lists.** A Thread list (a Channel feed, Pings, Saved or search results) loads 50 Threads at a time, with **Load more**. An open Thread loads all its Thread Responses.
+- **Times.** Every time is in the browser's time zone, 24-hour, day before month. Lists (Thread rows in a Channel feed, Pings and Saved, and search results) use the **short format**: `12:07` today, `Yesterday 12:07`, `14 Dec` earlier this year, `14 Dec 2025` before that. The Thread view (the Thread, its Thread Responses and the Resolved strip) uses the **long format**, which always shows the time: `12:07` today, `Yesterday 12:07`, `14 Dec, 12:07` earlier this year, `14 Dec 2025, 12:07` before that. Hovering any time shows the full date and time, such as "Sunday 14 December 2025, 12:07".
 - **Drafts.** The composer keeps an unsent draft in the browser, one per Thread and one per Channel for a new Thread, until it's sent or cleared.
 - **Browsers.** Ping supports the latest two versions of Chrome, Safari, Firefox and Edge.
 - **Accessibility.** Every action works from the keyboard, and text meets WCAG AA contrast.

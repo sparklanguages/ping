@@ -4,8 +4,8 @@
 import type { ChannelSearchResult, SnippetPart, ThreadSearchResult } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
 import { ArchiveIcon, CircleCheckIcon, HashIcon, LockIcon } from 'lucide-react';
+import { PostedAt } from '#/components/PostedAt';
 import { Badge } from '#/components/ui/badge';
-import { formatPostedAt } from '#/lib/format-time';
 import { cn } from '#/lib/utils';
 
 const CARD_CLASS =
@@ -96,7 +96,7 @@ export function ThreadResult({ thread }: { thread: ThreadSearchResult }) {
         <span className="font-semibold">{by ? by.name : 'Ping'}</span>
         {by?.isDeactivated ? ' (Deactivated)' : null}
         {' · '}
-        <time dateTime={at}>{formatPostedAt(at)}</time>
+        <PostedAt at={at} format="short" />
       </p>
     </div>
   );
