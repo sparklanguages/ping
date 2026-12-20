@@ -165,7 +165,7 @@ export function ThreadRow({
           {thread.pingCount > 0 ? (
             <>
               {' · '}
-              <span className="font-semibold text-foreground">{thread.pingCount} new</span>
+              <span className="font-semibold text-ping">{thread.pingCount} new</span>
             </>
           ) : null}
         </p>

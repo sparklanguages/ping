@@ -156,7 +156,7 @@ A cool, low-chroma navy family carries the whole frame, so the four signal colou
 - **Ink Indigo** (indigo-primary; night-indigo in dark): primary buttons, links, the active tab underline, focus rings and the checked radio. White on it is 7.1:1.
 
 ### Secondary
-- **Ping Pink** (ping-pink; night-ping in dark): only for "this needs you": the Ping count on the sidebar, unread counts, "@You" and "N new". 5.7:1 on white. In dark mode the badge flips to light pink with near-black text.
+- **Ping Pink** (ping-pink; night-ping in dark): only for "this needs you": the Ping count on the sidebar, unread counts, "@You" and "N new". In the Thread view it also gives a 5% tint to what's new under the "N new" divider, until the Thread is Acknowledged; the divider and its count say the same without colour. 5.7:1 on white, and every text pair stays AA on the tint. In dark mode the badge flips to light pink with near-black text.
 - **Saved Green** (saved-green; night-saved in dark): only for the Saved marker and the Saved count. 5.4:1 on white.
 
 ### Tertiary
@@ -177,7 +177,7 @@ A cool, low-chroma navy family carries the whole frame, so the four signal colou
 - It is lighter and yellower than Alarm Red, and it never appears inside the work surface, so it can't be read as an error. Night Danger is the nearest colour (about 34 degrees of hue away, at a similar lightness), so keep the two apart: never put the mark next to an error.
 
 ### Named Rules
-**The Signal Rule.** Pink, green, indigo and red each mean one thing. Never use Ping Pink for decoration, a brand moment or an error, and never use a signal colour as a large fill.
+**The Signal Rule.** Pink, green, indigo and red each mean one thing. Never use Ping Pink for decoration, a brand moment or an error, and never use a signal colour as a large fill. Faint 5% tints that mark one thing are the exception: what's new in the Thread view in Ping Pink, and a linked Thread Response in indigo.
 
 **The Logo-Only Rule.** Spark Orange is the logo mark's colour. Never use it for text, buttons, fills, borders, badges or any state.
 
