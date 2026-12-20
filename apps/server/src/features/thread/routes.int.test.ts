@@ -495,7 +495,7 @@ describe('Thread routes', () => {
       ]);
     });
 
-    it('Pings everyone else in the Channel, and Acknowledges the resolver’s own Ping', async () => {
+    it('Pings the Channel’s other members, as any Thread Response does, and Acknowledges the resolver’s own Ping', async () => {
       const { author, channelAdmin, other, channel, thread, path } = await threadToResolve();
       await asOwner((query) =>
         query('insert into ping (staff_id, thread_id, channel_id) values ($1, $2, $3)', [
@@ -551,6 +551,18 @@ describe('Thread routes', () => {
       expect(await stored(thread.id)).toEqual(before);
       expect(await responses(thread.id)).toEqual([]);
       expect(await pings(thread.id)).toEqual([]);
+    });
+
+    it('resolves with no body at all, as the previous release sends', async () => {
+      const { other, thread, path } = await threadToResolve();
+      const { 'content-type': _json, ...headers } = jsonHeaders({
+        cookie: await signIn(testApp, other),
+      });
+      const res = await testApp.app.request(path, { method: 'PUT', headers });
+      expect(res.status).toBe(200);
+      expect(await responses(thread.id)).toEqual([
+        { author_id: other.id, body_text: `Resolved by ${other.name}.` },
+      ]);
     });
 
     it('refuses a reason over 2000 characters, and leaves the Thread open', async () => {

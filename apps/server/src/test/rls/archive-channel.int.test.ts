@@ -1,8 +1,7 @@
 // RLS cases for the archive_channel and unarchive_channel system functions (permissions.md
 // › System functions, product.md › Archive): Channel admins, and company Admins on a Public
-// channel or a Private one they're in, archive and unarchive a Channel. Archiving starts a
-// System thread, and so does unarchiving; each Pings every other active member, mutes
-// ignored. ping_app can't set
+// channel or a Private one they're in, archive and unarchive a Channel. Each starts a System
+// thread, which Pings every other active member, mutes ignored. ping_app can't set
 // archived_at/by or start a System thread itself, so these are the only way.
 //
 // The server decides first, but any ping_app connection can call them, so they guard

@@ -40,7 +40,7 @@ import {
   listThreads,
   planThreadAttachments,
   planThreadMentions,
-  postResolveMessage,
+  postResolveChangeResponse,
   saveThreadMentions,
   setThreadResolved,
   startThread,
@@ -52,8 +52,7 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
   /**
    * Resolve or reopen, for both routes: the work in withActorTx with the require… helper
    * inside it, then publish() once it commits. A change posts a Thread Response by the
-   * actor saying so, which Pings everyone else in the Channel like any Thread Response and
-   * moves Latest activity. Resolving a Resolved thread, or reopening an open one, posts
+   * actor saying so, which Pings and moves Latest activity as any Thread Response does. Resolving a Resolved thread, or reopening an open one, posts
    * nothing, so a double click sends no second Ping.
    */
   async function setResolved(
@@ -71,7 +70,7 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
       const changed = await setThreadResolved(ctx, channelId, threadId, change.resolved);
       let threadResponseId: string | undefined;
       if (changed) {
-        threadResponseId = await postResolveMessage(ctx, { channelId, threadId }, (name) =>
+        threadResponseId = await postResolveChangeResponse(ctx, { channelId, threadId }, (name) =>
           change.resolved ? resolvedMessage(name, change.reason) : reopenedMessage(name),
         );
         await fanOutPings(ctx.tx, { threadId, threadResponseId });
@@ -202,7 +201,7 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
 
       // Resolve a Thread (PUT, with an optional reason) or reopen it (DELETE), as the
       // Channel's "Who can resolve threads?" setting allows. Each posts a Thread Response
-      // saying who did it, which Pings the Channel and moves Latest activity.
+      // saying who did it, which Pings and moves Latest activity as any Thread Response does.
       .put(
         '/:threadId/resolved',
         signedIn(auth),

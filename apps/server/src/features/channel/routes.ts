@@ -198,8 +198,8 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
             return { channel: await findChannel(ctx, channelId), systemThreadId };
           });
           if (!result.channel) throw new Error('An unarchived Channel did not read back');
-          if (result.systemThreadId) {
-            const threadId = result.systemThreadId;
+          const threadId = result.systemThreadId;
+          if (threadId) {
             publish({ kind: 'channel.changed', channelId });
             publish({ kind: 'thread.created', channelId, threadId });
             publish({ kind: 'ping.changed', channelId, threadId });

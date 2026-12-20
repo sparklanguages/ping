@@ -170,7 +170,6 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 - Nobody resolves a Thread silently, since Staff can mistake Resolve for something that affects only them. Resolve asks first, in a dialog that says it closes the Thread for everyone and that everyone following it gets a Ping. The dialog has an optional reason. There is no other way to resolve, and no Channel setting changes this.
 - Resolving posts a Thread Response by whoever resolved it: "Resolved by <name>: <reason>", or "Resolved by <name>." with no reason. Reopen asks nothing and posts "Reopened by <name>". Each is an ordinary Thread Response: it Pings like any other, moves Latest activity, Acknowledges its author's own Ping, and its author can edit it, prefix and all.
 - Resolving a Resolved thread, or reopening an open one, changes nothing and posts nothing.
-- System threads resolve and reopen like any other Thread.
 - Staff can still post Thread Responses on a Resolved thread. A Thread Response doesn't reopen it; only Reopen does.
 
 ### System threads
@@ -183,6 +182,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
   - a Deactivated sole Channel admin is replaced automatically (it names the new Channel admin and the Deactivated person, so the Channel can choose someone else).
 - A System thread stores the Staff members involved by ID and renders their names when viewed, so names stay current.
 - Like any new Thread, it Pings every active Channel member, including people who have muted the Channel.
+- It resolves and reopens like any other Thread. Every Channel member follows it, so its "Resolved by" Thread Response Pings the whole Channel, as any Thread Response there does.
 
 Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/issues/6), [Exactly when does a Ping appear, update and clear?](https://github.com/sparklanguages/ping/issues/7), [What is Ping's data model?](https://github.com/sparklanguages/ping/issues/11#issuecomment-6861774289)
 

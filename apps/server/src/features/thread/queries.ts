@@ -349,7 +349,7 @@ export async function setThreadResolved(
  * their current name, and Acknowledges their own Ping on it, as sending any Thread
  * Response does. Returns the Thread Response's ID.
  */
-export async function postResolveMessage(
+export async function postResolveChangeResponse(
   { tx, actor }: ActorTx,
   where: { channelId: string; threadId: string },
   message: (name: string) => RichTextDoc,
