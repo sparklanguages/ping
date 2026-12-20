@@ -7,6 +7,7 @@ import type {
   PingPage,
   PingSummary,
   ReactionList,
+  ResolveThreadBody,
   SavedPage,
   SavedSummary,
   StartThreadBody,
@@ -272,26 +273,40 @@ export function useEditThread(channelId: string, threadId: string) {
 }
 
 /**
- * Resolves a Thread, or reopens it. It then shows in, or leaves, its Channel's views of
- * Open and Resolved threads.
+ * After resolving or reopening: the Thread shows in, or leaves, its Channel's views of Open
+ * and Resolved threads, and the Thread Response saying so joins its Thread Responses.
  */
-export function useSetResolved(channelId: string, threadId: string) {
+function useOnResolvedChange(channelId: string, threadId: string) {
   const queryClient = useQueryClient();
+  return (thread: ThreadView) => {
+    queryClient.setQueryData(threadKeys.detail(channelId, threadId), thread);
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
+      queryClient.invalidateQueries({ queryKey: threadKeys.responses(channelId, threadId) }),
+      // The Pings and Saved views show Resolved threads too, marked.
+      queryClient.invalidateQueries({ queryKey: pingKeys.list() }),
+      queryClient.invalidateQueries({ queryKey: savedKeys.list() }),
+    ]);
+  };
+}
+
+/** Resolves a Thread, with an optional reason the Thread Response it posts carries. */
+export function useResolveThread(channelId: string, threadId: string) {
   return useMutation({
-    mutationFn: (resolved: boolean): Promise<ThreadView> => {
-      const route = threads[':threadId'].resolved;
-      const param = { channelId, threadId };
-      return call(() => (resolved ? route.$put({ param }) : route.$delete({ param })));
-    },
-    onSuccess: (thread) => {
-      queryClient.setQueryData(threadKeys.detail(channelId, threadId), thread);
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
-        // The Pings and Saved views show Resolved threads too, marked.
-        queryClient.invalidateQueries({ queryKey: pingKeys.list() }),
-        queryClient.invalidateQueries({ queryKey: savedKeys.list() }),
-      ]);
-    },
+    mutationFn: (body: ResolveThreadBody): Promise<ThreadView> =>
+      call(() =>
+        threads[':threadId'].resolved.$put({ param: { channelId, threadId }, json: body }),
+      ),
+    onSuccess: useOnResolvedChange(channelId, threadId),
+  });
+}
+
+/** Reopens a Resolved Thread. */
+export function useReopenThread(channelId: string, threadId: string) {
+  return useMutation({
+    mutationFn: (): Promise<ThreadView> =>
+      call(() => threads[':threadId'].resolved.$delete({ param: { channelId, threadId } })),
+    onSuccess: useOnResolvedChange(channelId, threadId),
   });
 }
 

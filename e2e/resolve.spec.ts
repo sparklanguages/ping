@@ -3,8 +3,9 @@ import { SEED, signIn, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
-// From "Resolved Thread improvements" (#113).
-test('a member resolves a Thread, responds without reopening it, and reopens it', async ({
+// From "Resolved Thread improvements" (#113) and "Require a reason when resolving a
+// Thread" (#119).
+test('a member resolves a Thread with a reason, responds without reopening it, and reopens it', async ({
   page,
 }) => {
   // Laptop and phone share the database, so each run's Thread has its own title.
@@ -25,9 +26,18 @@ test('a member resolves a Thread, responds without reopening it, and reopens it'
   const strip = panel.getByText(/^Resolved by Jordi Puig · /);
   const note = panel.getByText('This Thread is Resolved. Your Thread Response won’t reopen it.');
 
-  // Resolve: the header button gives way to the strip, which says who resolved it.
+  const responses = panel.getByRole('region', { name: 'Thread Responses' });
+
+  // Resolve: a dialog says what that means and takes an optional reason. The header button
+  // then gives way to the strip, which says who resolved it, and the reason is posted.
   await panel.getByRole('button', { name: 'Resolve' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Resolve this Thread?' });
+  await expect(confirm.getByText(/closes it for everyone/)).toBeVisible();
+  await confirm.getByLabel('Why is it resolved? (optional)').fill('Swapped the lamp.');
+  await confirm.getByRole('button', { name: 'Resolve' }).click();
+  await expect(confirm).toBeHidden();
   await expect(strip).toBeVisible();
+  await expect(responses.getByText('Resolved by Jordi Puig: Swapped the lamp.')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
   await expect(note).toBeVisible();
   // The Channel's Thread list shows open Threads by default.
@@ -37,13 +47,13 @@ test('a member resolves a Thread, responds without reopening it, and reopens it'
   await panel.getByRole('textbox', { name: 'Thread Response' }).click();
   await page.keyboard.type('Fixed the cable.');
   await panel.getByRole('button', { name: 'Send' }).click();
-  await expect(
-    panel.getByRole('region', { name: 'Thread Responses' }).getByText('Fixed the cable.'),
-  ).toBeVisible();
+  await expect(responses.getByText('Fixed the cable.')).toBeVisible();
   await expect(strip).toBeVisible();
 
-  // Reopen: the strip and the note go, Resolve returns, and the row is listed again.
+  // Reopen: no dialog. The strip and the note go, Resolve returns, the reopen is posted,
+  // and the row is listed again.
   await panel.getByRole('button', { name: 'Reopen' }).click();
+  await expect(responses.getByText('Reopened by Jordi Puig')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Resolve' })).toBeVisible();
   await expect(strip).toHaveCount(0);
   await expect(note).toHaveCount(0);

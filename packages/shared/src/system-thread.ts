@@ -10,7 +10,7 @@ type SystemThreadStaff = { staffId: string; name: string } | null;
  * sole Channel admin arrives with its slice.
  */
 export type SystemThreadEvent = {
-  kind: 'channel_made_private' | 'channel_archived';
+  kind: 'channel_made_private' | 'channel_archived' | 'channel_unarchived';
   staff: SystemThreadStaff;
 };
 
@@ -25,5 +25,9 @@ export function systemThreadTitle(event: SystemThreadEvent): string {
       return event.staff
         ? `${event.staff.name} archived this Channel`
         : 'This Channel was archived';
+    case 'channel_unarchived':
+      return event.staff
+        ? `${event.staff.name} unarchived this Channel`
+        : 'This Channel was unarchived';
   }
 }

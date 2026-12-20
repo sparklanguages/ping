@@ -22,6 +22,7 @@ import {
   removedAttachmentsSql,
 } from '../../db/attachment';
 import { type MentionPlan, mentionNamesSql, planMentions, saveMentions } from '../../db/mention';
+import { acknowledgeOwnPing, postThreadResponse } from '../../db/post-thread-response';
 import type { AuditEventKind } from '../../db/schema';
 import { threadPreviewSql, threadRowColumns, toThreadRow } from '../../db/thread-row';
 import { type AttachRequest, withRemoveActions } from '../../permissions/attachment';
@@ -319,27 +320,45 @@ export async function editThread(
 
 /**
  * Resolves an open Thread, marking who resolved it and when, or reopens a Resolved one.
- * Latest activity doesn't move. Resolving a Resolved thread again keeps its first
- * resolver; reopening an open one changes nothing.
+ * Returns whether it changed anything: resolving a Resolved thread again keeps its first
+ * resolver, and reopening an open one changes nothing.
  */
 export async function setThreadResolved(
   { tx, actor }: ActorTx,
   channelId: string,
   threadId: string,
   resolved: boolean,
-): Promise<void> {
+): Promise<boolean> {
   const target = and(eq(thread.id, threadId), eq(thread.channelId, channelId));
-  if (resolved) {
-    await tx
-      .update(thread)
-      .set({ resolvedAt: sql`now()`, resolvedBy: actor.staffId })
-      .where(and(target, isNull(thread.resolvedAt)));
-  } else {
-    await tx
-      .update(thread)
-      .set({ resolvedAt: null, resolvedBy: null })
-      .where(and(target, isNotNull(thread.resolvedAt)));
-  }
+  const changed = resolved
+    ? await tx
+        .update(thread)
+        .set({ resolvedAt: sql`now()`, resolvedBy: actor.staffId })
+        .where(and(target, isNull(thread.resolvedAt)))
+        .returning({ id: thread.id })
+    : await tx
+        .update(thread)
+        .set({ resolvedAt: null, resolvedBy: null })
+        .where(and(target, isNotNull(thread.resolvedAt)))
+        .returning({ id: thread.id });
+  return changed.length > 0;
+}
+
+/**
+ * Posts the Thread Response that says the actor resolved or reopened the Thread, under
+ * their current name, and Acknowledges their own Ping on it, as sending any Thread
+ * Response does. Returns the Thread Response's ID.
+ */
+export async function postResolveMessage(
+  { tx, actor }: ActorTx,
+  where: { channelId: string; threadId: string },
+  message: (name: string) => RichTextDoc,
+): Promise<string> {
+  const [me] = await tx.select({ name: user.name }).from(user).where(eq(user.id, actor.staffId));
+  if (!me) throw new Error('The actor has no user row');
+  const id = await postThreadResponse(tx, actor.staffId, where, message(me.name));
+  await acknowledgeOwnPing(tx, actor.staffId, where.threadId);
+  return id;
 }
 
 /**

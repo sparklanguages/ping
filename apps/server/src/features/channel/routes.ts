@@ -180,8 +180,9 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(result.channel);
       })
 
-      // Unarchive a Channel: the same people as archiving. Unarchiving one that isn't
-      // Archived changes nothing.
+      // Unarchive a Channel: the same people as archiving. It starts a System thread naming
+      // who did it, which Pings every other active member, mutes ignored. Unarchiving one
+      // that isn't Archived changes nothing.
       .delete(
         '/:channelId/archived',
         signedIn(auth),
@@ -193,11 +194,16 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
             const found = await findChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
             requireCanUnarchiveChannel(ctx.actor, found);
-            const changed = await unarchiveChannel(ctx.tx, channelId);
-            return { channel: await findChannel(ctx, channelId), changed };
+            const systemThreadId = await unarchiveChannel(ctx.tx, channelId);
+            return { channel: await findChannel(ctx, channelId), systemThreadId };
           });
           if (!result.channel) throw new Error('An unarchived Channel did not read back');
-          if (result.changed) publish({ kind: 'channel.changed', channelId });
+          if (result.systemThreadId) {
+            const threadId = result.systemThreadId;
+            publish({ kind: 'channel.changed', channelId });
+            publish({ kind: 'thread.created', channelId, threadId });
+            publish({ kind: 'ping.changed', channelId, threadId });
+          }
           return c.json(result.channel);
         },
       )

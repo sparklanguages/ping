@@ -1,12 +1,13 @@
 // RLS cases for the archive_channel and unarchive_channel system functions (permissions.md
 // › System functions, product.md › Archive): Channel admins, and company Admins on a Public
 // channel or a Private one they're in, archive and unarchive a Channel. Archiving starts a
-// System thread, which Pings every other active member, mutes ignored. ping_app can't set
+// System thread, and so does unarchiving; each Pings every other active member, mutes
+// ignored. ping_app can't set
 // archived_at/by or start a System thread itself, so these are the only way.
 //
 // The server decides first, but any ping_app connection can call them, so they guard
-// themselves on app.staff_id. archive_channel answers the System thread's ID, or null when
-// it did nothing; unarchive_channel answers whether it changed anything.
+// themselves on app.staff_id. Each answers its System thread's ID, or null when it did
+// nothing.
 import { describe, expect, it } from 'vitest';
 import {
   asOwner,
@@ -24,8 +25,11 @@ const archive = async (query: Query, channelId: string) =>
   ).rows[0]?.thread_id ?? null;
 
 const unarchive = async (query: Query, channelId: string) =>
-  (await query<{ changed: boolean }>('select public.unarchive_channel($1) as changed', [channelId]))
-    .rows[0]?.changed;
+  (
+    await query<{ thread_id: string | null }>('select public.unarchive_channel($1) as thread_id', [
+      channelId,
+    ])
+  ).rows[0]?.thread_id ?? null;
 
 const archivedOf = async (query: Query, channelId: string) =>
   (
@@ -187,27 +191,71 @@ describe('archive_channel', () => {
 });
 
 describe('unarchive_channel', () => {
-  it.each(ALLOWED)('clears archived_at/by for %s, starting no System thread', async (_n, who) => {
+  it.each(ALLOWED)('clears archived_at/by for %s, starting a System thread', async (_n, who) => {
     const { actor, channel } = await channelFor(who, { archived: true });
     await asPingApp(actor.id, async (query) => {
-      expect(await unarchive(query, channel.id)).toBe(true);
+      const threadId = await unarchive(query, channel.id);
+      expect(threadId).toEqual(expect.any(String));
       expect(await archivedOf(query, channel.id)).toEqual({ archived_at: null, archived_by: null });
-      const threads = await query('select 1 from thread where channel_id = $1', [channel.id]);
-      expect(threads.rowCount).toBe(0);
+      const threads = await query(
+        `select channel_id, author_id, is_system, system_kind, system_payload
+           from thread where channel_id = $1`,
+        [channel.id],
+      );
+      expect(threads.rows).toEqual([
+        {
+          channel_id: channel.id,
+          author_id: null,
+          is_system: true,
+          system_kind: 'channel_unarchived',
+          system_payload: { staffId: actor.id },
+        },
+      ]);
+    });
+  });
+
+  it('Pings every other active member for its System thread, mutes ignored', async () => {
+    const channelAdmin = await createStaffMember();
+    const member = await createStaffMember();
+    const muter = await createStaffMember();
+    const deactivated = await createStaffMember();
+    const channel = await insertChannel({
+      archived: true,
+      members: [
+        { staffId: channelAdmin.id, channelAdmin: true },
+        { staffId: member.id },
+        { staffId: muter.id },
+        { staffId: deactivated.id },
+      ],
+    });
+    await asOwner(async (query) => {
+      await query('insert into mute (staff_id, channel_id) values ($1, $2)', [
+        muter.id,
+        channel.id,
+      ]);
+      await query(
+        'update staff_member set deactivated_at = now(), deactivated_by = $2 where id = $1',
+        [deactivated.id, channelAdmin.id],
+      );
+    });
+    await asPingApp(channelAdmin.id, async (query) => {
+      const threadId = await unarchive(query, channel.id);
+      const everyone = [channelAdmin.id, member.id, muter.id, deactivated.id];
+      expect(await pingedAmong(query, threadId, everyone)).toEqual([member.id, muter.id]);
     });
   });
 
   it('changes nothing on a Channel that isn’t Archived', async () => {
     const { actor, channel } = await channelFor('channelAdmin');
     await asPingApp(actor.id, async (query) => {
-      expect(await unarchive(query, channel.id)).toBe(false);
+      expect(await unarchive(query, channel.id)).toBeNull();
     });
   });
 
   it('does nothing when app.staff_id is unset', async () => {
     const { channel } = await channelFor('channelAdmin', { archived: true });
     await asPingApp(null, async (query) => {
-      expect(await unarchive(query, channel.id)).toBe(false);
+      expect(await unarchive(query, channel.id)).toBeNull();
     });
     await asOwner(async (query) =>
       expect((await archivedOf(query, channel.id))?.archived_at).toBeInstanceOf(Date),
@@ -231,7 +279,7 @@ describe('unarchive_channel', () => {
       ],
     });
     await asPingApp(actor.id, async (query) => {
-      expect(await unarchive(query, channel.id)).toBe(false);
+      expect(await unarchive(query, channel.id)).toBeNull();
     });
     await asOwner(async (query) =>
       expect((await archivedOf(query, channel.id))?.archived_at).toBeInstanceOf(Date),

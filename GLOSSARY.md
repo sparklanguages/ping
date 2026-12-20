@@ -92,7 +92,7 @@ A Thread marked finished. It is hidden from its Channel's Thread list unless som
 _Avoid_: Closed, finalizada, done
 
 **Latest activity**:
-When a Thread was last active: the later of when it was started and when its newest Thread Response was posted. Edits, reactions and resolving or reopening don't count.
+When a Thread was last active: the later of when it was started and when its newest Thread Response was posted. Edits and reactions don't count; resolving and reopening count only through the Thread Response each posts.
 _Avoid_: Last updated, last modified
 
 **Mention**:

@@ -25,6 +25,7 @@ import {
   removeMentions,
   saveMentions,
 } from '../../db/mention';
+import { acknowledgeOwnPing, postThreadResponse } from '../../db/post-thread-response';
 import { reactionSummarySql } from '../../db/reaction-summary';
 import type { AuditEventKind } from '../../db/schema';
 import {
@@ -41,7 +42,6 @@ const {
   channel,
   channelMember,
   mention,
-  ping,
   reaction,
   staffMember,
   thread,
@@ -99,27 +99,12 @@ export async function findLiveResponseAuthor(
  * Sends a Thread Response by the actor, and moves its Thread's Latest activity forward to
  * it, never back. Returns the new Thread Response's ID.
  */
-export async function sendThreadResponse(
+export function sendThreadResponse(
   { tx, actor }: ActorTx,
   where: { channelId: string; threadId: string },
   body: RichTextDoc,
 ): Promise<string> {
-  const [row] = await tx
-    .insert(threadResponse)
-    .values({
-      threadId: where.threadId,
-      channelId: where.channelId,
-      authorId: actor.staffId,
-      body,
-      bodyText: extractBodyText(body),
-    })
-    .returning({ id: threadResponse.id, createdAt: threadResponse.createdAt });
-  if (!row) throw new Error('A sent Thread Response did not insert');
-  await tx
-    .update(thread)
-    .set({ latestActivityAt: sql`greatest(${thread.latestActivityAt}, ${row.createdAt})` })
-    .where(eq(thread.id, where.threadId));
-  return row.id;
+  return postThreadResponse(tx, actor.staffId, where, body);
 }
 
 /**
@@ -169,12 +154,9 @@ export function attachToResponse(
   return attachPending(tx, actor.staffId, { threadResponseId }, channelId, ids);
 }
 
-/**
- * Acknowledges the actor's Ping on the Thread by deleting it, if they have one. Row-level
- * security limits the delete to their own.
- */
-export async function acknowledgePing({ tx, actor }: ActorTx, threadId: string): Promise<void> {
-  await tx.delete(ping).where(and(eq(ping.threadId, threadId), eq(ping.staffId, actor.staffId)));
+/** Acknowledges the actor's Ping on the Thread by deleting it, if they have one. */
+export function acknowledgePing({ tx, actor }: ActorTx, threadId: string): Promise<void> {
+  return acknowledgeOwnPing(tx, actor.staffId, threadId);
 }
 
 /** Replaces a Thread Response's body, marking who edited it and when. */

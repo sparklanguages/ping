@@ -173,8 +173,8 @@ describe('PUT and DELETE /api/channels/:channelId/archived', () => {
     expect(systemThreads).toBe(1);
   });
 
-  it('unarchives, clearing archived_at/by, with no System thread or Pings', async () => {
-    const channelAdmin = await createStaffMember();
+  it('unarchives, clearing archived_at/by, and starts a System thread naming who did it', async () => {
+    const channelAdmin = await createStaffMember({ name: 'Laura Gómez' });
     const member = await createStaffMember();
     const channel = await insertChannel({
       archived: true,
@@ -184,12 +184,41 @@ describe('PUT and DELETE /api/channels/:channelId/archived', () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as ChannelView).isArchived).toBe(false);
     expect(await archivedState(channel.id)).toEqual({ archived_at: null, archived_by: null });
-    const threads = await asOwner(
+
+    const page = (await (
+      await (
+        await as(member)
+      )(`/api/channels/${channel.id}/threads`)
+    ).json()) as ThreadPage;
+    expect(page.threads).toEqual([
+      expect.objectContaining({
+        author: null,
+        title: 'Laura Gómez unarchived this Channel',
+        system: {
+          kind: 'channel_unarchived',
+          staff: { staffId: channelAdmin.id, name: 'Laura Gómez' },
+        },
+        pingCount: 1,
+      }),
+    ]);
+    expect((await pingsOf(channel.id)).map((p) => p.staff_id)).toEqual([member.id]);
+  });
+
+  it('starts no second System thread when an unarchived Channel is unarchived again', async () => {
+    const channelAdmin = await createStaffMember();
+    const channel = await insertChannel({
+      archived: true,
+      members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+    });
+    const request = await as(channelAdmin);
+    await request(archivedPath(channel.id), { method: 'DELETE' });
+    await request(archivedPath(channel.id), { method: 'DELETE' });
+    const systemThreads = await asOwner(
       async (query) =>
-        (await query('select 1 from thread where channel_id = $1', [channel.id])).rowCount,
+        (await query('select 1 from thread where channel_id = $1 and is_system', [channel.id]))
+          .rowCount,
     );
-    expect(threads).toBe(0);
-    expect(await pingsOf(channel.id)).toEqual([]);
+    expect(systemThreads).toBe(1);
   });
 
   it('takes an Archived channel out of the sidebar, still found by search, and puts it back in its Section once unarchived', async () => {

@@ -115,7 +115,7 @@ Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/
 - Channel admins archive and unarchive their Channel. Company Admins can too, as above.
 - An **Archived channel** stays readable and searchable by everyone who could read it before. Its search results carry an "Archived" badge.
 - An Archived channel leaves its members' sidebars. It keeps its place in their Sections, so unarchiving puts it back where it was.
-- Archiving Pings nobody, apart from its System thread. Open Pings stay until they're Acknowledged.
+- Archiving and unarchiving Ping nobody, apart from their System threads. Open Pings stay until they're Acknowledged.
 - In an Archived channel:
   - **Blocked:** new Threads, Thread Responses and reactions; edits; deletes by authors; Resolve and reopen; changing settings; adding, removing or promoting members; joining.
   - **Still allowed:** reading and search; Acknowledging (mark read); Save; Mute; leaving; company Admins deleting Threads and Thread Responses; removing Attachments, so personal data can always come down; unarchiving.
@@ -127,7 +127,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 - A **Thread** is a sub-topic inside a Channel. It has a title and a rich-text description.
 - A **Thread Response** is a rich-text message inside a Thread.
 - Only Channel members start Threads, send Thread Responses and react. A Staff member reading a Public channel they haven't joined can read, Acknowledge (mark read or Save) and Mute Threads, but must join before posting or reacting.
-- **Latest activity** is the later of when a Thread was started and when its newest Thread Response was posted. Edits, reactions and resolving or reopening don't count, and deleting a Thread Response doesn't move it back.
+- **Latest activity** is the later of when a Thread was started and when its newest Thread Response was posted. Edits and reactions don't count, and deleting a Thread Response doesn't move it back. Resolving and reopening move it only through the Thread Response each posts.
 
 ### Rich text
 
@@ -167,7 +167,10 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 - A **Resolved thread** is marked finished. It's hidden from its Channel's Thread list unless someone shows resolved Threads, still appears in search, and can be reopened.
 - The Channel's "Who can resolve threads?" setting decides who can resolve, and the same rule decides who can reopen.
 - Anyone allowed to resolve in a Channel can resolve a Deactivated Staff member's open Threads.
-- Resolving and reopening Ping nobody. A Mention is the way to call attention to a reopen.
+- Nobody resolves a Thread silently, since Staff can mistake Resolve for something that affects only them. Resolve asks first, in a dialog that says it closes the Thread for everyone and that everyone following it gets a Ping. The dialog has an optional reason. There is no other way to resolve, and no Channel setting changes this.
+- Resolving posts a Thread Response by whoever resolved it: "Resolved by <name>: <reason>", or "Resolved by <name>." with no reason. Reopen asks nothing and posts "Reopened by <name>". Each is an ordinary Thread Response: it Pings like any other, moves Latest activity, Acknowledges its author's own Ping, and its author can edit it, prefix and all.
+- Resolving a Resolved thread, or reopening an open one, changes nothing and posts nothing.
+- System threads resolve and reopen like any other Thread.
 - Staff can still post Thread Responses on a Resolved thread. A Thread Response doesn't reopen it; only Reopen does.
 
 ### System threads
@@ -176,6 +179,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 - Ping starts one when:
   - a Channel turns Private;
   - a Channel is archived;
+  - a Channel is unarchived;
   - a Deactivated sole Channel admin is replaced automatically (it names the new Channel admin and the Deactivated person, so the Channel can choose someone else).
 - A System thread stores the Staff members involved by ID and renders their names when viewed, so names stay current.
 - Like any new Thread, it Pings every active Channel member, including people who have muted the Channel.
@@ -202,7 +206,7 @@ A **Ping** tells one Staff member about other people's new activity in one Threa
   - plus anyone Mentioned in it.
 - **A Mention:** the Mentioned person, always, even if they muted the Thread or Channel. The mute stays in place.
 - Never the person who acted. Nothing you do yourself ever Pings you, including starting a Thread.
-- Never for edits (except a newly added Mention), reactions, resolving, reopening, or deleting.
+- Never for edits (except a newly added Mention), reactions or deleting. Resolving and reopening Ping only through the Thread Response each posts.
 - Deactivated Staff members never get Pings.
 
 ### Acknowledge
