@@ -1213,7 +1213,7 @@ export const MATRIX: MatrixRow[] = [
             channel,
             resolvePolicy,
             thread: true,
-            request: (ctx) => ({ path: `${threadPath(ctx)}/resolved`, method: 'PUT' }),
+            request: (ctx) => ({ path: `${threadPath(ctx)}/resolved`, method: 'PUT', body: {} }),
           },
           resolveChange(channel, resolvePolicy),
         ),

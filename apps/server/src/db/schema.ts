@@ -228,6 +228,7 @@ export const systemThreadKind = pgEnum('system_thread_kind', [
   'channel_made_private',
   'channel_archived',
   'channel_admin_replaced',
+  'channel_unarchived',
 ]);
 
 /**

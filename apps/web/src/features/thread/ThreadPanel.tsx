@@ -20,7 +20,7 @@ import { FormError } from '../../components/FormError';
 import { NotFound } from '../../components/NotFound';
 import { ApiError } from '../../lib/api-client';
 import { authClient } from '../../lib/auth-client';
-import { useMarkRead, useMuteThread, useSetResolved, useThread, useThreadResponses } from './api';
+import { useMarkRead, useMuteThread, useReopenThread, useThread, useThreadResponses } from './api';
 import { Byline } from './Byline';
 import {
   ContentMenu,
@@ -34,6 +34,7 @@ import { DeleteThreadDialog } from './DeleteDialogs';
 import { EditThreadDialog } from './EditThreadDialog';
 import { PostAttachments } from './PostAttachments';
 import { Reactions } from './Reactions';
+import { ResolveThreadDialog } from './ResolveThreadDialog';
 import { SaveButton } from './SaveButton';
 import { ThreadResponseComposer, ThreadResponseList } from './ThreadResponses';
 
@@ -54,7 +55,8 @@ export function ThreadPanel({
 }) {
   const thread = useThread(channelId, threadId);
   const markRead = useMarkRead();
-  const setResolved = useSetResolved(channelId, threadId);
+  const reopen = useReopenThread(channelId, threadId);
+  const [resolving, setResolving] = useState(false);
   const title = thread.data?.title ?? 'Thread';
   return (
     <SidePanel label={title}>
@@ -93,12 +95,7 @@ export function ThreadPanel({
             </Button>
           ) : null}
           {thread.data?.canResolve && !thread.data.resolvedAt ? (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={setResolved.isPending}
-              onClick={() => setResolved.mutate(true)}
-            >
+            <Button variant="outline" size="sm" onClick={() => setResolving(true)}>
               <CircleCheckIcon aria-hidden="true" />
               Resolve
             </Button>
@@ -118,12 +115,19 @@ export function ThreadPanel({
           resolvedAt={thread.data.resolvedAt}
           resolvedByName={thread.data.resolvedByName}
           canReopen={thread.data.canResolve}
-          reopening={setResolved.isPending}
-          onReopen={() => setResolved.mutate(false)}
+          reopening={reopen.isPending}
+          onReopen={() => reopen.mutate()}
         />
       ) : null}
-      {setResolved.isError ? (
-        <FormError className="mx-4 mt-2 md:mx-5">{setResolved.error.message}</FormError>
+      {reopen.isError ? (
+        <FormError className="mx-4 mt-2 md:mx-5">{reopen.error.message}</FormError>
+      ) : null}
+      {resolving ? (
+        <ResolveThreadDialog
+          channelId={channelId}
+          threadId={threadId}
+          onClose={() => setResolving(false)}
+        />
       ) : null}
       {thread.isPending ? (
         <ThreadPanelSkeleton />
