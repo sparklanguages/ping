@@ -2,11 +2,11 @@
 
 **Status:** Doug approved the plan on 2026-12-14, and setting up has started (2026-12-16). A red-team review on 2026-12-16 added the safeguards marked "(review #n)". Patrick agreed them the same day. Cutover was planned for the second half of January 2027. **Changed (2026-12-19):** it no longer waits for January or for Doug's card (see Timeline).
 
-**Cut over (2026-12-19 to 2026-12-20).** Prod runs on `https://ping.sparklanguages.com` with Spark's R2, Sentry and Brevo, and `ping.bypatrick.app` redirects to it. It went ahead on a Saturday evening without telling Staff first, because hardly anyone was using Ping yet. Every Phase 6 step is done or skipped, as recorded below. What's left: prod moves to Resend, the `pre-cutover` Neon branch is deleted, Phase 7 two weeks on, and the redirect comes off on 2027-03-20 ([#201](https://github.com/sparklanguages/ping/issues/201)).
+**Cut over (2026-12-19 to 2026-12-20).** Prod runs on `https://ping.sparklanguages.com` with Spark's R2 and Sentry, email through Resend, and `ping.bypatrick.app` redirects to it. It went ahead on a Saturday evening without telling Staff first, because hardly anyone was using Ping yet. Every Phase 6 step is done or skipped, as recorded below. What's left: the `pre-cutover` Neon branch is deleted, Phase 7 two weeks on, and the redirect comes off on 2027-03-20 ([#201](https://github.com/sparklanguages/ping/issues/201)).
 
 **Progress (2026-12-17):** the Spark mailbox works, the GitHub organisation `sparklanguages` exists, and the Neon project and both Fly apps now sit in Spark's organisations. Fly went differently from decision 6: the existing apps were moved, not rebuilt, and they keep their `bypatrick-*` names (decided 2026-12-17). Phases 5–7 now describe moving them in place. By 2026-12-18 every Phase 2 account existed under Spark, and Phase 3 was done apart from PR 3b (merged at cutover) and the repo name in the docs (after Phase 4).
 
-**Email is moving from Brevo to Resend (2026-12-19).** Brevo adds a `List-Unsubscribe` header to every email and only removes it on Enterprise plans ([#152](https://github.com/sparklanguages/ping/issues/152), [ADR 0001 › Amendment (2026-12-19)](adr/0001-portable-low-cost-eu-stack.md#amendment-2026-12-19-email-moves-from-brevo-to-resend)). The steps are in [resend-migration-plan.md](resend-migration-plan.md). Staging already sends through Resend. The cutover below still moves prod to Spark's Brevo, as rehearsed, and prod moves to Resend after the go/no-go. Since the cutover no longer waits for January (2026-12-19), staging's week on Resend doesn't have to finish first: the cutover changes nothing about Resend. Spark's Brevo account is then deleted. Brevo steps in this plan stay as a record of what was done.
+**Email moved to Resend (2026-12-20)** ([ADR 0001 › Amendment (2026-12-19)](adr/0001-portable-low-cost-eu-stack.md#amendment-2026-12-19-email-moves-from-brevo-to-resend)). The cutover ran on Spark's Brevo account as rehearsed, then staging and prod moved to Resend and both Brevo accounts were deleted on 2026-12-20.
 
 Phase 0 decisions:
 - **Go-ahead and authority to sign:** Doug approved the plan, including Patrick accepting each provider's terms and data protection agreement (DPA) for Spark (2026-12-14, Thread "Moving Ping to Spark's accounts: three costs to confirm"). This settles decision 7.
@@ -33,7 +33,7 @@ The spec lists "handing accounts and infrastructure over to Spark" as out of sco
 | Database | Neon project `ping` (`icy-brook-62019204`), Frankfurt, Postgres 18, free plan. `production` is the root branch, `staging` its child. | **Moved (2026-12-17)** to Spark's Neon organisation (`org-broad-water-42618027`), still on Free. Was Patrick's personal Neon org. |
 | App hosting | Fly apps `bypatrick-ping` and `bypatrick-ping-staging`, `fra` | **Moved (2026-12-17)** to Spark's Fly organisation (`spark-968`), with the same names, IPs and certificates. Was Patrick's personal Fly org and card. The names are in both `fly.*.toml` files and both workflows (`*.fly.dev` health checks). Fly apps can't be renamed. |
 | Domain and DNS | `ping.bypatrick.app` and `staging.ping.bypatrick.app`, DNS on Cloudflare | Patrick owns `bypatrick.app`. The host is in both toml files, both workflows, the `ping-thread` skill, tests, and Thread links already stored in rich text. |
-| Email | Brevo SMTP, sender `Ping <no-reply@ping.bypatrick.app>`, DKIM, SPF and DMARC on `ping.bypatrick.app` | Patrick's Brevo account. The sender is hardcoded in `apps/server/src/lib/email.ts:14`. |
+| Email | Resend SMTP, sender `Ping <no-reply@ping.sparklanguages.com>`, DKIM, SPF and DMARC on `ping.sparklanguages.com` | **Moved (2026-12-20)** to Spark's Resend account, with the sender in `EMAIL_FROM`. Was Patrick's Brevo account, with the sender hardcoded on `ping.bypatrick.app`. |
 | Attachments | Cloudflare R2, EU-jurisdiction buckets | Patrick's Cloudflare account, sharing its free allowance with his other R2 use. The test token for `ping-r2-eu-check` is still live. |
 | Errors | Sentry, EU region, project `ping` | Patrick's Sentry org |
 | Uptime and heartbeats | Better Stack, planned in #53, not set up yet | Nothing yet |
@@ -48,7 +48,7 @@ Two things follow from this:
 ## Timeline
 
 - **Now, in December:** Phases 0–2, plus everything that has to wait on someone else, so it's done by January:
-  - Brevo's review of a new account, which can take 1–3 days;
+  - the email provider's review of a new account, which can take 1–3 days;
   - Neon's written DPA confirmation;
   - Spark signing Fly's DPA;
   - Doug changing the leaked passwords (Phase 1);
@@ -71,7 +71,7 @@ Two things follow from this:
    - **Export the DNS settings before the first edit** (review #12). The same account holds the records for Spark's website and email. Only add records; change and delete nothing.
    - **Add every record in one sitting, well before cutover.** The new hostnames aren't used yet, so the prod records can point at the prod app early. Cutover then needs no DNS change, and no code from Doug on the day. The records are:
      - A and AAAA records for both hostnames;
-     - Brevo's DKIM CNAMEs and code TXT;
+     - the email provider's DKIM records;
      - SPF and DMARC on `ping.sparklanguages.com`.
    - **The only planned later visit** is moving DMARC to `p=quarantine` a few weeks after go-live.
    - **Check before relying on it** that WordPress.com's DNS editor accepts every record type and name needed (A, AAAA, CNAME and TXT on `ping.` and `staging.ping.`).
@@ -158,15 +158,9 @@ For each vendor:
 
   Prod picks it up at the next promote.
 
-### Brevo
+### Email
 
-Superseded for the long term: Ping's email moves to Resend ([resend-migration-plan.md](resend-migration-plan.md)). This account carries prod through the cutover, then is deleted.
-
-- [x] Create a Spark Brevo account **early**: a new account can be held for review for 1–3 days (review #1, #17). Created 2026-12-18.
-- [x] Confirm the Brevo account is fully activated, not limited, before Phase 5. No review or limit banner on 2026-12-18. The first staging test email confirms it.
-- [x] Authenticate the new sending domain: the DKIM CNAMEs, the Brevo code TXT, SPF `v=spf1 include:spf.brevo.com ~all`, and DMARC at `p=none`. The records go in at WordPress.com, in the same sitting as the A and AAAA records (decision 3). DMARC reports (`rua`) go to a mailbox. Done 2026-12-18: individual DNS records, no branded subdomain, and DMARC reports to Brevo and the Spark mailbox. Brevo verified and authenticated the domain.
-- [x] Create an SMTP key. Two keys, `ping-prod` and `ping-staging`, created 2026-12-18 and saved in the vault. Leave Brevo's IP blocking for SMTP keys off, because Fly's outgoing IPs aren't fixed.
-- [x] Add the sender `Ping <no-reply@ping.sparklanguages.com>` (2026-12-18). The default sender Brevo made from the sign-up address isn't used by Ping, so ignore its warnings.
+Ping sends through Resend ([platform.md › Email](spec/platform.md#email)). The cutover used a Spark Brevo account, set up on 2026-12-18 and deleted on 2026-12-20.
 
 ### Better Stack
 - [x] Create the account now under Spark, so that #53 builds on it directly (2026-12-18). No monitors or integrations yet.
@@ -181,7 +175,7 @@ Filed as issues on 2026-12-18, each to get its own worktree and PR, as CLAUDE.md
    - the command-line reset in its proposal works, and is tested on the new prod before cutover;
    - any later change of `BETTER_AUTH_SECRET` keeps the old secret alongside the new one (Better Auth's versioned secrets), so backup codes and trusted devices survive (review #24). Switching it on after cutover means the new prod's fresh secret breaks nothing.
 
-   Brevo's free 300 emails a day is plenty for about 20 Staff, at one code per device every 30 days. Resend's free plan, which replaces it, allows 100 a day across staging and prod, still plenty.
+   Resend's free plan allows 100 emails a day across staging and prod, plenty for about 20 Staff at one code per device every 30 days.
 2. **The sender address comes from config ([#164](https://github.com/sparklanguages/ping/issues/164)).** Replace the hardcoded `FROM_ADDRESS` in `apps/server/src/lib/email.ts` with an `EMAIL_FROM` variable. Keep a local default, require it in production, and list it in `.env.example` and the README. **Done (2026-12-18)** in [#169](https://github.com/sparklanguages/ping/pull/169).
 3. **Links that point at the old host still open in place ([#165](https://github.com/sparklanguages/ping/issues/165)).** Rich text already holds links to `ping.bypatrick.app`. After the move, `inAppPath` (`apps/web/src/components/rich-text/in-app-link.ts`) would see them as external and open them in a new tab. Two parts:
    - in the app, treat a configured list of former origins as the app's own: `PING_FORMER_ORIGINS`, done in [#173](https://github.com/sparklanguages/ping/pull/173) (2026-12-18) and set in both `fly.*.toml` files;
@@ -211,10 +205,10 @@ Filed as issues on 2026-12-18, each to get its own worktree and PR, as CLAUDE.md
 
 ## Phase 5: move staging onto Spark's services, then prepare prod (Patrick, with Claude, about half a day)
 
-The Fly apps stay `bypatrick-ping` and `bypatrick-ping-staging`, already in Spark's Fly organisation (decision 6). What changes is what they point at: the new hostnames, and Spark's R2, Sentry and Brevo. Staging moves first, completely, before prod is touched. The database stays as it is, and its passwords don't change until cutover.
+The Fly apps stay `bypatrick-ping` and `bypatrick-ping-staging`, already in Spark's Fly organisation (decision 6). What changes is what they point at: the new hostnames, and Spark's R2, Sentry and email accounts. Staging moves first, completely, before prod is touched. The database stays as it is, and its passwords don't change until cutover.
 
 ### Staging
-- [x] DNS at WordPress.com, in one sitting with Doug's code (decision 3): A and AAAA records for `staging.ping.sparklanguages.com` to the staging app's IPs and for `ping.sparklanguages.com` to the prod app's IPs (`fly ips list --app <app>`), plus Brevo's records. Then add the certificates:
+- [x] DNS at WordPress.com, in one sitting with Doug's code (decision 3): A and AAAA records for `staging.ping.sparklanguages.com` to the staging app's IPs and for `ping.sparklanguages.com` to the prod app's IPs (`fly ips list --app <app>`), plus the email provider's records. Then add the certificates:
   - `fly certs add staging.ping.sparklanguages.com --app bypatrick-ping-staging`
   - `fly certs add ping.sparklanguages.com --app bypatrick-ping`
 
@@ -223,10 +217,10 @@ The Fly apps stay `bypatrick-ping` and `bypatrick-ping-staging`, already in Spar
   Each app then answers on its old and its new hostname. Sign-in only works on the host in `BETTER_AUTH_URL`, so nobody uses the new prod host by accident.
 - [x] Stage staging's new secrets on `bypatrick-ping-staging` with `fly secrets set --stage`, so they apply with the next deploy:
   - the new `SENTRY_DSN`;
-  - Brevo SMTP and `EMAIL_FROM` (Phase 3 item 2 must be merged first);
+  - SMTP and `EMAIL_FROM` (Phase 3 item 2 must be merged first);
   - the `STORAGE_*` values for the new staging bucket.
 
-  Done 2026-12-18, set after PR 3a had merged (without `--stage`, so staging restarted with them; release v73). Staging answers 200 and reports to a Sentry EU project afterwards. Staging's SMTP has since moved to Resend (2026-12-19, [resend-migration-plan.md](resend-migration-plan.md) Phase 3).
+  Done 2026-12-18, set after PR 3a had merged (without `--stage`, so staging restarted with them; release v73). Staging answers 200 and reports to a Sentry EU project afterwards. Staging's SMTP has since moved to Resend (2026-12-19).
 
   `DATABASE_URL`, `SYSTEM_DATABASE_URL`, `BETTER_AUTH_SECRET` and `EMAIL_ALLOWLIST` stay. Staging's existing Attachments stay in the old bucket; copy them across with `rclone copy` if they're wanted.
 - [x] Merge PR 3a. The staging deploy it starts applies the staged secrets, and the pooler smoke test must print `POOLER SMOKE PASSED`. Merged 2026-12-18 as [#171](https://github.com/sparklanguages/ping/pull/171); the staging deploys since then succeeded, and the latest printed `POOLER SMOKE PASSED`.
@@ -236,7 +230,7 @@ The Fly apps stay `bypatrick-ping` and `bypatrick-ping-staging`, already in Spar
 
 ### Prod, prepared before the cutover
 - [x] A Fly deploy token for each app, in the GitHub `staging` and `production` environments as `FLY_API_TOKEN`. Done 2026-12-17, since the old tokens no longer showed after the move. Both expire 2027-12-17 (the calendar reminder is in Phase 8).
-- [x] Brevo domain authenticated, and mail-tester.com scores at least 9/10. Authenticated; the first test (2026-12-18, a staging invite) scored 8.3: SPF, DKIM and DMARC pass and no blocklists. The points lost are Brevo's open-tracking pixels (images without alt text, and too little text next to them, -1.5) and Brevo's own bounce domain (-0.25). Brevo only lets Enterprise customers turn tracking off, so 8.3 is accepted (2026-12-18): the email rehearsal landed in the inbox at Spark and Gmail. Brevo's anonymous tracking is the setting to use, so opens and clicks aren't tied to a person.
+- [x] Email domain authenticated, and mail-tester.com scores at least 9/10. Brevo scored 8.3 on 2026-12-18 because of its tracking pixels, which was accepted for the cutover. Resend scored 10/10 on 2026-12-19.
 - [x] Save prod's current `SENTRY_DSN`, SMTP and `STORAGE_*` values in the vault. Fly can't show a secret once it's set, and the rollback needs them. Done 2026-12-18, in Patrick's password manager.
 - [x] PR 3b open and green, but not merged. Draft [#170](https://github.com/sparklanguages/ping/pull/170), 2026-12-18.
 - [x] Install rclone and rehearse steps 3 and 5 on staging's buckets: copy, copy again, compare object counts. Done 2026-12-19 with [`scripts/copy-attachments`](../scripts/copy-attachments), which asks for both buckets' keys, keeps them only while it runs, copies, then checks every source file is in the destination with the same size and MD5. From the old `ping-attachments-staging` to Spark's `ping-staging`: the first run copied all 5 files (1.3 MiB) and passed the check, and the second found nothing to transfer and passed again. The destination holds one more file than the source, uploaded there since 2026-12-18, so on the day the destination's count can be higher than the source's but never lower. Staging's older Attachments are now in Spark's bucket too.
@@ -253,7 +247,7 @@ The Fly apps stay `bypatrick-ping` and `bypatrick-ping-staging`, already in Spar
 Tell Staff the time. Everyone is signed out afterwards, because sessions belong to the old host. Passwords keep working. The next sign-in needs a One-time password, because Trusted devices belong to the old host too.
 
 1. [x] **Freeze.** Post a Thread saying Ping is moving, and ask Staff to send or copy any unsent drafts first: drafts are stored per address and are lost (review #22). Nothing else is merged or promoted until step 8. Then make a Neon branch of `production` named `pre-cutover`, as a restore point: on Free, Neon keeps only 6 hours of restore history (2026-12-19). Delete it a week after the go/no-go. **Done in part (2026-12-19):** no Thread was posted, and the `pre-cutover` branch was made with no compute. Delete it after 2026-12-27.
-2. [x] **Stage prod's new secrets** on `bypatrick-ping` with `fly secrets set --stage`: the new `SENTRY_DSN`, Spark's Brevo SMTP (`ping-prod`, not Resend: prod moves to Resend after step 8) and `EMAIL_FROM`, and the `STORAGE_*` values for the new prod bucket. Nothing changes until the deploy. The database URLs and `BETTER_AUTH_SECRET` stay. **Done 2026-12-19** with `fly secrets import --stage --app bypatrick-ping`. Patrick then rotated prod's R2 key and set the new one. Between the deploy and the new key going live (release v17), one quota check logged "Couldn't read R2 storage". The next one read every value, R2 included.
+2. [x] **Stage prod's new secrets** on `bypatrick-ping` with `fly secrets set --stage`: the new `SENTRY_DSN`, Spark's SMTP (`ping-prod`; prod moved to Resend after the cutover) and `EMAIL_FROM`, and the `STORAGE_*` values for the new prod bucket. Nothing changes until the deploy. The database URLs and `BETTER_AUTH_SECRET` stay. **Done 2026-12-19** with `fly secrets import --stage --app bypatrick-ping`. Patrick then rotated prod's R2 key and set the new one. Between the deploy and the new key going live (release v17), one quota check logged "Couldn't read R2 storage". The next one read every value, R2 included.
 3. [x] **Copy the Attachments** from the old prod bucket to the new one with `scripts/copy-attachments` (both buckets are R2 EU; it runs `rclone copy`). The old bucket's token needs Object Read, the new one's Object Read & Write. Object keys are UUIDs that the database refers to, so they must stay the same. Prod keeps running on the old bucket meanwhile. **Done 2026-12-19:** 7 files (394.7 KiB), `COPY CHECK PASSED`.
 4. [x] **Deploy prod.** Merge PR 3b, wait for Deploy staging to pass on it, then run `gh workflow run promote.yml`. It migrates the database (nothing new), deploys `bypatrick-ping` with the new host and the staged secrets, and checks `/healthz`. Prod is down only for the restart. **Done 2026-12-19:** PR 3b merged as `08d6456`, Deploy staging passed on it, and Promote passed: migrate, deploy and `/healthz`.
 5. [x] **Copy the Attachments again** with `scripts/copy-attachments`. It only copies what's new, so it picks up anything uploaded between step 3 and the deploy. It must end with `COPY CHECK PASSED`. The new bucket may hold more objects than the old one (uploads since the deploy), never fewer. Then check that `fly certs show ping.sparklanguages.com --app bypatrick-ping` reports the certificate as issued. **Done 2026-12-19:** nothing new to transfer, 7 matching files, `COPY CHECK PASSED`. The certificate is issued.
@@ -279,7 +273,7 @@ Tell Staff the time. Everyone is signed out afterwards, because sessions belong 
 - [ ] Fly: nothing to destroy, because the same apps carry on in Spark's organisation. Remove staging's old certificate now with `fly certs remove staging.ping.bypatrick.app --app bypatrick-ping-staging`, since its host isn't redirected. When the prod redirect is removed (Phase 6 step 10), remove prod's with `fly certs remove ping.bypatrick.app --app bypatrick-ping`.
 - [ ] Neon: nothing is left in Patrick's org after the transfer. If the fallback was used, delete the old `ping` project once you're sure it's not needed. This is permanent.
 - [ ] Cloudflare (Patrick's): delete the old Ping buckets, revoke the `ping-r2-eu-check` test token and every Ping R2 token, and remove the Ping DNS records, except the redirect until its removal date.
-- [ ] Brevo and Sentry (Patrick's): remove the `ping.bypatrick.app` sender and the old project. Spark's Brevo account goes too, in [resend-migration-plan.md](resend-migration-plan.md) Phase 7.
+- [ ] Sentry (Patrick's): delete the old project. Patrick's Brevo account was already deleted on 2026-12-20.
 - [ ] Password manager: move anything Ping-related that's still in Patrick's personal vault into the Spark vault, and delete the stale entries.
 - [x] Claude: update the `client-requests` memory to the new project and repo. Done 2026-12-18.
 

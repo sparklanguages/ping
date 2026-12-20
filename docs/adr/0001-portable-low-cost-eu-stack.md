@@ -11,7 +11,7 @@ Ping is a side project run by one person, and its threads hold employee and chil
 - **Auth:** the Better Auth library. Auth data lives in our own Postgres tables.
 - **Data access:** Drizzle, with SQL migrations.
 - **Live updates:** Server-Sent Events, fanned out in memory by that single instance.
-- **Email:** any SMTP provider set through config. We start with Brevo.
+- **Email:** any SMTP provider set through config. We start with Brevo. Replaced by Resend: see [Amendment (2026-12-19)](#amendment-2026-12-19-email-moves-from-brevo-to-resend).
 - **Repo:** a pnpm TypeScript monorepo: `apps/web`, `apps/server`, `packages/shared`.
 
 ## Considered options
@@ -54,7 +54,7 @@ Backups now use Neon's own snapshots ([ADR 0009](0009-backups-use-neon-snapshots
 
 Ping started on Patrick's personal accounts. Before it rolls out widely it moves to accounts that Spark owns, pays for and can reach without Patrick, with Patrick as administrator. Doug approved this on 2026-12-14. The steps are in [spark-migration-plan.md](../spark-migration-plan.md). The stack itself doesn't change.
 
-- **Accounts.** Neon, Fly, Cloudflare (R2 only), Brevo, Sentry (EU region) and Better Stack are each created with a Spark mailbox, with the DPA accepted in Spark's name. Every login is in a vault shared with Doug. GitHub is a Spark organisation on Team with Patrick's personal account as its only owner, and the repo becomes private.
+- **Accounts.** Neon, Fly, Cloudflare (R2 only), Brevo (since replaced by Resend), Sentry (EU region) and Better Stack are each created with a Spark mailbox, with the DPA accepted in Spark's name. Every login is in a vault shared with Doug. GitHub is a Spark organisation on Team with Patrick's personal account as its only owner, and the repo becomes private.
 - **Neon** moves to the Launch plan, and the whole project is transferred into Spark's organisation. Connection strings don't change, and snapshots move with it.
 - **Fly** moves to the Free plan on a Spark login. The two apps move into it in place rather than being recreated. Fly apps can't be renamed, so they keep their `bypatrick-ping` and `bypatrick-ping-staging` names. Only their hosts change. The personal-organisation waiver above becomes the Free plan's $5 monthly allowance: going over it bills the whole month, with no spend cap.
 - **Hosts.** `ping.sparklanguages.com` and `staging.ping.sparklanguages.com`, with DNS at WordPress.com. The former `bypatrick.app` hosts redirect to them for three months, and the app treats links to them in a body as its own (`PING_FORMER_ORIGINS`).
@@ -64,7 +64,7 @@ Ping started on Patrick's personal accounts. Before it rolls out widely it moves
 
 Ping's emails now go through Resend's SMTP relay instead of Brevo's. This reverses "Resend for email: rejected" above, for email only. The rest of the stack keeps its EU residency.
 
-**Why.** Brevo adds a `List-Unsubscribe` header to every email, transactional ones included. Gmail shows it as an Unsubscribe link, so a sign-in email looks like bulk mail. It may also be why Gmail's iOS app shows no "Copy code" button on the One-time password email (#152). Brevo removes the header only on Enterprise plans, and replaces it with `List-Help`. Resend's docs leave unsubscribe headers to the sender outside its Broadcasts, and Ping sets none. The staging check below confirms this for SMTP before the switch.
+**Why.** Brevo adds a `List-Unsubscribe` header to every email, transactional ones included. Gmail shows it as an Unsubscribe link, so a sign-in email looks like bulk mail. It may also be why Gmail's iOS app shows no "Copy code" button on the One-time password email (#152). Brevo removes the header only on Enterprise plans, and replaces it with `List-Help`. Resend's docs leave unsubscribe headers to the sender outside its Broadcasts, and Ping sets none. Staging confirmed this for SMTP before the switch.
 
 **Why the US is acceptable here.** Every email Ping sends is an account email: an invite, a password reset, an email-change link or a One-time password. None of them carries a Thread, a Thread Response or anything else written in Ping. What Resend holds is a Staff member's email address, the email's text and its delivery log. That is personal data, so Resend's DPA, with its standard contractual clauses, is accepted in Spark's name like every other vendor's. Thread content and attachments stay in the EU (Neon Frankfurt, Fly Frankfurt, R2).
 
@@ -74,8 +74,7 @@ Ping's emails now go through Resend's SMTP relay instead of Brevo's. This revers
 - **DNS** on `ping.sparklanguages.com`, at WordPress.com: Resend's DKIM and SPF records replace Brevo's. DMARC stays at `p=none`. Resend's bounce addresses use the `send.ping` and `rsend.ping` subdomains, so its records don't touch Spark's own mail on `sparklanguages.com`. Resend sends through Amazon SES in Ireland (`eu-west-1`).
 - **Sender:** still `Ping <no-reply@ping.sparklanguages.com>`, with no Reply-To.
 - **Plan:** Resend's free plan, 3,000 emails a month and 100 a day, with one sending domain, shared by staging and prod. Ping sends a few hundred a month at most, about one One-time password per device every 30 days for about 20 Staff, plus invites and resets. Above the cap Resend stops sending rather than billing, so the cost stays €0. A rollout day that invites everyone is the busiest case, and it's still under 100.
-- **Before switching**, a staging email must arrive in a Gmail inbox with no `List-Unsubscribe` header (Gmail › Show original), and score at least 9/10 on mail-tester.com, the same bar as for Brevo.
-- **Brevo** is closed once prod has sent through Resend for a week: remove its DNS records, revoke its SMTP keys and delete the account.
+- **Done.** Staging switched on 2026-12-19: no `List-Unsubscribe` header, and 10/10 on mail-tester.com. Prod switched on 2026-12-20, and Brevo's DNS records, keys and accounts were removed the same day.
 
 **Consequences.**
 
