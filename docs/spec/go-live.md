@@ -8,14 +8,14 @@ The move to Spark-owned accounts ([spark-migration-plan.md](../spark-migration-p
 
 The pilot runs after [Phase 4](https://github.com/sparklanguages/ping/issues/25) with Doug, Inge and two or three other Staff members. Their names and emails are personal data, so these come first:
 
-- [ ] The vendor DPAs are accepted in Spark's name for every vendor in use by then: Neon, Fly, Cloudflare, Brevo and Sentry.
+- [ ] The vendor DPAs are accepted in Spark's name for every vendor in use by then: Neon, Fly, Cloudflare, Resend and Sentry.
 - [ ] The pilot group has been told the rule: no child data and no real staff issues in Ping until go-live.
 
 ## Agreements and records
 
 - [ ] A processing agreement with Spark is in place, or Spark confirms it isn't needed now that Spark holds every vendor contract directly.
-- [ ] A record of processing activities for Ping is written. It lists Claude (Anthropic) as a processor, because `pnpm thread:read` passes "Development of Ping" Threads through it.
-- [ ] Every vendor DPA is accepted in Spark's name: Neon, Fly (signed at fly.io/compliance), Cloudflare, Brevo, Sentry and Better Stack. The move does this in Phase 2.
+- [ ] A record of processing activities for Ping is written. It lists Claude (Anthropic) as a processor, because `pnpm thread:read` passes "Development of Ping" Threads through it, and Resend, which holds each email's text and the Staff member's address in the US under its DPA.
+- [ ] Every vendor DPA is accepted in Spark's name: Neon, Fly (signed at fly.io/compliance), Cloudflare, Resend, Sentry and Better Stack. The move does this in Phase 2.
 - [ ] Neon confirms in writing that its DPA covers Ping's plan.
 - [ ] A DPIA screening is done, and a full DPIA if the screening calls for one. Ping holds children's data.
 - [ ] A written procedure covers access and erasure requests. Patrick carries them out by hand in the database.

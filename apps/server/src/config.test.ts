@@ -50,19 +50,19 @@ describe('readConfig › email', () => {
     const config = readConfig({
       ...production,
       PING_ENVIRONMENT: 'staging',
-      SMTP_HOST: 'smtp-relay.brevo.com',
-      SMTP_USER: 'user@smtp-brevo.com',
-      SMTP_PASSWORD: 'smtp-key',
+      SMTP_HOST: 'smtp.resend.com',
+      SMTP_USER: 'resend',
+      SMTP_PASSWORD: 're_test_key',
       EMAIL_ALLOWLIST: 'a@example.com, B@example.com',
     });
     expect(config.email).toEqual({
       environment: 'staging',
       from: 'Ping <no-reply@ping.sparklanguages.com>',
       smtp: {
-        host: 'smtp-relay.brevo.com',
+        host: 'smtp.resend.com',
         port: 587,
-        user: 'user@smtp-brevo.com',
-        password: 'smtp-key',
+        user: 'resend',
+        password: 're_test_key',
       },
       allowlist: ['a@example.com', 'b@example.com'],
     });
@@ -72,16 +72,16 @@ describe('readConfig › email', () => {
     expect(() =>
       readConfig({
         ...production,
-        SMTP_HOST: 'smtp-relay.brevo.com',
-        SMTP_USER: 'user@smtp-brevo.com',
-        SMTP_PASSWORD: 'smtp-key',
+        SMTP_HOST: 'smtp.resend.com',
+        SMTP_USER: 'resend',
+        SMTP_PASSWORD: 're_test_key',
         SMTP_PORT: '58 7',
       }),
     ).toThrow('SMTP_PORT');
   });
 
   it('refuses half an SMTP setup', () => {
-    expect(() => readConfig({ ...production, SMTP_HOST: 'smtp-relay.brevo.com' })).toThrow(
+    expect(() => readConfig({ ...production, SMTP_HOST: 'smtp.resend.com' })).toThrow(
       'SMTP_HOST, SMTP_USER and SMTP_PASSWORD',
     );
   });
