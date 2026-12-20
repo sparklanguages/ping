@@ -50,7 +50,7 @@ The former hosts, `ping.bypatrick.app` and `staging.ping.bypatrick.app`, are on 
 
 ## Email
 
-- Mail goes out from the deployment's `EMAIL_FROM` (`Ping <no-reply@ping.sparklanguages.com>`), with no Reply-To, through Spark's Resend account (domain region Ireland, `eu-west-1`; open and click tracking off). Resend adds no `List-Unsubscribe` header, which Brevo did ([#152](https://github.com/sparklanguages/ping/issues/152)). Spark's own mail setup on `sparklanguages.com` is untouched.
+- Mail goes out from the deployment's `EMAIL_FROM` (`Ping <no-reply@ping.sparklanguages.com>`), with no Reply-To, through Spark's Resend account (domain region Ireland, `eu-west-1`; open and click tracking off). Emails carry no `List-Unsubscribe` header: Ping sets none, and Resend adds none. Spark's own mail setup on `sparklanguages.com` is untouched.
 - DNS on `ping.sparklanguages.com`, at WordPress.com:
   - Resend's DKIM: TXT `resend._domainkey.ping`;
   - Resend's bounce domains: CNAME `send.ping` to `send.forge.rmta.net` and CNAME `rsend.ping` to `rsend-euw1.forge.rmta.net`. Each carries its own SPF, and mail's Return-Path is on `rsend.ping`;
