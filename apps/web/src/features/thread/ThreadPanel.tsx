@@ -9,7 +9,7 @@ import {
   RotateCcwIcon,
   XIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RichTextView } from '#/components/rich-text/RichTextView';
 import { SidePanel } from '#/components/SidePanel';
 import { Button, buttonVariants } from '#/components/ui/button';
@@ -37,6 +37,7 @@ import { Reactions } from './Reactions';
 import { ResolveThreadDialog } from './ResolveThreadDialog';
 import { SaveButton } from './SaveButton';
 import { ThreadResponseComposer, ThreadResponseList } from './ThreadResponses';
+import { isAtBottom, openAtResponseId, whatsNew } from './whats-new';
 
 /**
  * The Thread view: a side panel on the right of the Channel view on a laptop, full
@@ -232,9 +233,38 @@ function ThreadBody({
   scrollToResponseId: string | undefined;
 }) {
   const responses = useThreadResponses(thread.channelId, thread.id);
+  // The same query ThreadPanel reads, watched here for when its refetch settles.
+  const threadFetching = useThread(thread.channelId, thread.id).isFetching;
   const staffMemberId = authClient.useSession().data?.user.id;
   const [dialog, setDialog] = useState<OpenDialog>('none');
   const list = responses.data?.responses ?? [];
+  const news = whatsNew(thread, list, thread.ping);
+  const openAtId = openAtResponseId(list, news, scrollToResponseId);
+  const lastResponseId = list.at(-1)?.id;
+  // Both queries settled, so a reopen decides on fresh data, not on what was cached.
+  const settled = responses.isSuccess && !responses.isFetching && !threadFetching;
+  const scroller = useRef<HTMLDivElement>(null);
+  // Set once this open has placed the view (ThreadPanel is keyed by Thread, so each open
+  // starts afresh): the last Thread Response shown since.
+  const placed = useRef<{ lastResponseId: string | undefined } | null>(null);
+  // Kept by onScroll, so it says where the viewer was before a new Thread Response grew the list.
+  const atBottom = useRef(false);
+  // eslint-disable-next-line no-restricted-syntax -- moves the DOM's scroll position, outside React: once per open to the "N new" divider, then to a live arrival only when the viewer was at the bottom.
+  useEffect(() => {
+    const element = scroller.current;
+    if (!settled || !element) return;
+    if (!placed.current) {
+      placed.current = { lastResponseId };
+      if (openAtId) {
+        document.getElementById(`thread-response-${openAtId}`)?.scrollIntoView({ block: 'start' });
+      }
+      atBottom.current = isAtBottom(element);
+      return;
+    }
+    if (placed.current.lastResponseId === lastResponseId) return;
+    placed.current.lastResponseId = lastResponseId;
+    if (atBottom.current) element.scrollTo({ top: element.scrollHeight });
+  }, [settled, openAtId, lastResponseId]);
   // What a Thread delete takes with it: other people's text, not placeholders. Unknown
   // until the Thread Responses load.
   const othersResponseCount = responses.isSuccess
@@ -242,8 +272,18 @@ function ThreadBody({
     : undefined;
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-4 md:px-5">
-        <article>
+      <div
+        ref={scroller}
+        onScroll={(event) => {
+          atBottom.current = isAtBottom(event.currentTarget);
+        }}
+        className="min-h-0 flex-1 overflow-auto px-4 py-4 md:px-5"
+      >
+        {/* A Thread new to the viewer is tinted, like the new Thread Responses under it. */}
+        <article
+          data-new={news.threadIsNew ? '' : undefined}
+          className={cn(news.threadIsNew && '-mx-2 rounded-lg bg-ping/5 px-2 py-1.5')}
+        >
           <div className="flex items-center gap-2">
             <Byline author={thread.author} at={thread.createdAt} />
             <EditedMark edited={thread.edited} />
@@ -281,7 +321,7 @@ function ThreadBody({
           <ThreadResponseList
             channelId={thread.channelId}
             responses={list}
-            newSince={thread.ping ?? undefined}
+            news={news}
             scrollToId={scrollToResponseId}
           />
         )}
