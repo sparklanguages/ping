@@ -430,52 +430,153 @@ describe('Thread routes', () => {
         )
       ).rows[0];
 
-    it('resolves a Thread, and reopens it, without moving Latest activity', async () => {
+    /** Resolve (PUT, with a body) or reopen (DELETE) as `staff`. */
+    async function setResolved(
+      staff: StaffFixture,
+      path: string,
+      resolve: boolean,
+      body: { reason?: string } = {},
+    ) {
+      const request = await as(staff);
+      return resolve
+        ? request(path, { method: 'PUT', body: JSON.stringify(body) })
+        : request(path, { method: 'DELETE' });
+    }
+
+    /** The Thread's Thread Responses, oldest first: who sent each, and its text. */
+    const responses = async (threadId: string) =>
+      (
+        await asOwner((query) =>
+          query<{ author_id: string; body_text: string }>(
+            'select author_id, body_text from thread_response where thread_id = $1 order by created_at, id',
+            [threadId],
+          ),
+        )
+      ).rows;
+
+    /** Who has a Ping on the Thread now, with its count. */
+    const pings = async (threadId: string) =>
+      (
+        await asOwner((query) =>
+          query<{ staff_id: string; count: number }>(
+            'select staff_id, count from ping where thread_id = $1 order by staff_id',
+            [threadId],
+          ),
+        )
+      ).rows;
+
+    it('resolves a Thread, posting the reason as a Thread Response by the resolver', async () => {
       const { other, thread, path } = await threadToResolve();
       const before = await stored(thread.id);
-      const request = await as(other);
 
-      const resolved = await request(path, { method: 'PUT' });
+      const resolved = await setResolved(other, path, true, { reason: '  Fixed the cable. ' });
       expect(resolved.status).toBe(200);
       const view = (await resolved.json()) as ThreadView;
       expect(view.resolvedAt).toEqual(expect.any(String));
       expect(view.resolvedByName).toBe(other.name);
       expect(view.canResolve).toBe(true);
-      expect(await stored(thread.id)).toEqual({
-        resolved_at: expect.any(Date),
-        resolved_by: other.id,
-        latest_activity_at: before?.latest_activity_at,
-      });
-
-      const reopened = await request(path, { method: 'DELETE' });
-      expect(reopened.status).toBe(200);
-      const reopenedView = (await reopened.json()) as ThreadView;
-      expect(reopenedView.resolvedAt).toBeNull();
-      expect(reopenedView.resolvedByName).toBeNull();
-      expect(await stored(thread.id)).toEqual({
-        resolved_at: null,
-        resolved_by: null,
-        latest_activity_at: before?.latest_activity_at,
-      });
-    });
-
-    it('Pings nobody', async () => {
-      const { other, channel, path } = await threadToResolve();
-      await (await as(other))(path, { method: 'PUT' });
-      await (await as(other))(path, { method: 'DELETE' });
-      const pings = await asOwner((query) =>
-        query('select 1 from ping where channel_id = $1', [channel.id]),
+      expect(view.responseCount).toBe(1);
+      expect(await responses(thread.id)).toEqual([
+        { author_id: other.id, body_text: `Resolved by ${other.name}: Fixed the cable.` },
+      ]);
+      const after = await stored(thread.id);
+      expect(after).toMatchObject({ resolved_at: expect.any(Date), resolved_by: other.id });
+      // The Thread Response moves Latest activity forward.
+      expect(after?.latest_activity_at.getTime()).toBeGreaterThan(
+        before?.latest_activity_at.getTime() ?? 0,
       );
-      expect(pings.rowCount).toBe(0);
     });
 
-    it('keeps the first resolver when a Resolved thread is resolved again', async () => {
+    it('says only who resolved it when there is no reason', async () => {
+      const { other, thread, path } = await threadToResolve();
+      expect((await setResolved(other, path, true, { reason: '   ' })).status).toBe(200);
+      expect(await responses(thread.id)).toEqual([
+        { author_id: other.id, body_text: `Resolved by ${other.name}.` },
+      ]);
+    });
+
+    it('Pings the Channel’s other members, as any Thread Response does, and Acknowledges the resolver’s own Ping', async () => {
+      const { author, channelAdmin, other, channel, thread, path } = await threadToResolve();
+      await asOwner((query) =>
+        query('insert into ping (staff_id, thread_id, channel_id) values ($1, $2, $3)', [
+          other.id,
+          thread.id,
+          channel.id,
+        ]),
+      );
+      await setResolved(other, path, true);
+      const expected = [author.id, channelAdmin.id]
+        .sort()
+        .map((id) => ({ staff_id: id, count: 1 }));
+      expect(await pings(thread.id)).toEqual(expected);
+    });
+
+    it('reopens a Thread, posting "Reopened by <name>" and Pinging everyone else', async () => {
+      const { author, channelAdmin, other, thread, path } = await threadToResolve();
+      await setResolved(author, path, true);
+      await asOwner((query) => query('delete from ping where thread_id = $1', [thread.id]));
+
+      const reopened = await setResolved(other, path, false);
+      expect(reopened.status).toBe(200);
+      const view = (await reopened.json()) as ThreadView;
+      expect(view.resolvedAt).toBeNull();
+      expect(view.resolvedByName).toBeNull();
+      expect(await stored(thread.id)).toMatchObject({ resolved_at: null, resolved_by: null });
+      expect((await responses(thread.id)).at(-1)).toEqual({
+        author_id: other.id,
+        body_text: `Reopened by ${other.name}`,
+      });
+      const expected = [author.id, channelAdmin.id]
+        .sort()
+        .map((id) => ({ staff_id: id, count: 1 }));
+      expect(await pings(thread.id)).toEqual(expected);
+    });
+
+    it('keeps the first resolver, and posts nothing, when a Resolved thread is resolved again', async () => {
       const { author, other, thread, path } = await threadToResolve();
-      await (await as(author))(path, { method: 'PUT' });
+      await setResolved(author, path, true);
       const first = await stored(thread.id);
-      const again = await (await as(other))(path, { method: 'PUT' });
+      const pinged = await pings(thread.id);
+      const again = await setResolved(other, path, true, { reason: 'Done here too.' });
       expect(again.status).toBe(200);
       expect(await stored(thread.id)).toEqual(first);
+      expect(await responses(thread.id)).toHaveLength(1);
+      expect(await pings(thread.id)).toEqual(pinged);
+    });
+
+    it('posts nothing when an open Thread is reopened', async () => {
+      const { other, thread, path } = await threadToResolve();
+      const before = await stored(thread.id);
+      expect((await setResolved(other, path, false)).status).toBe(200);
+      expect(await stored(thread.id)).toEqual(before);
+      expect(await responses(thread.id)).toEqual([]);
+      expect(await pings(thread.id)).toEqual([]);
+    });
+
+    it('resolves with no body at all, as the previous release sends', async () => {
+      const { other, thread, path } = await threadToResolve();
+      const { 'content-type': _json, ...headers } = jsonHeaders({
+        cookie: await signIn(testApp, other),
+      });
+      const res = await testApp.app.request(path, { method: 'PUT', headers });
+      expect(res.status).toBe(200);
+      expect(await responses(thread.id)).toEqual([
+        { author_id: other.id, body_text: `Resolved by ${other.name}.` },
+      ]);
+    });
+
+    it('refuses a reason over 2000 characters, and leaves the Thread open', async () => {
+      const { other, thread, path } = await threadToResolve();
+      const res = await setResolved(other, path, true, { reason: 'x'.repeat(2001) });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: {
+          code: 'validation',
+          message: 'Keep the reason to 2000 characters or fewer.',
+          issues: [{ path: 'reason', message: 'Keep the reason to 2000 characters or fewer.' }],
+        },
+      });
+      expect(await stored(thread.id)).toMatchObject({ resolved_at: null });
     });
 
     it('answers 404 for a Thread in another Channel, like a missing one', async () => {
@@ -486,6 +587,7 @@ describe('Thread routes', () => {
       for (const id of [thread.id, randomUUID()]) {
         const res = await request(`/api/channels/${channel.id}/threads/${id}/resolved`, {
           method: 'PUT',
+          body: '{}',
         });
         expect(res.status).toBe(404);
       }
@@ -495,7 +597,7 @@ describe('Thread routes', () => {
       const { author, channelAdmin, other, path } = await threadToResolve(
         'author_and_channel_admins',
       );
-      const refused = await (await as(other))(path, { method: 'PUT' });
+      const refused = await setResolved(other, path, true);
       expect(refused.status).toBe(403);
       expect(await refused.json()).toEqual({
         error: {
@@ -503,8 +605,8 @@ describe('Thread routes', () => {
           message: 'Only the Thread’s author or a Channel admin can resolve or reopen it here.',
         },
       });
-      expect((await (await as(author))(path, { method: 'PUT' })).status).toBe(200);
-      expect((await (await as(channelAdmin))(path, { method: 'DELETE' })).status).toBe(200);
+      expect((await setResolved(author, path, true)).status).toBe(200);
+      expect((await setResolved(channelAdmin, path, false)).status).toBe(200);
     });
 
     it.each([
@@ -524,7 +626,7 @@ describe('Thread routes', () => {
             [fixture.author.id, fixture.channelAdmin.id],
           ),
         );
-        const res = await (await as(fixture[who]))(fixture.path, { method: 'PUT' });
+        const res = await setResolved(fixture[who], fixture.path, true);
         expect(res.status).toBe(200);
       },
     );
@@ -667,6 +769,8 @@ describe('Thread routes', () => {
     });
 
     it('continues after a cursor Thread that was resolved between pages', async () => {
+      // By Date started: resolving posts a Thread Response, so it moves Latest activity.
+      const view = 'sort=date_started';
       const { staff, channel, request } = await memberOfNewChannel();
       const now = Date.now();
       const ids: string[] = [];
@@ -677,19 +781,21 @@ describe('Thread routes', () => {
               channelId: channel.id,
               authorId: staff.id,
               title: `Thread ${i}`,
+              createdAt: new Date(now - i * 1000),
               latestActivityAt: new Date(now - i * 1000),
             })
           ).id,
         );
       }
       const first = (await (
-        await request(`/api/channels/${channel.id}/threads`)
+        await request(`/api/channels/${channel.id}/threads?${view}`)
       ).json()) as ThreadPage;
       await request(`/api/channels/${channel.id}/threads/${first.nextCursor}/resolved`, {
         method: 'PUT',
+        body: '{}',
       });
       const second = (await (
-        await request(`/api/channels/${channel.id}/threads?after=${first.nextCursor}`)
+        await request(`/api/channels/${channel.id}/threads?${view}&after=${first.nextCursor}`)
       ).json()) as ThreadPage;
       expect(second.threads.map((t) => t.title)).toEqual(['Thread 50']);
     });

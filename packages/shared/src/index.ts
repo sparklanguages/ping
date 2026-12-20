@@ -87,6 +87,13 @@ export {
   threadResponseReactionParams,
 } from './reaction';
 export {
+  RESOLVE_REASON_MAX,
+  type ResolveThreadBody,
+  reopenedMessage,
+  resolvedMessage,
+  resolveThreadBody,
+} from './resolve';
+export {
   EMPTY_RICH_TEXT,
   escapeMarkdown,
   extractBodyText,

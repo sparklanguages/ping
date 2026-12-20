@@ -16,12 +16,13 @@ export async function archiveChannel(tx: Tx, channelId: string): Promise<string 
 
 /**
  * Calls the unarchive_channel system function in the request's transaction: it clears
- * archived_at/by. The server has already authorised the request. Returns whether it changed
- * anything.
+ * archived_at/by, starts the Channel's System thread and Pings every other active member
+ * for it, mutes ignored. The server has already authorised the request. Returns the System
+ * thread's ID, or null when nothing changed (the Channel wasn't Archived).
  */
-export async function unarchiveChannel(tx: Tx, channelId: string): Promise<boolean> {
-  const result = await tx.execute<{ changed: boolean }>(
-    sql`select public.unarchive_channel(${channelId}) as "changed"`,
+export async function unarchiveChannel(tx: Tx, channelId: string): Promise<string | null> {
+  const result = await tx.execute<{ threadId: string | null }>(
+    sql`select public.unarchive_channel(${channelId}) as "threadId"`,
   );
-  return result.rows[0]?.changed ?? false;
+  return result.rows[0]?.threadId ?? null;
 }

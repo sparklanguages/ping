@@ -65,7 +65,8 @@ The **Members** tab lists members, marks Channel admins, and shows Deactivated m
 
 - Opens as a side panel on the right of the Channel view. The Staff member can resize it like the sidebar, by dragging its edge or with the arrow keys, and the width is kept in this browser.
 - Its header holds the Acknowledge buttons (mark read, react, Save) and, on an open Thread, Resolve when allowed.
-- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with Reopen when allowed. Above the composer, a note says a Thread Response won't reopen it.
+- Resolve opens a dialog, "Resolve this Thread?", which says resolving closes it for everyone and Pings everyone following it. It has an optional "Why is it resolved?" field. Confirming resolves the Thread and posts the "Resolved by <name>" Thread Response.
+- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with Reopen when allowed. Reopen happens at once and posts "Reopened by <name>". Above the composer, a note says a Thread Response won't reopen it.
 - Then the Thread itself, its Thread Responses, a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
 - Opening a Thread never clears its Ping.
 - **The "N new" divider** sits above the Thread Responses from the moment your Ping began, and N counts the Thread Responses under it.
