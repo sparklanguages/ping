@@ -1,8 +1,8 @@
 # Moving Ping's email from Brevo to Resend
 
-**Status:** draft, 2026-12-19. The decision is [ADR 0001 › Amendment (2026-12-19)](adr/0001-portable-low-cost-eu-stack.md#amendment-2026-12-19-email-moves-from-brevo-to-resend). The reason is [#152](https://github.com/sparklanguages/ping/issues/152): Brevo adds a `List-Unsubscribe` header to every email, and only Enterprise plans can remove it.
+**Status:** done in prod, 2026-12-20. Prod has sent through Resend since 2026-12-20, and Brevo's DNS records came out the same day. What's left is closing the Brevo accounts and clearing the vault ([Accounts and secrets](#accounts-and-secrets)). Drafted 2026-12-19. The decision is [ADR 0001 › Amendment (2026-12-19)](adr/0001-portable-low-cost-eu-stack.md#amendment-2026-12-19-email-moves-from-brevo-to-resend). The reason is [#152](https://github.com/sparklanguages/ping/issues/152): Brevo adds a `List-Unsubscribe` header to every email, and only Enterprise plans can remove it.
 
-Staging moves first and soaks for a week, while prod stays on Brevo. Prod moves only once every email type has passed on staging. Brevo is removed from code, docs, DNS and accounts only after prod has run a week on Resend.
+Staging moves first and soaks for a week, while prod stays on Brevo. Prod moves only once every email type has passed on staging. Brevo is removed from code, docs, DNS and accounts only after prod has run a week on Resend. **Changed (2026-12-20):** the staging soak and prod's week were both cut short, and everything up to the DNS was done on 2026-12-20.
 
 **What makes it safe:**
 
@@ -95,30 +95,32 @@ There's no behaviour change, so the PR can wait, green, until prod switches. Mer
 
 Do this at a quiet time, with Staff told only if something goes wrong. Have the kill switch command ready.
 
-- [ ] Confirm that prod's current SMTP values are in the vault (`ping-prod`).
-- [ ] Set prod's secrets. This restarts the one Machine: a few seconds of downtime, and nobody is signed out.
+- [x] ~~Confirm that prod's current SMTP values are in the vault (`ping-prod`).~~ Moot: Brevo was removed the same day.
+- [x] Set prod's secrets (2026-12-20). This restarts the one Machine: a few seconds of downtime, and nobody is signed out.
 
   ```bash
   fly secrets set --app bypatrick-ping SMTP_HOST=smtp.resend.com SMTP_PORT=587 SMTP_USER=resend SMTP_PASSWORD='<Resend ping-prod key>'
   ```
 
-- [ ] Check `/healthz`, then sign in on `ping.sparklanguages.com` from a private window with a One-time password. **If it doesn't arrive within a few minutes**, set the kill switch first and work out why afterwards:
+- [x] Check `/healthz`, then sign in on `ping.sparklanguages.com` from a private window with a One-time password. **If it doesn't arrive within a few minutes**, set the kill switch first and work out why afterwards:
 
   ```bash
   fly secrets set SIGN_IN_CODES=off --app bypatrick-ping
   ```
 
-- [ ] Send yourself a password reset, and an invite to an address you own, then cancel the invite. Check the headers as in Phase 3, without `[Staging]`.
-- [ ] Merge the Phase 4 PR. Its staging deploy and the next Promote change nothing about email.
-- [ ] Watch Sentry for email failures for 24 hours.
+- [x] Send yourself a password reset, and an invite to an address you own, then cancel the invite. Check the headers as in Phase 3, without `[Staging]`. Done 2026-12-20: the One-time password email had no `List-Unsubscribe`, DKIM passed with `d=ping.sparklanguages.com`, SPF on `rsend.ping`, DMARC passed, and `OTP-Token` was there.
+- [x] Merge the Phase 4 PR ([#203](https://github.com/sparklanguages/ping/pull/203), 2026-12-20). Its staging deploy and the next Promote change nothing about email.
+- [ ] Watch Sentry for email failures for 24 hours. Overlaps Phase 7, since Phase 6 was skipped.
 
 **Rollback:** set prod's Brevo values back from the vault with `fly secrets set --app bypatrick-ping`, then revert the Phase 4 PR. Brevo's DNS records are still in place, so its mail keeps passing DKIM.
 
 ## Phase 6: a week on Resend
 
-- [ ] No email failures in Sentry, no bounces or complaints in Resend's dashboard, and the daily count well under 100.
-- [ ] DMARC reports, in the Spark mailbox, show Resend's mail passing DKIM and SPF, and nothing failing that matters.
-- [ ] Go/no-go for removing Brevo. After this point, rolling back means re-adding Brevo's DNS records and a new SMTP key.
+Skipped (2026-12-20): Brevo was removed the same day prod moved, so the rollback described in Phase 5 no longer applies. If Resend fails now, set `SIGN_IN_CODES=off` first, then re-add a provider's DNS records and SMTP key.
+
+- [x] ~~No email failures in Sentry, no bounces or complaints in Resend's dashboard, and the daily count well under 100.~~
+- [x] ~~DMARC reports, in the Spark mailbox, show Resend's mail passing DKIM and SPF, and nothing failing that matters.~~
+- [x] Go/no-go for removing Brevo: go (2026-12-20). After this point, rolling back means re-adding Brevo's DNS records and a new SMTP key.
 
 ## Phase 7: remove Brevo (Patrick, with a code from Doug)
 
@@ -126,10 +128,10 @@ Do this at a quiet time, with Staff told only if something goes wrong. Have the 
 
 Screenshot or export first. Change only Ping's records on `ping.sparklanguages.com`, and nothing else in Spark's zone.
 
-- [ ] Delete Brevo's DKIM CNAMEs (Brevo's `._domainkey.ping` selectors) and the Brevo code TXT on `ping`.
-- [ ] Replace the SPF on `ping`, `v=spf1 include:spf.brevo.com ~all`, with `v=spf1 -all`. Nothing sends with `ping.sparklanguages.com` itself as its bounce domain any more: Resend uses `rsend.ping`, and DMARC's relaxed alignment accepts it.
-- [ ] Remove Brevo's address from the DMARC `rua`, so reports go only to the Spark mailbox. This is also a good moment for the Spark plan's later visit, moving DMARC to `p=quarantine`, if go-live has been a few weeks ago. It saves a code from Doug.
-- [ ] Check through public DNS. Then send a One-time password from prod and check that DKIM, SPF and DMARC still pass in Show original.
+- [x] Delete Brevo's DKIM CNAMEs (Brevo's `._domainkey.ping` selectors) and the Brevo code TXT on `ping`.
+- [x] Replace the SPF on `ping`, `v=spf1 include:spf.brevo.com ~all`, with `v=spf1 -all`. Nothing sends with `ping.sparklanguages.com` itself as its bounce domain any more: Resend uses `rsend.ping`, and DMARC's relaxed alignment accepts it.
+- [x] Remove Brevo's address from the DMARC `rua`, so reports go only to the Spark mailbox. This is also a good moment for the Spark plan's later visit, moving DMARC to `p=quarantine`, if go-live has been a few weeks ago. It saves a code from Doug. DMARC stays at `p=none` for now, because go-live was too recent.
+- [x] Check through public DNS. Then send a One-time password from prod and check that DKIM, SPF and DMARC still pass in Show original. Done 2026-12-20: `ping` has only `v=spf1 -all`, the `brevo1` and `brevo2` selectors are gone, DMARC reports only to `spark@sparklanguages.com`, and the email passed all three.
 
 ### Accounts and secrets
 
@@ -140,8 +142,8 @@ Screenshot or export first. Change only Ping's records on `ping.sparklanguages.c
 
 ### Repo
 
-- [ ] A small PR: mark this plan done (status and checkboxes), and make sure platform.md's DNS list matches what's now in the zone.
-- [ ] Close #152 with what was tried and whether "Copy code" appeared.
+- [x] A small PR: mark this plan done (status and checkboxes), and make sure platform.md's DNS list matches what's now in the zone.
+- [x] Close #152 with what was tried and whether "Copy code" appeared.
 
 ## What could go wrong
 

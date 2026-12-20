@@ -54,8 +54,8 @@ The former hosts, `ping.bypatrick.app` and `staging.ping.bypatrick.app`, are on 
 - DNS on `ping.sparklanguages.com`, at WordPress.com:
   - Resend's DKIM: TXT `resend._domainkey.ping`;
   - Resend's bounce domains: CNAME `send.ping` to `send.forge.rmta.net` and CNAME `rsend.ping` to `rsend-euw1.forge.rmta.net`. Each carries its own SPF, and mail's Return-Path is on `rsend.ping`;
-  - until Brevo is removed ([resend-migration-plan.md › Phase 7](../resend-migration-plan.md#phase-7-remove-brevo-patrick-with-a-code-from-doug)): Brevo's DKIM CNAMEs, its code TXT and the SPF `v=spf1 include:spf.brevo.com ~all` on `ping`;
-  - DMARC: `p=none`, with `rua` sent to a mailbox.
+  - SPF on `ping` itself: `v=spf1 -all`, because nothing uses `ping.sparklanguages.com` as its bounce domain;
+  - DMARC on `_dmarc.ping`: `p=none`, with `rua` sent to the Spark mailbox.
 - **Staging** uses the same Resend account and sender, with its own API key, starts subjects with `[Staging]`, and links to the staging host. It only sends to addresses `EMAIL_ALLOWLIST` allows (exact addresses, `@domain` entries, or `*` for everyone; empty means nobody). Anything else is logged and not sent, and the invite shows "Email not sent".
 - **One-time passwords** (`SIGN_IN_CODES=on`, off by default; [ADR 0010](../adr/0010-email-one-time-passwords.md)): the email carries an `OTP-Token: "<otp>"; origin="<app URL>"` header (IETF `draft-goto-otp-token`). The flag lives in each `fly.*.toml` `[env]` (on in staging and prod), never in `fly secrets`, which would override it. Switching is a one-line change and a deploy, so the flag is also the kill switch; in a hurry, `fly secrets set SIGN_IN_CODES=off` wins at once, and `fly secrets unset` hands control back to the file. Rotating `BETTER_AUTH_SECRET` must keep the old secret, or every Trusted device stops working.
 - **Locally**, `EMAIL_OUTBOX_DIR` also writes each email to a folder as JSON, for the end-to-end tests. It is refused outside `PING_ENVIRONMENT=local`.
