@@ -36,6 +36,7 @@ import {
 import { DeleteThreadResponseDialog } from './DeleteDialogs';
 import { PostAttachments } from './PostAttachments';
 import { Reactions } from './Reactions';
+import type { WhatsNew } from './whats-new';
 
 /**
  * Scrolls a search result's Thread Response into view once, when it first shows. Stable,
@@ -45,52 +46,63 @@ function scrollIntoView(element: HTMLElement | null) {
   element?.scrollIntoView({ block: 'center' });
 }
 
-/** A Thread's Thread Responses, oldest first, with deleted ones as placeholders. */
+/**
+ * A Thread's Thread Responses, oldest first, with deleted ones as placeholders. Those new
+ * since the viewer's Ping began sit under a "N new" divider and carry a Ping tint until
+ * the Thread is Acknowledged; the divider and its count say it without colour.
+ */
 export function ThreadResponseList({
   channelId,
   responses,
-  newSince,
+  news,
   scrollToId,
 }: {
   channelId: string;
   responses: ThreadResponseView[];
-  /** The viewer's open Ping: Thread Responses from `firstAt` on are new. */
-  newSince?: { count: number; firstAt: string };
+  /** What's new since the viewer's Ping began. */
+  news: WhatsNew;
   /** The Thread Response a search result opened, scrolled to and marked. */
   scrollToId?: string | undefined;
 }) {
   if (responses.length === 0) return null;
-  const firstNewIndex = newSince
-    ? responses.findIndex((r) => Date.parse(r.createdAt) >= Date.parse(newSince.firstAt))
-    : -1;
-  const firstNewId = responses[firstNewIndex]?.id;
-  const newResponseCount = firstNewIndex < 0 ? 0 : responses.length - firstNewIndex;
+  const { firstNewIndex, newResponseCount } = news;
   return (
     <section aria-label="Thread Responses" className="mt-5 border-t pt-4">
       <h3 className="text-small font-semibold text-muted-foreground">
         {threadResponseCount(responses.length)}
       </h3>
       <ol className="mt-3 grid gap-4">
-        {responses.map((response) => (
-          <li
-            key={response.id}
-            id={`thread-response-${response.id}`}
-            ref={response.id === scrollToId ? scrollIntoView : undefined}
-            className={cn(
-              response.id === scrollToId &&
-                '-mx-2 rounded-lg bg-primary/5 px-2 py-1.5 ring-1 ring-primary/30',
-            )}
-          >
-            {newSince && response.id === firstNewId ? (
-              <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-ping">
-                <span aria-hidden="true" className="h-px flex-1 bg-ping/40" />
-                {newResponseCount} new
-                <span aria-hidden="true" className="h-px flex-1 bg-ping/40" />
-              </p>
-            ) : null}
-            <ThreadResponseItem channelId={channelId} response={response} />
-          </li>
-        ))}
+        {responses.map((response, index) => {
+          const isNew = firstNewIndex >= 0 && index >= firstNewIndex;
+          const isTarget = response.id === scrollToId;
+          return (
+            <li
+              key={response.id}
+              id={`thread-response-${response.id}`}
+              ref={isTarget ? scrollIntoView : undefined}
+              className="scroll-mt-4"
+            >
+              {index === firstNewIndex ? (
+                <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-ping">
+                  <span aria-hidden="true" className="h-px flex-1 bg-ping/40" />
+                  {newResponseCount} new
+                  <span aria-hidden="true" className="h-px flex-1 bg-ping/40" />
+                </p>
+              ) : null}
+              <div
+                data-new={isNew ? '' : undefined}
+                className={cn(
+                  (isNew || isTarget) && '-mx-2 rounded-lg px-2 py-1.5',
+                  isNew && 'bg-ping/5',
+                  // A link's target is marked over the tint.
+                  isTarget && 'bg-primary/5 ring-1 ring-primary/30',
+                )}
+              >
+                <ThreadResponseItem channelId={channelId} response={response} />
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

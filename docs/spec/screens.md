@@ -53,7 +53,7 @@ Each **Thread row** is a white card (flat on the feed once Resolved) showing:
 - the author and time;
 - the title and a preview of the description;
 - the first Attachments;
-- "N Thread Responses · N new";
+- "N Thread Responses · N new", with "N new" in Ping Pink (`--ping`);
 - a Saved marker and an "@You" marker when they apply;
 - inline Acknowledge buttons at the top right: ✓ mark read, 👍 react, 🔖 Save.
 
@@ -66,7 +66,10 @@ The **Members** tab lists members, marks Channel admins, and shows Deactivated m
 - Opens as a side panel on the right of the Channel view. The Staff member can resize it like the sidebar, by dragging its edge or with the arrow keys, and the width is kept in this browser.
 - Its header holds the Acknowledge buttons (mark read, react, Save) and, on an open Thread, Resolve when allowed.
 - A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with Reopen when allowed. Above the composer, a note says a Thread Response won't reopen it.
-- Then the Thread itself, its Thread Responses, a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
+- Then the Thread itself, its Thread Responses, a "N new" divider above the Thread Responses that are new since your Ping began, and the composer at the bottom. N counts the Thread Responses under the divider.
+- **What's new is tinted.** Every Thread Response under the divider has a light Ping Pink tint. When your Ping began with the Thread itself, the Thread is tinted too. The tint stays until you Acknowledge the Thread (mark read, react, Save, or send a Thread Response); scrolling past it or reopening the Thread doesn't clear it. The divider and its count carry the same news without colour.
+- **Where it opens.** With a Ping, the Thread opens scrolled to the "N new" divider. It opens at the top when you have no Ping, when the Thread itself is new to you, and when your Ping has no Thread Response after it began (a Mention added in an edit). A search result or Thread Response link scrolls to its own target instead. It scrolls once per open: live updates don't move it.
+- **Live arrivals.** A Thread Response that arrives while the Thread is open is tinted and counted when it falls under the divider. The view follows it only when you were already at the bottom.
 - Opening a Thread never clears its Ping.
 - The Thread and each Thread Response have a ⋯ menu that every viewer sees. It starts with **Copy link**, which copies the Thread link or Thread Response link and says "Link copied" (or "Couldn't copy link"), then Edit and Delete… when allowed. A Thread Response link opens the Thread scrolled to that Thread Response, marked.
 - Placeholders: "Thread Response deleted" and "Attachment removed by <name>".
