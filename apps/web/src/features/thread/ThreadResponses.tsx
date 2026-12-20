@@ -80,7 +80,10 @@ export function ThreadResponseList({
               key={response.id}
               id={`thread-response-${response.id}`}
               ref={isTarget ? scrollIntoView : undefined}
-              className="scroll-mt-4"
+              className={cn(
+                'scroll-mt-4',
+                isTarget && '-mx-2 rounded-lg bg-primary/5 px-2 py-1.5 ring-1 ring-primary/30',
+              )}
             >
               {index === firstNewIndex ? (
                 <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-ping">
@@ -91,12 +94,8 @@ export function ThreadResponseList({
               ) : null}
               <div
                 data-new={isNew ? '' : undefined}
-                className={cn(
-                  (isNew || isTarget) && '-mx-2 rounded-lg px-2 py-1.5',
-                  isNew && 'bg-ping/5',
-                  // A link's target is marked over the tint.
-                  isTarget && 'bg-primary/5 ring-1 ring-primary/30',
-                )}
+                // A link's target is marked instead, on the whole item.
+                className={cn(isNew && !isTarget && '-mx-2 rounded-lg bg-ping/5 px-2 py-1.5')}
               >
                 <ThreadResponseItem channelId={channelId} response={response} />
               </div>

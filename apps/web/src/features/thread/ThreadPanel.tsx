@@ -240,16 +240,17 @@ function ThreadBody({
   // Both queries settled, so a reopen decides on fresh data, not on what was cached.
   const settled = responses.isSuccess && !responses.isFetching && !threadFetching;
   const scroller = useRef<HTMLDivElement>(null);
-  // The Thread placed by this open, and the last Thread Response it has shown since.
-  const placed = useRef<{ threadId: string; lastResponseId: string | undefined } | null>(null);
+  // Set once this open has placed the view (ThreadPanel is keyed by Thread, so each open
+  // starts afresh): the last Thread Response shown since.
+  const placed = useRef<{ lastResponseId: string | undefined } | null>(null);
   // Kept by onScroll, so it says where the viewer was before a new Thread Response grew the list.
   const atBottom = useRef(false);
   // eslint-disable-next-line no-restricted-syntax -- moves the DOM's scroll position, outside React: once per open to the "N new" divider, then to a live arrival only when the viewer was at the bottom.
   useEffect(() => {
     const element = scroller.current;
     if (!settled || !element) return;
-    if (placed.current?.threadId !== thread.id) {
-      placed.current = { threadId: thread.id, lastResponseId };
+    if (!placed.current) {
+      placed.current = { lastResponseId };
       if (openAtId) {
         document.getElementById(`thread-response-${openAtId}`)?.scrollIntoView({ block: 'start' });
       }
@@ -259,7 +260,7 @@ function ThreadBody({
     if (placed.current.lastResponseId === lastResponseId) return;
     placed.current.lastResponseId = lastResponseId;
     if (atBottom.current) element.scrollTo({ top: element.scrollHeight });
-  }, [settled, thread.id, openAtId, lastResponseId]);
+  }, [settled, openAtId, lastResponseId]);
   // What a Thread delete takes with it: other people's text, not placeholders. Unknown
   // until the Thread Responses load.
   const othersResponseCount = responses.isSuccess
