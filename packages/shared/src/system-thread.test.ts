@@ -27,4 +27,16 @@ describe('systemThreadTitle', () => {
       'This Channel was archived',
     );
   });
+
+  it('names who unarchived the Channel, by their current name', () => {
+    expect(systemThreadTitle({ kind: 'channel_unarchived', staff: marta })).toBe(
+      'Marta Ruiz unarchived this Channel',
+    );
+  });
+
+  it('still reads when whoever unarchived it can’t be found', () => {
+    expect(systemThreadTitle({ kind: 'channel_unarchived', staff: null })).toBe(
+      'This Channel was unarchived',
+    );
+  });
 });

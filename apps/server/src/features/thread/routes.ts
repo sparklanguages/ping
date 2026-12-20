@@ -5,6 +5,9 @@ import {
   channelParams,
   editThreadBody,
   listThreadsQuery,
+  reopenedMessage,
+  resolvedMessage,
+  resolveThreadBody,
   startThreadBody,
   type ThreadView,
   threadParams,
@@ -37,6 +40,7 @@ import {
   listThreads,
   planThreadAttachments,
   planThreadMentions,
+  postResolveChangeResponse,
   saveThreadMentions,
   setThreadResolved,
   startThread,
@@ -47,27 +51,45 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
 
   /**
    * Resolve or reopen, for both routes: the work in withActorTx with the require… helper
-   * inside it, then publish() once it commits. No Pings: a Mention is how to call
-   * attention to a reopen.
+   * inside it, then publish() once it commits. A change posts a Thread Response by the
+   * actor saying so, which Pings and moves Latest activity as any Thread Response does. Resolving a Resolved thread, or reopening an open one, posts
+   * nothing, so a double click sends no second Ping.
    */
   async function setResolved(
     c: Parameters<typeof withActorTx>[0],
     { channelId, threadId }: { channelId: string; threadId: string },
-    resolved: boolean,
+    change: { resolved: true; reason: string | undefined } | { resolved: false },
   ): Promise<ThreadView> {
-    const view = await withActorTx(c, async (ctx) => {
+    const done = await withActorTx(c, async (ctx) => {
       const channel = await findThreadChannel(ctx, channelId);
       if (!channel) throw new NotFoundError();
       requireCanReadThreads(ctx.actor, channel);
       const authorship = await findThreadAuthorship(ctx, channelId, threadId);
       if (!authorship) throw new NotFoundError();
       requireCanResolveThread(ctx.actor, channel, authorship);
-      await setThreadResolved(ctx, channelId, threadId, resolved);
-      return findThread(ctx, channel, channelId, threadId);
+      const changed = await setThreadResolved(ctx, channelId, threadId, change.resolved);
+      let threadResponseId: string | undefined;
+      if (changed) {
+        threadResponseId = await postResolveChangeResponse(ctx, { channelId, threadId }, (name) =>
+          change.resolved ? resolvedMessage(name, change.reason) : reopenedMessage(name),
+        );
+        await fanOutPings(ctx.tx, { threadId, threadResponseId });
+      }
+      const view = await findThread(ctx, channel, channelId, threadId);
+      return view && { view, threadResponseId };
     });
-    if (!view) throw new Error('A resolved or reopened Thread did not read back');
+    if (!done) throw new Error('A resolved or reopened Thread did not read back');
     publish({ kind: 'thread.changed', channelId, threadId });
-    return view;
+    if (done.threadResponseId) {
+      publish({
+        kind: 'thread_response.created',
+        channelId,
+        threadId,
+        threadResponseId: done.threadResponseId,
+      });
+      publish({ kind: 'ping.changed', channelId, threadId });
+    }
+    return done.view;
   }
 
   return (
@@ -177,13 +199,21 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
         },
       )
 
-      // Resolve a Thread (PUT) or reopen it (DELETE), as the Channel's "Who can resolve
-      // threads?" setting allows. Neither Pings anyone or moves Latest activity.
-      .put('/:threadId/resolved', signedIn(auth), validate('param', threadParams), async (c) =>
-        c.json(await setResolved(c, c.req.valid('param'), true)),
+      // Resolve a Thread (PUT, with an optional reason) or reopen it (DELETE), as the
+      // Channel's "Who can resolve threads?" setting allows. Each posts a Thread Response
+      // saying who did it, which Pings and moves Latest activity as any Thread Response does.
+      .put(
+        '/:threadId/resolved',
+        signedIn(auth),
+        validate('param', threadParams),
+        validate('json', resolveThreadBody),
+        async (c) => {
+          const { reason } = c.req.valid('json');
+          return c.json(await setResolved(c, c.req.valid('param'), { resolved: true, reason }));
+        },
       )
       .delete('/:threadId/resolved', signedIn(auth), validate('param', threadParams), async (c) =>
-        c.json(await setResolved(c, c.req.valid('param'), false)),
+        c.json(await setResolved(c, c.req.valid('param'), { resolved: false })),
       )
 
       // Delete a Thread, for real, with its Thread Responses: its author, or a company

@@ -133,6 +133,6 @@ function toSystemThreadEvent(
   staffId: string | null,
   name: string | null,
 ): SystemThreadEvent | null {
-  if (kind !== 'channel_made_private' && kind !== 'channel_archived') return null;
+  if (kind === null || kind === 'channel_admin_replaced') return null;
   return { kind, staff: staffId && name !== null ? { staffId, name } : null };
 }
