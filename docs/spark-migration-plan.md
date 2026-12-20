@@ -279,7 +279,7 @@ Tell Staff the time. Everyone is signed out afterwards, because sessions belong 
 - [ ] Fly: nothing to destroy, because the same apps carry on in Spark's organisation. Remove staging's old certificate now with `fly certs remove staging.ping.bypatrick.app --app bypatrick-ping-staging`, since its host isn't redirected. When the prod redirect is removed (Phase 6 step 10), remove prod's with `fly certs remove ping.bypatrick.app --app bypatrick-ping`.
 - [ ] Neon: nothing is left in Patrick's org after the transfer. If the fallback was used, delete the old `ping` project once you're sure it's not needed. This is permanent.
 - [ ] Cloudflare (Patrick's): delete the old Ping buckets, revoke the `ping-r2-eu-check` test token and every Ping R2 token, and remove the Ping DNS records, except the redirect until its removal date.
-- [ ] Brevo and Sentry (Patrick's): remove the `ping.bypatrick.app` sender and the old project. Spark's Brevo account goes too, in [resend-migration-plan.md](resend-migration-plan.md) Phase 7.
+- [ ] Brevo and Sentry (Patrick's): remove the `ping.bypatrick.app` sender and the old project. Spark's Brevo account goes too, in [resend-migration-plan.md](resend-migration-plan.md) Phase 7. Brevo is done: both accounts were deleted on 2026-12-20. Patrick's old Sentry project is still to go.
 - [ ] Password manager: move anything Ping-related that's still in Patrick's personal vault into the Spark vault, and delete the stale entries.
 - [x] Claude: update the `client-requests` memory to the new project and repo. Done 2026-12-18.
 

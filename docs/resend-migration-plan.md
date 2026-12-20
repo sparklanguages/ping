@@ -1,6 +1,6 @@
 # Moving Ping's email from Brevo to Resend
 
-**Status:** done in prod, 2026-12-20. Prod has sent through Resend since 2026-12-20, and Brevo's DNS records came out the same day. What's left is closing the Brevo accounts and clearing the vault ([Accounts and secrets](#accounts-and-secrets)). Drafted 2026-12-19. The decision is [ADR 0001 › Amendment (2026-12-19)](adr/0001-portable-low-cost-eu-stack.md#amendment-2026-12-19-email-moves-from-brevo-to-resend). The reason is [#152](https://github.com/sparklanguages/ping/issues/152): Brevo adds a `List-Unsubscribe` header to every email, and only Enterprise plans can remove it.
+**Status:** done in prod, 2026-12-20. Prod has sent through Resend since 2026-12-20, and Brevo's DNS records came out the same day. Both Brevo accounts were deleted and the vault cleared the same day. What's left is recording Brevo as no longer a processor ([Accounts and secrets](#accounts-and-secrets)). Drafted 2026-12-19. The decision is [ADR 0001 › Amendment (2026-12-19)](adr/0001-portable-low-cost-eu-stack.md#amendment-2026-12-19-email-moves-from-brevo-to-resend). The reason is [#152](https://github.com/sparklanguages/ping/issues/152): Brevo adds a `List-Unsubscribe` header to every email, and only Enterprise plans can remove it.
 
 Staging moves first and soaks for a week, while prod stays on Brevo. Prod moves only once every email type has passed on staging. Brevo is removed from code, docs, DNS and accounts only after prod has run a week on Resend. **Changed (2026-12-20):** the staging soak and prod's week were both cut short, and everything up to the DNS was done on 2026-12-20.
 
@@ -135,9 +135,9 @@ Screenshot or export first. Change only Ping's records on `ping.sparklanguages.c
 
 ### Accounts and secrets
 
-- [ ] In Spark's Brevo account, revoke the SMTP keys `ping-prod` and `ping-staging`, remove the sender and the domain, and delete the account.
-- [ ] Patrick's personal Brevo: remove the `ping.bypatrick.app` sender (Spark plan, Phase 7). Delete the account if nothing else uses it.
-- [ ] Vault: delete the Brevo logins, the SMTP keys and the rollback values saved in Phases 3 and 5. Keep the Resend entries.
+- [x] In Spark's Brevo account, revoke the SMTP keys `ping-prod` and `ping-staging`, remove the sender and the domain, and delete the account. Done 2026-12-20.
+- [x] Patrick's personal Brevo: remove the `ping.bypatrick.app` sender (Spark plan, Phase 7). Delete the account if nothing else uses it. The account was deleted on 2026-12-20.
+- [x] Vault: delete the Brevo logins, the SMTP keys and the rollback values saved in Phases 3 and 5. Keep the Resend entries. Done 2026-12-20.
 - [ ] Record Brevo as no longer a processor wherever Spark keeps its record of processing.
 
 ### Repo
