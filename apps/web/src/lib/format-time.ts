@@ -4,70 +4,48 @@
 
 const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 const DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
-const FULL_DATE = new Intl.DateTimeFormat('en-GB', {
+const DAY_MONTH_YEAR = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
 });
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long' });
-const LONG_DATE = new Intl.DateTimeFormat('en-GB', {
+const DAY_FULL_MONTH_YEAR = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
 });
+
+/**
+ * `short` suits a list (Thread rows, search results): the time today, "Yesterday" and the
+ * time, the day and month this year, and the full date before that. `long` is for the
+ * Thread view, where the order of Thread Responses matters: it adds the time to the last
+ * two.
+ */
+export type PostedAtFormat = 'short' | 'long';
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
   a.getMonth() === b.getMonth() &&
   a.getDate() === b.getDate();
 
-type Day = 'today' | 'yesterday' | 'this year' | 'earlier';
-
-function dayOf(at: Date, now: Date): Day {
-  if (sameDay(at, now)) return 'today';
+export function formatPostedAt(
+  iso: string,
+  format: PostedAtFormat,
+  now: Date = new Date(),
+): string {
+  const at = new Date(iso);
+  const time = TIME.format(at);
+  if (sameDay(at, now)) return time;
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (sameDay(at, yesterday)) return 'yesterday';
-  return at.getFullYear() === now.getFullYear() ? 'this year' : 'earlier';
-}
-
-/**
- * Short enough for a Thread row: the time today, "Yesterday" and the time, the day and
- * month this year, and the full date before that.
- */
-export function formatPostedAt(iso: string, now: Date = new Date()): string {
-  const at = new Date(iso);
-  switch (dayOf(at, now)) {
-    case 'today':
-      return TIME.format(at);
-    case 'yesterday':
-      return `Yesterday ${TIME.format(at)}`;
-    case 'this year':
-      return DAY_MONTH.format(at);
-    case 'earlier':
-      return FULL_DATE.format(at);
-  }
-}
-
-/**
- * For the Thread view, where the order of Thread Responses matters: always the time, after
- * "Yesterday", the day and month this year, or the full date before that.
- */
-export function formatPostedAtLong(iso: string, now: Date = new Date()): string {
-  const at = new Date(iso);
-  switch (dayOf(at, now)) {
-    case 'today':
-      return TIME.format(at);
-    case 'yesterday':
-      return `Yesterday ${TIME.format(at)}`;
-    case 'this year':
-      return `${DAY_MONTH.format(at)}, ${TIME.format(at)}`;
-    case 'earlier':
-      return `${FULL_DATE.format(at)}, ${TIME.format(at)}`;
-  }
+  if (sameDay(at, yesterday)) return `Yesterday ${time}`;
+  const date =
+    at.getFullYear() === now.getFullYear() ? DAY_MONTH.format(at) : DAY_MONTH_YEAR.format(at);
+  return format === 'long' ? `${date}, ${time}` : date;
 }
 
 /** The weekday, full date and time, shown on hover: "Sunday 14 December 2025, 12:07". */
 export function formatPostedAtFull(iso: string): string {
   const at = new Date(iso);
-  return `${WEEKDAY.format(at)} ${LONG_DATE.format(at)}, ${TIME.format(at)}`;
+  return `${WEEKDAY.format(at)} ${DAY_FULL_MONTH_YEAR.format(at)}, ${TIME.format(at)}`;
 }

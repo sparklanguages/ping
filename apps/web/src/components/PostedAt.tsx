@@ -1,22 +1,18 @@
-import { formatPostedAt, formatPostedAtFull, formatPostedAtLong } from '#/lib/format-time';
+import { formatPostedAt, formatPostedAtFull, type PostedAtFormat } from '#/lib/format-time';
 
-/**
- * When something was posted. `short` suits a list (Thread rows, search results); `long`
- * always shows the time, for the Thread view. Either way the full date and time show on
- * hover.
- */
+/** When something was posted, in the given format, with the full date and time on hover. */
 export function PostedAt({
   at,
   format,
   className,
 }: {
   at: string;
-  format: 'short' | 'long';
+  format: PostedAtFormat;
   className?: string;
 }) {
   return (
     <time dateTime={at} title={formatPostedAtFull(at)} className={className}>
-      {format === 'long' ? formatPostedAtLong(at) : formatPostedAt(at)}
+      {formatPostedAt(at, format)}
     </time>
   );
 }
