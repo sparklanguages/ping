@@ -46,7 +46,7 @@ The Channel bar has:
 
 A Staff member viewing a Public channel they haven't joined sees a **Join** button in place of + New Thread.
 
-**Settings** opens the Channel settings dialog for everyone who can read the Channel. It shows the name, the description, "Who can resolve threads?" and the visibility. Channel admins change them there; everyone else, and everyone in an Archived channel, reads them only. A bottom section holds Archive or Unarchive, for whoever may, and Leave, for members. Archive and Leave ask first; Unarchive happens at once. Channel admins manage members from the Members tab.
+**Settings** opens the Channel settings dialog for everyone who can read the Channel. Clicking the Channel's name opens the same dialog, as a shortcut: the name looks the same at rest and underlines on hover and focus. The Channel name in the Thread header doesn't open it. The dialog shows the name, the description, "Who can resolve threads?" and the visibility. Channel admins change them there; everyone else, and everyone in an Archived channel, reads them only. A bottom section holds Archive or Unarchive, for whoever may, and Leave, for members. Archive and Leave ask first; Unarchive happens at once. Channel admins manage members from the Members tab.
 
 Each **Thread row** is a white card (flat on the feed once Resolved) showing:
 
