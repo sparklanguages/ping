@@ -10,7 +10,7 @@ export type WhatsNew = {
   firstNewIndex: number;
   /**
    * How many Thread Responses sit under the divider. Not the Ping's count, which also
-   * counts Mentions and new Threads.
+   * counts Mentions, reactions and new Threads.
    */
   newResponseCount: number;
 };
@@ -18,7 +18,7 @@ export type WhatsNew = {
 /**
  * Thread Responses from the Ping's `firstAt` on are new, and the Thread is too when it
  * was started at or after it. A Ping that began after every Thread Response (a Mention
- * added in an edit) marks nothing new.
+ * added in an edit, or a reaction) marks nothing new.
  */
 export function whatsNew(thread: Dated, responses: Dated[], ping: ThreadView['ping']): WhatsNew {
   if (!ping) return { threadIsNew: false, firstNewIndex: -1, newResponseCount: 0 };
