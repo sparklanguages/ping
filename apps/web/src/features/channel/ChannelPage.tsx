@@ -177,12 +177,13 @@ function ChannelBar({
           Channels
         </Link>
         {/* The name stays the page's heading and opens Channel settings, a shortcut for the
-            Settings button. It looks the same at rest; block and truncate on the button
-            keep the ellipsis, and the inset ring isn't clipped by it. */}
+            Settings button. A plain button, not Button, so it keeps the heading's type at
+            rest; block and truncate on it keep the ellipsis, and the focus ring is inset
+            so the truncation doesn't clip it. */}
         <h1 className="min-w-0 text-lg font-bold">
           <button
             type="button"
-            className="block max-w-full cursor-pointer truncate rounded-md text-left outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+            className="block max-w-full cursor-pointer truncate rounded-md text-left outline-none hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset"
             aria-label={`${channel.name}, Channel settings`}
             title="Channel settings"
             onClick={openSettings}

@@ -15,6 +15,14 @@ async function openSettings(page: Page): Promise<Locator> {
   return page.getByRole('dialog', { name: 'Channel settings' });
 }
 
+/** The Channel name in the bar: still the page's heading, and a button inside it. */
+function nameButton(page: Page, name: string): Locator {
+  return page
+    .getByRole('region', { name: 'Channel' })
+    .getByRole('heading', { level: 1, name })
+    .getByRole('button', { name: `${name}, Channel settings` });
+}
+
 /** A read-only dialog: the settings as text, nothing to edit, and Close. */
 async function expectReadOnly(dialog: Locator, description: string): Promise<void> {
   await expect(dialog.getByText(description)).toBeVisible();
@@ -45,8 +53,7 @@ test('a member who is not a Channel admin reads the settings, and can Leave', as
   await expect(dialog).toHaveCount(0);
 
   // The Channel name opens the same read-only dialog. It stays the page's heading.
-  const heading = bar.getByRole('heading', { level: 1, name: 'Owners' });
-  await heading.getByRole('button', { name: 'Owners, Channel settings' }).click();
+  await nameButton(page, 'Owners').click();
   await expectReadOnly(dialog, 'Contracts and budgets. Owners only.');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toHaveCount(0);
@@ -96,15 +103,13 @@ test('a Channel admin edits the settings, and archives (leaving the sidebar), un
   await expect(dialog).toHaveCount(0);
   await expect(bar.getByText('Who covers which shift.')).toHaveCount(0);
   // The Channel name opens the same dialog from the keyboard, with Enter or Space.
-  const nameButton = bar
-    .getByRole('heading', { level: 1, name })
-    .getByRole('button', { name: `${name}, Channel settings` });
-  await nameButton.focus();
+  const nameInBar = nameButton(page, name);
+  await nameInBar.focus();
   await page.keyboard.press('Enter');
   await expect(dialog.getByLabel('Description')).toHaveValue('Who covers which shift.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await nameButton.focus();
+  await nameInBar.focus();
   await page.keyboard.press('Space');
   await expect(dialog.getByLabel('Description')).toHaveValue('Who covers which shift.');
 
