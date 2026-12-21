@@ -1,8 +1,9 @@
 // RLS suite: fan_out_pings for reactions, as ping_app with raw SQL and no server code.
 //
 // A reaction the actor added in this transaction Pings the author of the Thread or Thread
-// Response it's on, and nobody else. The author gets one only while they're active and can
-// read the Thread. Nothing in the arguments can steer it at anyone else.
+// Response it's on and, for a Thread Response, whoever started the Thread; nobody else. Each
+// gets one only while they're active and can read the Thread. Nothing in the arguments can
+// steer it at anyone else.
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -96,15 +97,47 @@ describe('fan_out_pings for a reaction', () => {
     });
   });
 
-  it('Pings only the Thread Response’s author, not the Thread’s', async () => {
-    const { author, responder, reactor, thread, response, onResponse } = await scene();
+  it('Pings the Thread Response’s author and the Thread’s, and no one else', async () => {
+    const { author, responder, reactor, saver, thread, response, onResponse } = await scene();
     await asPingApp(reactor.id, async (query) => {
       await react(query, onResponse);
-      expect(await fanOut(query, thread.id, response.id)).toBe(1);
+      expect(await fanOut(query, thread.id, response.id)).toBe(2);
       expect(await countOf(query, responder.id, thread.id)).toBe(1);
-      expect(await countOf(query, author.id, thread.id)).toBeUndefined();
+      expect(await countOf(query, author.id, thread.id)).toBe(1);
+      for (const other of [reactor, saver]) {
+        expect(await countOf(query, other.id, thread.id)).toBeUndefined();
+      }
     });
   });
+
+  it('Pings someone who wrote both the Thread and the Thread Response once', async () => {
+    const { author, reactor, channel, thread, onThread } = await scene();
+    const own = await insertThreadResponse({
+      threadId: thread.id,
+      channelId: channel.id,
+      authorId: author.id,
+    });
+    await asPingApp(reactor.id, async (query) => {
+      await react(query, { ...onThread, responseId: own.id });
+      expect(await fanOut(query, thread.id, own.id)).toBe(1);
+      expect(await countOf(query, author.id, thread.id)).toBe(1);
+    });
+  });
+
+  it.each([
+    ['is no longer in a Private channel', { visibility: 'private', authorLeft: true }],
+    ['is Deactivated', { deactivated: true }],
+  ] as const)(
+    'skips a Thread’s author who %s, but not the Thread Response’s',
+    async (_name, options) => {
+      const { responder, reactor, thread, response, onResponse } = await scene(options);
+      await asPingApp(reactor.id, async (query) => {
+        await react(query, onResponse);
+        expect(await fanOut(query, thread.id, response.id)).toBe(1);
+        expect(await countOf(query, responder.id, thread.id)).toBe(1);
+      });
+    },
+  );
 
   it('never Pings the person reacting', async () => {
     const { author, thread, onThread } = await scene();
@@ -114,8 +147,8 @@ describe('fan_out_pings for a reaction', () => {
     });
   });
 
-  it('Pings no one for a System thread, which has no author', async () => {
-    const { reactor, channel } = await scene();
+  it('Pings no one for a System thread, which has no author, but a Thread Response’s author in one', async () => {
+    const { reactor, responder, channel } = await scene();
     const threadId = randomUUID();
     await asOwner((query) =>
       query(
@@ -127,6 +160,16 @@ describe('fan_out_pings for a reaction', () => {
     await asPingApp(reactor.id, async (query) => {
       await react(query, { channelId: channel.id, threadId });
       expect(await fanOut(query, threadId)).toBe(0);
+    });
+    const { id: responseId } = await insertThreadResponse({
+      threadId,
+      channelId: channel.id,
+      authorId: responder.id,
+    });
+    await asPingApp(reactor.id, async (query) => {
+      await react(query, { channelId: channel.id, threadId, responseId });
+      expect(await fanOut(query, threadId, responseId)).toBe(1);
+      expect(await countOf(query, responder.id, threadId)).toBe(1);
     });
   });
 

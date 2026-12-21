@@ -7,9 +7,10 @@ import type { Tx } from '../db';
  * own, written in this very transaction) it creates or bumps a Ping for every other active
  * member of the Channel and everyone newly Mentioned; for an edit (made by the actor in
  * this transaction) it Pings only the newly Mentioned; for a reaction (added by the actor
- * in this transaction) it Pings only the author of what it's on. The server has already
- * authorised the save. Pass `threadResponseId` for a Thread Response, none for a Thread.
- * Returns how many Pings it created or bumped. Nothing here can tell it who to Ping.
+ * in this transaction) it Pings only the author of what it's on and, for a Thread Response,
+ * whoever started the Thread. The server has already authorised the save. Pass
+ * `threadResponseId` for a Thread Response, none for a Thread. Returns how many Pings it
+ * created or bumped. Nothing here can tell it who to Ping.
  *
  * If it fails, the transaction rolls back with it, post or reaction included.
  */

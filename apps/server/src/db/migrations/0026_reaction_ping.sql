@@ -1,11 +1,11 @@
--- A reaction Pings the author of the Thread or Thread Response it's on (#208, product.md ›
--- Who gets a Ping). A redefinition of 0025's function that adds one branch; the signature,
+-- A reaction Pings the author of the Thread or Thread Response it's on and, for a Thread
+-- Response, whoever started the Thread too (#208, product.md › Who gets a Ping). A redefinition of 0025's function that adds one branch; the signature,
 -- grants and pinned search_path carry over, and posts, edits and Mentions work as before.
 --
 -- When the target isn't a post the actor wrote or edited in this transaction, the function
--- looks for a reaction the actor added to it in this transaction, and Pings only the
--- target's author: never the actor, a System thread (it has no author), or someone who is
--- Deactivated or can no longer read the Thread.
+-- looks for a reaction the actor added to it in this transaction, and Pings only those
+-- authors, once each: never the actor, a System thread's author (it has none), or someone
+-- who is Deactivated or can no longer read the Thread.
 CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_response_id uuid DEFAULT NULL)
   RETURNS integer
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -18,6 +18,7 @@ CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_re
     target_public boolean;
     bumped integer;
     target_author uuid;
+    thread_author uuid;
   BEGIN
     IF actor IS NULL OR NOT EXISTS (
       SELECT 1 FROM public.staff_member WHERE id = actor AND deactivated_at IS NULL
@@ -55,8 +56,10 @@ CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_re
               WHERE x.thread_id = t.id AND x.staff_id = actor AND x.created_at = now()
            );
       ELSE
-        SELECT r.channel_id, r.author_id INTO target_channel, target_author
+        SELECT r.channel_id, r.author_id, t.author_id
+          INTO target_channel, target_author, thread_author
           FROM public.thread_response r
+          JOIN public.thread t ON t.id = r.thread_id
          WHERE r.id = target_response_id AND r.thread_id = target_thread_id
            AND r.deleted_at IS NULL
            AND EXISTS (
@@ -65,12 +68,12 @@ CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_re
            );
       END IF;
 
-      -- With no reaction either, or a System thread, target_author is null: no rows.
+      -- A null author (no reaction either, or a System thread) matches no one.
       INSERT INTO public.ping (staff_id, thread_id, channel_id)
         SELECT s.id, target_thread_id, target_channel
           FROM public.staff_member s
           JOIN public.channel c ON c.id = target_channel
-         WHERE s.id = target_author
+         WHERE s.id IN (target_author, thread_author)
            AND s.id <> actor
            AND s.joined_at IS NOT NULL
            AND s.deactivated_at IS NULL

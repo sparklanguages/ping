@@ -153,7 +153,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 ### Reactions
 
 - Channel members react to a Thread or a Thread Response with any Unicode emoji. Each person can add each emoji once per item.
-- A newly added reaction Pings only the author of the Thread or Thread Response it's on ([#208](https://github.com/sparklanguages/ping/issues/208)). The Ping doesn't say who reacted or with which emoji. Taking a reaction back leaves the Ping it raised; adding it again Pings again.
+- A newly added reaction Pings only the author of the Thread or Thread Response it's on and, for a Thread Response, whoever started the Thread ([#208](https://github.com/sparklanguages/ping/issues/208)). The Ping doesn't say who reacted or with which emoji. Taking a reaction back leaves the Ping it raised; adding it again Pings again.
 
 ### Mentions
 
@@ -193,7 +193,7 @@ A **Ping** tells one Staff member about other people's new activity in one Threa
 ### The core rule
 
 - Each Staff member has at most one open Ping per Thread.
-- While a Ping is open, new activity raises its count. The count covers new Threads, Thread Responses, Mentions and reactions to your own Thread or Thread Responses since the last Acknowledge.
+- While a Ping is open, new activity raises its count. The count covers new Threads, Thread Responses, Mentions, and reactions to your own Thread Responses or anything in a Thread you started, since the last Acknowledge.
 - Acknowledging clears the Ping. The next new activity starts a fresh Ping at 1.
 - Viewing a Thread never clears its Ping.
 
@@ -205,7 +205,7 @@ A **Ping** tells one Staff member about other people's new activity in one Threa
   - plus anyone who has Saved the Thread and can still read it, even if they aren't a member of its Public channel;
   - plus anyone Mentioned in it.
 - **A Mention:** the Mentioned person, always.
-- **A reaction:** only the author of the Thread or Thread Response it's on, if they can still read it. Every emoji counts the same. The reaction on a Thread row is to the Thread itself, so it Pings whoever started the Thread. A System thread has no author, so reacting to one Pings nobody.
+- **A reaction:** the author of the Thread or Thread Response it's on. A reaction to a Thread Response also Pings whoever started the Thread, and someone who wrote both gets one Ping. Nobody else, and only authors who can still read the Thread. Every emoji counts the same. The reaction on a Thread row is to the Thread itself, so it Pings whoever started the Thread. A System thread has no author, so reacting to it Pings nobody, and reacting to a Thread Response in one Pings only that Thread Response's author.
 - Never the person who acted. Nothing you do yourself ever Pings you, including starting a Thread.
 - Never for edits (except a newly added Mention), taking back a reaction or deleting. Resolving and reopening Ping only through the Thread Response each posts.
 - Deactivated Staff members never get Pings.

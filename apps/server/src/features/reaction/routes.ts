@@ -96,7 +96,7 @@ export function reactionRoutes({ auth, database }: { auth: Auth; database: Datab
             const added = await addReaction(ctx, target, emoji);
             // Reacting Acknowledges the Ping, whether to the Thread or one of its Thread Responses.
             await acknowledgePing(ctx, threadId);
-            // A new reaction Pings the author of what it's on.
+            // A new reaction Pings the Thread Response's author and whoever started the Thread.
             if (added) await fanOutPings(ctx.tx, { threadId, threadResponseId });
             return { reactions: await reactionsOf(ctx, target) };
           });

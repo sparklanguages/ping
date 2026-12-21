@@ -49,8 +49,8 @@ const SECURITY_DEFINER_FUNCTIONS = [
   'archive_channel',
   'unarchive_channel',
   // System function: the Ping fan-out for a new Thread or Thread Response (#46), and for
-  // Mentions, including those an edit adds (#49), and for the author of a post someone
-  // reacts to (#208).
+  // Mentions, including those an edit adds (#49), and for the authors a reaction
+  // Pings (#208).
   'fan_out_pings',
   // System function: the losing-access clean-up, called when someone leaves or is removed (#46).
   'clean_up_lost_access',

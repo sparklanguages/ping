@@ -177,11 +177,11 @@ describe('Ping routes and the Pings other routes make', () => {
       expect(await pingsOf(scene.threadId)).toEqual({ [scene.author.id]: 1 });
     });
 
-    it('to a Thread Response Pings only its author, not whoever started the Thread', async () => {
+    it('to a Thread Response Pings its author and whoever started the Thread', async () => {
       const scene = await quietThread();
       const two = await as(scene.two);
       expect((await two(react(scene.responsePath), { method: 'PUT' })).status).toBe(200);
-      expect(await pingsOf(scene.threadId)).toEqual({ [scene.one.id]: 1 });
+      expect(await pingsOf(scene.threadId)).toEqual({ [scene.author.id]: 1, [scene.one.id]: 1 });
     });
 
     it('raises the author’s open Ping by 1 for each reaction added, whichever the emoji', async () => {
@@ -196,8 +196,11 @@ describe('Ping routes and the Pings other routes make', () => {
     it('sent twice Pings once; taken back leaves the Ping; added again Pings again', async () => {
       const scene = await quietThread();
       const two = await as(scene.two);
-      for (const path of [scene.threadPath, scene.responsePath]) {
-        const authorId = path === scene.threadPath ? scene.author.id : scene.one.id;
+      for (const [path, authorId] of [
+        [scene.responsePath, scene.one.id],
+        [scene.threadPath, scene.author.id],
+      ] as const) {
+        await asOwner((query) => query('delete from ping where thread_id = $1', [scene.threadId]));
         const count = async () => (await pingsOf(scene.threadId))[authorId];
         await two(react(path), { method: 'PUT' });
         await two(react(path), { method: 'PUT' });
@@ -209,11 +212,16 @@ describe('Ping routes and the Pings other routes make', () => {
       }
     });
 
-    it('to your own Thread or Thread Response Pings no one', async () => {
+    it('never Pings the person reacting, but still Pings the other author', async () => {
       const scene = await quietThread();
-      await (await as(scene.author))(react(scene.threadPath), { method: 'PUT' });
-      await (await as(scene.one))(react(scene.responsePath), { method: 'PUT' });
+      const author = await as(scene.author);
+      await author(react(scene.threadPath), { method: 'PUT' });
       expect(await pingsOf(scene.threadId)).toEqual({});
+      await author(react(scene.responsePath), { method: 'PUT' });
+      expect(await pingsOf(scene.threadId)).toEqual({ [scene.one.id]: 1 });
+      // Reacting to their own Thread Response Acknowledges their Ping and Pings the Thread's author.
+      await (await as(scene.one))(react(scene.responsePath), { method: 'PUT' });
+      expect(await pingsOf(scene.threadId)).toEqual({ [scene.author.id]: 1 });
     });
 
     it('Acknowledges the reactor’s own Ping as it Pings the author', async () => {
