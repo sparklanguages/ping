@@ -15,6 +15,7 @@ import {
 import { AppShell } from './components/AppShell';
 import { PageNotFound } from './components/NotFound';
 import { RouteError, reportRouteErrors } from './components/RouteError';
+import { useChannel } from './features/channel/api';
 import { BrowseChannelsPage } from './features/channel/BrowseChannelsPage';
 import { ChannelPage } from './features/channel/ChannelPage';
 import { SearchPage } from './features/search/SearchPage';
@@ -99,12 +100,15 @@ const threadRoute = createRoute({
 function ThreadRoute() {
   const { channelId, threadId } = threadRoute.useParams();
   const { response } = threadRoute.useSearch();
+  // The Channel view has already asked for its Channel, so this reads the same query.
+  const channel = useChannel(channelId).data;
   return (
     <ThreadPanel
       key={threadId}
       channelId={channelId}
       threadId={threadId}
       scrollToResponseId={response}
+      channel={channel}
     />
   );
 }
