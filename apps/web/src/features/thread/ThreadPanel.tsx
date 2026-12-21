@@ -300,7 +300,7 @@ function ThreadBody({
             </div>
           </div>
           <h2 className="mt-2 text-lg font-bold [overflow-wrap:anywhere]">
-            <ThreadNumber number={thread.number} className="text-base font-semibold" />
+            <ThreadNumber number={thread.number} size="view" />
             {thread.title}
           </h2>
           <RichTextView doc={thread.body} mentionNames={thread.mentionNames} className="mt-2" />

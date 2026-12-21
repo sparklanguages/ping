@@ -6,7 +6,6 @@
 // features/thread/routes.int.test.ts, since each case here is rolled back.
 import { describe, expect, it } from 'vitest';
 import {
-  asOwner,
   asPingApp,
   createStaffMember,
   insertChannel,
@@ -24,16 +23,6 @@ const start = async (query: Query, channelId: string, authorId: string) =>
       [channelId, authorId, BODY],
     )
   ).rows[0]?.number;
-
-const lastThreadNumber = async (channelId: string) =>
-  (
-    await asOwner((query) =>
-      query<{ last_thread_number: number }>(
-        'select last_thread_number from channel where id = $1',
-        [channelId],
-      ),
-    )
-  ).rows[0]?.last_thread_number;
 
 async function memberChannel() {
   const member = await createStaffMember();
@@ -96,13 +85,20 @@ describe('thread number on INSERT', () => {
     });
   });
 
-  it('moves nothing when the insert is refused', async () => {
-    const outsider = await createStaffMember();
-    const channel = await insertChannel({ visibility: 'private' });
-    await asPingApp(outsider.id, async (query) => {
-      await expect(start(query, channel.id, outsider.id)).rejects.toThrow(/row-level security/);
+  it('leaves no gap when the insert is refused and rolled back', async () => {
+    const { member, channel } = await memberChannel();
+    await asPingApp(member.id, async (query) => {
+      await query('savepoint refused');
+      await expect(
+        query(
+          `insert into thread (channel_id, author_id, is_system, system_kind, system_payload, title, body, body_text)
+           values ($1, null, true, 'channel_archived', '{}', 'Archived', $2, '')`,
+          [channel.id, BODY],
+        ),
+      ).rejects.toThrow(/row-level security/);
+      await query('rollback to savepoint refused');
+      expect(await start(query, channel.id, member.id)).toBe(1);
     });
-    expect(await lastThreadNumber(channel.id)).toBe(0);
   });
 });
 

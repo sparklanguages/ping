@@ -83,7 +83,7 @@ Both tables are visible only to their owner.
 
 - Identity and author: `id`, `channel_id`, `author_id` (null for System threads), `is_system`.
 - System threads: `system_kind` (`channel_made_private`, `channel_archived`, `channel_unarchived`, `channel_admin_replaced`), `system_payload` (`jsonb` of Staff member IDs, rendered at view time so names stay current).
-- Content: `number`, `title`, `body` (`jsonb`), `body_text`.
+- Content: `title`, `body` (`jsonb`), `body_text`.
 - State: `created_at`, `latest_activity_at`, `edited_at/by`, `resolved_at/by`.
 - `unique (id, channel_id)`, for the composite foreign keys.
 - `number`: the Thread number, 1, 2, 3… per Channel in the order Threads were started, System threads included, with `unique (channel_id, number)`. The `thread_assign_number` trigger sets it on every insert from `channel.last_thread_number`, which only it moves and only forward, so a deleted Thread leaves a gap and no number is reused ([ADR 0013](../adr/0013-thread-numbers-from-a-channel-counter.md)). `ping_app` can't choose, change or renumber it.
