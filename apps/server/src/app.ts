@@ -10,7 +10,6 @@ import type { Database } from './db';
 import { addAttachmentRoutes, attachmentRoutes } from './features/attachment/routes';
 import { channelRoutes } from './features/channel/routes';
 import { mentionRoutes } from './features/mention/routes';
-import { channelMuteRoutes, threadMuteRoutes } from './features/mute/routes';
 import { markReadRoutes, pingRoutes } from './features/ping/routes';
 import { reactionRoutes } from './features/reaction/routes';
 import { savedRoutes, saveRoutes } from './features/saved/routes';
@@ -142,8 +141,6 @@ export function createApp(options: AppOptions) {
     .route('/api/channels/:channelId/threads/:threadId/ping', markReadRoutes(options))
     .route('/api/channels/:channelId/mention-candidates', mentionRoutes(options))
     .route('/api/channels/:channelId/threads/:threadId/saved', saveRoutes(options))
-    .route('/api/channels/:channelId/threads/:threadId/mute', threadMuteRoutes(options))
-    .route('/api/channels/:channelId/mute', channelMuteRoutes(options))
     .route('/api/pings', pingRoutes(options))
     .route('/api/saved', savedRoutes(options))
     .route('/api/search', searchRoutes(options))

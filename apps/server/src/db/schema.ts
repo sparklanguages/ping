@@ -545,8 +545,8 @@ export const savedThread = pgTable(
 );
 
 /**
- * A Staff member's Mute of a whole Channel (`threadId` null) or of one Thread in it
- * (data-model.md › Attention). At most one of each, so the null counts as a value.
+ * What's left of Mute, removed in #218 (data-model.md › Attention): only the clean-up
+ * functions still touch it. It stays here so drizzle-kit doesn't drop it before #234 does.
  */
 export const mute = pgTable(
   'mute',

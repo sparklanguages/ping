@@ -1,6 +1,6 @@
 // The Saved routes, and how Saved Threads change who gets a Ping and what losing access
 // keeps, through the real app: what they answer, beyond the permission matrix's allow and
-// deny statuses. The Mute routes' own tests are in features/mute.
+// deny statuses.
 import {
   type SavedPage,
   type SavedSummary,
@@ -36,21 +36,15 @@ const pingsOf = async (threadId: string) =>
     ).rows.map((row) => [row.staff_id, row.count]),
   );
 
-/** How many Saved and mute rows a Staff member has in the Channel, read as the owner. */
-const attentionOf = async (staffId: string, channelId: string) => {
-  const [saved, mutes] = await asOwner((query) =>
-    Promise.all([
-      query<{ n: number }>(
-        'select count(*)::int as n from saved_thread where staff_id = $1 and channel_id = $2',
-        [staffId, channelId],
-      ),
-      query<{ n: number }>(
-        'select count(*)::int as n from mute where staff_id = $1 and channel_id = $2',
-        [staffId, channelId],
-      ),
-    ]),
+/** How many Saved rows a Staff member has in the Channel, read as the owner. */
+const savedCountOf = async (staffId: string, channelId: string) => {
+  const saved = await asOwner((query) =>
+    query<{ n: number }>(
+      'select count(*)::int as n from saved_thread where staff_id = $1 and channel_id = $2',
+      [staffId, channelId],
+    ),
   );
-  return { saved: saved.rows[0]?.n, mutes: mutes.rows[0]?.n };
+  return saved.rows[0]?.n;
 };
 
 describe('Saved', () => {
@@ -243,35 +237,33 @@ describe('Saved', () => {
   });
 
   describe('losing access', () => {
-    async function savedAndMuted(visibility: 'public' | 'private') {
+    async function withSavedThread(visibility: 'public' | 'private') {
       const r = await room(visibility);
       const member = await as(r.member);
-      await member(`${r.thread}/saved`, { method: 'PUT' });
-      await member(`${r.base}/mute`, { method: 'PUT' });
-      await member(`${r.thread}/mute`, { method: 'PUT' });
+      expect((await member(`${r.thread}/saved`, { method: 'PUT' })).status).toBe(204);
       return { ...r, request: member };
     }
 
-    it('keeps Saved and drops mutes when a member leaves a Public channel', async () => {
-      const r = await savedAndMuted('public');
+    it('keeps Saved when a member leaves a Public channel', async () => {
+      const r = await withSavedThread('public');
       expect((await r.request(`${r.base}/leave`, { method: 'POST' })).status).toBe(204);
-      expect(await attentionOf(r.member.id, r.channel.id)).toEqual({ saved: 1, mutes: 0 });
+      expect(await savedCountOf(r.member.id, r.channel.id)).toBe(1);
       const page = (await (await r.request('/api/saved')).json()) as SavedPage;
       expect(page.threads.map((t) => t.id)).toEqual([r.threadId]);
     });
 
-    it('drops Saved and mutes when a member leaves a Private channel', async () => {
-      const r = await savedAndMuted('private');
+    it('drops Saved when a member leaves a Private channel', async () => {
+      const r = await withSavedThread('private');
       expect((await r.request(`${r.base}/leave`, { method: 'POST' })).status).toBe(204);
-      expect(await attentionOf(r.member.id, r.channel.id)).toEqual({ saved: 0, mutes: 0 });
+      expect(await savedCountOf(r.member.id, r.channel.id)).toBe(0);
     });
 
-    it('drops Saved and mutes when a Channel admin removes a member from a Private channel', async () => {
-      const r = await savedAndMuted('private');
+    it('drops Saved when a Channel admin removes a member from a Private channel', async () => {
+      const r = await withSavedThread('private');
       const author = await as(r.author);
       const res = await author(`${r.base}/members/${r.member.id}`, { method: 'DELETE' });
       expect(res.status).toBe(204);
-      expect(await attentionOf(r.member.id, r.channel.id)).toEqual({ saved: 0, mutes: 0 });
+      expect(await savedCountOf(r.member.id, r.channel.id)).toBe(0);
     });
   });
 });

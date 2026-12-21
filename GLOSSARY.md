@@ -100,7 +100,7 @@ When a Thread was last active: the later of when it was started and when its new
 _Avoid_: Last updated, last modified
 
 **Mention**:
-Naming a Staff member in a Thread or Thread Response with @ so that they always get a Ping, whatever their mute settings. Only Staff members who can read the Thread can be mentioned.
+Naming a Staff member in a Thread or Thread Response with @ so that they always get a Ping. Only Staff members who can read the Thread can be mentioned.
 
 ## Attention
 
@@ -115,6 +115,3 @@ _Avoid_: Dismiss, seen
 **Saved**:
 A Staff member's personal list of Threads to come back to: to read later when they have time, to write a Thread Response, or to act on. Saving a Thread Acknowledges its Ping. A Thread leaves the list when that Staff member removes it or can no longer read it. A Saved Thread still gets Pings.
 _Avoid_: To Do, bookmark, task, pending
-
-**Mute**:
-A Staff member's choice to stop getting Pings for Thread Responses, either in one Thread or across a whole Channel. New Threads and Mentions still Ping them.

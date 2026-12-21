@@ -49,7 +49,6 @@ describe('Channel routes', () => {
         isMember: true,
         isChannelAdmin: true,
         isArchived: false,
-        isMuted: false,
         can: { archive: true, unarchive: true },
       });
 
@@ -129,8 +128,8 @@ describe('Channel routes', () => {
       const res = await request('/api/channels');
       expect(res.status).toBe(200);
       expect((await res.json()) as SidebarChannel[]).toEqual([
-        { id: alpha.id, name: 'Alpha', visibility: 'private', isMuted: false },
-        { id: zebra.id, name: 'Zebra', visibility: 'public', isMuted: false },
+        { id: alpha.id, name: 'Alpha', visibility: 'private' },
+        { id: zebra.id, name: 'Zebra', visibility: 'public' },
       ]);
     });
   });

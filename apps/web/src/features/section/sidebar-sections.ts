@@ -36,14 +36,13 @@ export function shownChannels(
 }
 
 /**
- * A Channel row's accessible name. Its lock and muted icons are decorative, so the name
- * says Private and muted in words, then the count of Threads with Pings.
+ * A Channel row's accessible name. Its lock icon is decorative, so the name says
+ * Private in words, then the count of Threads with Pings.
  */
 export function channelLinkLabel(channel: SidebarChannel, pingCount: number): string {
   return [
     channel.name,
     channel.visibility === 'private' ? 'Private' : null,
-    channel.isMuted ? 'muted' : null,
     pingCount === 1 ? '1 Thread with a Ping' : null,
     pingCount > 1 ? `${pingCount} Threads with Pings` : null,
   ]

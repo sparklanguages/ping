@@ -161,20 +161,6 @@ export function useSaveThread() {
   });
 }
 
-/** Mutes or unmutes one Thread: new Thread Responses in it stop Pinging the Staff member. */
-export function useMuteThread(channelId: string, threadId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (mute: boolean): Promise<void> => {
-      const route = threads[':threadId'].mute;
-      const param = { channelId, threadId };
-      return callNoContent(() => (mute ? route.$put({ param }) : route.$delete({ param })));
-    },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) }),
-  });
-}
-
 /** The Pings view: Threads with a Ping, by latest activity, 50 at a time. */
 export function usePings() {
   return useInfiniteQuery({

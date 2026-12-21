@@ -1,8 +1,6 @@
 import type { ChannelView, ThreadView } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
 import {
-  BellIcon,
-  BellOffIcon,
   CheckIcon,
   ChevronLeftIcon,
   CircleCheckIcon,
@@ -25,7 +23,7 @@ import { NotFound } from '../../components/NotFound';
 import { PostedAt } from '../../components/PostedAt';
 import { ApiError } from '../../lib/api-client';
 import { authClient } from '../../lib/auth-client';
-import { useMarkRead, useMuteThread, useReopenThread, useThread, useThreadResponses } from './api';
+import { useMarkRead, useReopenThread, useThread, useThreadResponses } from './api';
 import { Byline } from './Byline';
 import {
   ContentMenu,
@@ -167,7 +165,7 @@ function ThreadContent({
   return (
     <>
       {/* Wraps on a phone: the Thread's controls drop under the way back when they don't fit.
-          A container, so a narrow panel shows Save and Mute as icons. */}
+          A container, so a narrow panel shows Save as an icon. */}
       <header className="@container flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-5">
         {/* Phone: the panel covers the Channel, so the way back says where it goes. */}
         <Link
@@ -181,11 +179,14 @@ function ThreadContent({
         <ThreadChannel channel={channel} />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {thread.data ? (
-            <ThreadAttention thread={thread.data} />
+            // On a phone, or in a panel under 32rem, only its icon shows, so the header fits.
+            <SaveButton
+              thread={thread.data}
+              className="max-md:[&>span]:sr-only @max-lg:[&>span]:sr-only"
+            />
           ) : thread.isPending ? (
-            // Save and Mute, so the header keeps its height when they arrive.
-            <div aria-hidden="true" className="flex items-center gap-2">
-              <ButtonSkeleton size="sm" width="w-20 max-md:w-8" />
+            // Save, so the header keeps its height when it arrives.
+            <div aria-hidden="true">
               <ButtonSkeleton size="sm" width="w-20 max-md:w-8" />
             </div>
           ) : null}
@@ -298,35 +299,6 @@ function ResolvedStrip({
         </Button>
       ) : null}
     </div>
-  );
-}
-
-/**
- * Save and Mute for the open Thread. On a phone, or in a panel under 32rem, they show
- * only their icons, so the header fits.
- */
-function ThreadAttention({ thread }: { thread: ThreadView }) {
-  const mute = useMuteThread(thread.channelId, thread.id);
-  return (
-    <>
-      <SaveButton thread={thread} className="max-md:[&>span]:sr-only @max-lg:[&>span]:sr-only" />
-      <Button
-        variant="ghost"
-        size="sm"
-        className="max-md:[&>span]:sr-only @max-lg:[&>span]:sr-only"
-        aria-pressed={thread.isMuted}
-        title={
-          thread.isMuted
-            ? 'Muted: new Thread Responses here don’t Ping you'
-            : 'Stop new Thread Responses here Pinging you'
-        }
-        disabled={mute.isPending}
-        onClick={() => mute.mutate(!thread.isMuted)}
-      >
-        {thread.isMuted ? <BellOffIcon aria-hidden="true" /> : <BellIcon aria-hidden="true" />}
-        <span>{thread.isMuted ? 'Muted' : 'Mute'}</span>
-      </Button>
-    </>
   );
 }
 

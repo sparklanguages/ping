@@ -161,8 +161,6 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
   canRespond: boolean;
   /** The viewer's open Ping on the Thread, or null. */
   ping: ThreadPing | null;
-  /** Whether the viewer muted this Thread (not the whole Channel). */
-  isMuted: boolean;
   /**
    * Whether the viewer may resolve the Thread, or reopen it when it's Resolved: the
    * Channel's "Who can resolve threads?" setting decides both.

@@ -12,7 +12,6 @@ const channel = (id: string, name: string): SidebarChannel => ({
   id,
   name,
   visibility: 'public',
-  isMuted: false,
 });
 
 const section = (id: string, channelIds: string[], collapsed = false): SectionView => ({
@@ -61,19 +60,13 @@ describe('shownChannels', () => {
 });
 
 describe('channelLinkLabel', () => {
-  it('is the name alone for a Public, unmuted Channel without Pings', () => {
+  it('is the name alone for a Public Channel without Pings', () => {
     expect(channelLinkLabel(channel('a', 'Admissions'), 0)).toBe('Admissions');
   });
 
-  it('says muted for a muted Channel', () => {
-    expect(channelLinkLabel({ ...channel('a', 'Admissions'), isMuted: true }, 0)).toBe(
-      'Admissions, muted',
-    );
-  });
-
-  it('says Private, muted and the count together', () => {
-    const ops: SidebarChannel = { ...channel('o', 'Ops'), visibility: 'private', isMuted: true };
-    expect(channelLinkLabel(ops, 3)).toBe('Ops, Private, muted, 3 Threads with Pings');
+  it('says Private and the count together', () => {
+    const ops: SidebarChannel = { ...channel('o', 'Ops'), visibility: 'private' };
+    expect(channelLinkLabel(ops, 3)).toBe('Ops, Private, 3 Threads with Pings');
   });
 
   it('says one Thread with a Ping in the singular', () => {
