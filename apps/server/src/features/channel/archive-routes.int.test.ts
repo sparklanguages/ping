@@ -59,18 +59,15 @@ describe('PUT and DELETE /api/channels/:channelId/archived', () => {
   async function channelWithMembers() {
     const channelAdmin = await createStaffMember({ name: 'Laura Gómez' });
     const member = await createStaffMember();
-    const muter = await createStaffMember();
+    const otherMember = await createStaffMember();
     const channel = await insertChannel({
       members: [
         { staffId: channelAdmin.id, channelAdmin: true },
         { staffId: member.id },
-        { staffId: muter.id },
+        { staffId: otherMember.id },
       ],
     });
-    await asOwner((query) =>
-      query('insert into mute (staff_id, channel_id) values ($1, $2)', [muter.id, channel.id]),
-    );
-    return { channelAdmin, member, muter, channel };
+    return { channelAdmin, member, otherMember, channel };
   }
 
   it('archives, setting archived_at/by, and answers the Archived channel', async () => {
@@ -89,7 +86,7 @@ describe('PUT and DELETE /api/channels/:channelId/archived', () => {
   });
 
   it('starts a System thread naming who archived it, and Pings only its other members for it', async () => {
-    const { channelAdmin, member, muter, channel } = await channelWithMembers();
+    const { channelAdmin, member, otherMember, channel } = await channelWithMembers();
     await (await as(channelAdmin))(archivedPath(channel.id), { method: 'PUT' });
 
     const page = (await (
@@ -109,7 +106,7 @@ describe('PUT and DELETE /api/channels/:channelId/archived', () => {
       canReact: false,
     });
     expect((await pingsOf(channel.id)).map((p) => p.staff_id).sort()).toEqual(
-      [member.id, muter.id].sort(),
+      [member.id, otherMember.id].sort(),
     );
   });
 

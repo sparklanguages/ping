@@ -183,6 +183,13 @@
       "when": 1797892002633,
       "tag": "0025_fan_out_without_mute",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797893831818,
+      "tag": "0026_drop_mute_table",
+      "breakpoints": true
     }
   ]
 }
