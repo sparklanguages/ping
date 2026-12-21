@@ -1,0 +1,139 @@
+import { expect, test } from '@playwright/test';
+import { SEED, sendThreadResponse, signIn, startThread, useOwnClientIp } from './support';
+
+useOwnClientIp();
+
+test('the Thread view expands into a modal and collapses back to the side panel', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'A phone has no Expand: the Thread fills it.');
+  const run = `${testInfo.project.name} ${Date.now()}`;
+  const other = `Laundry rota ${run}`;
+  const title = `Boiler service ${run}`;
+  await signIn(page, 'jordi.puig@example.com');
+  // A second Thread first, to open from a link once the mode is kept.
+  await startThread(page, other);
+  const otherUrl = page.url();
+  const panel = await startThread(page, title);
+  const threadUrl = page.url();
+  // The header names the Channel, as plain text.
+  await expect(panel.locator('header').getByText('# Front desk')).toBeVisible();
+  await sendThreadResponse(page, panel, 'Booked for Tuesday');
+
+  // Expand: a modal over the whole app, named for the Thread, with focus inside it.
+  await panel.getByRole('button', { name: 'Expand Thread' }).click();
+  const modal = page.getByRole('dialog', { name: title });
+  await expect(modal).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(threadUrl);
+  const collapse = modal.getByRole('button', { name: 'Collapse Thread' });
+  await expect(collapse).toBeFocused();
+  await expect(modal.locator('header').getByText('# Front desk')).toBeVisible();
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Shift+Tab');
+  await expect(modal.locator(':focus')).toHaveCount(1);
+
+  // Esc goes first to the ⋯ menu, then to the Mention picker, and only then to the modal.
+  await modal.getByRole('button', { name: 'Thread actions' }).click();
+  const menu = page.getByRole('menu', { name: 'Thread actions' });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(modal).toBeVisible();
+  await modal.getByRole('textbox', { name: 'Thread Response' }).click();
+  await page.keyboard.type('@Lau');
+  const picker = page.getByRole('listbox');
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(modal).toBeVisible();
+
+  // Esc collapses to the side panel, without closing the Thread, and focus returns to Expand.
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(panel).toBeVisible();
+  await expect(page).toHaveURL(threadUrl);
+  await expect(panel.getByRole('button', { name: 'Expand Thread' })).toBeFocused();
+
+  // So does a click on the backdrop.
+  await panel.getByRole('button', { name: 'Expand Thread' }).click();
+  await expect(modal).toBeVisible();
+  await page.mouse.click(10, 10);
+  await expect(modal).toBeHidden();
+  await expect(panel).toBeVisible();
+
+  // Kept in this browser: a reload, and another Thread opened from a link, open expanded.
+  await panel.getByRole('button', { name: 'Expand Thread' }).click();
+  await expect(modal).toBeVisible();
+  await page.reload();
+  await expect(modal).toBeVisible();
+  await expect(collapse).toBeFocused();
+  await page.goto(otherUrl);
+  const otherModal = page.getByRole('dialog', { name: other });
+  await expect(otherModal).toBeVisible();
+  await expect(otherModal.getByRole('button', { name: 'Collapse Thread' })).toBeFocused();
+
+  // Search opens over it; Esc closes only the search, and focus goes back into the modal.
+  await page.keyboard.press('ControlOrMeta+k');
+  const search = page.getByRole('combobox', { name: 'Search Channels and Threads' });
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(search).toBeHidden();
+  await expect(otherModal).toBeVisible();
+  await expect(otherModal.locator(':focus')).toHaveCount(1);
+
+  // A toast shows above it, and a click on the toast isn't a click on the backdrop.
+  await otherModal.getByRole('button', { name: 'Thread actions' }).click();
+  await page.getByRole('menuitem', { name: 'Copy link' }).click();
+  const toast = page.getByText(/^(Link copied|Couldn’t copy link)$/);
+  await expect(toast).toBeVisible();
+  await toast.click();
+  await expect(otherModal).toBeVisible();
+
+  // A Thread Response link opens at its Thread Response, marked, in the modal.
+  await page.goto(threadUrl);
+  const response = modal
+    .getByRole('region', { name: 'Thread Responses' })
+    .locator('[id^="thread-response-"]')
+    .filter({ hasText: 'Booked for Tuesday' });
+  const responseId = (await response.getAttribute('id'))?.replace('thread-response-', '');
+  await page.goto(`${threadUrl}?response=${responseId}`);
+  await expect(modal).toBeVisible();
+  await expect(modal.locator(`#thread-response-${responseId}`)).toHaveClass(/ring-1/);
+
+  // The X closes the Thread.
+  await modal.getByRole('link', { name: 'Close Thread' }).click();
+  await expect(page).toHaveURL(new RegExp(`/channels/${SEED.frontDesk}$`));
+  await expect(modal).toHaveCount(0);
+});
+
+test('the Thread header shows a Private channel’s lock', async ({ page }, testInfo) => {
+  const title = `Owners' budget ${testInfo.project.name} ${Date.now()}`;
+  await signIn(page, 'jordi.puig@example.com');
+  await page.goto(`/channels/${SEED.owners}`);
+  await page.getByRole('button', { name: 'New Thread' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New Thread' });
+  await dialog.getByLabel('Title').fill(title);
+  await dialog.getByRole('button', { name: 'Start Thread' }).click();
+  await expect(dialog).toBeHidden();
+  const header = page.getByRole('region', { name: title }).locator('header');
+  // The Channel's name is on laptop only: a phone's header has the way back instead.
+  if (testInfo.project.name === 'laptop') {
+    await expect(header.getByText('# Owners, Private')).toBeVisible();
+    await expect(header.locator('svg.lucide-lock')).toBeVisible();
+  } else {
+    await expect(header.getByRole('link', { name: 'Back to Channel' })).toBeVisible();
+  }
+});
+
+test('a phone has no Expand, and opens the full-screen Thread even when Expand is kept', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'Phone only.');
+  await page.addInitScript(() => localStorage.setItem('ping-thread-view-mode', 'modal'));
+  await signIn(page, 'jordi.puig@example.com');
+  const title = `Fridge left open ${Date.now()}`;
+  const panel = await startThread(page, title);
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole('dialog', { name: title })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Expand Thread' })).toHaveCount(0);
+});

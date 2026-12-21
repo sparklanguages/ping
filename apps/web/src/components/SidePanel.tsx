@@ -1,7 +1,8 @@
 // A panel on the right of the main area, such as the Thread view (screens.md › Thread
 // view; DESIGN.md › Layout). On a laptop the Staff member drags its left edge, or focuses
 // the edge and uses the arrow keys, and the width is kept in this browser. On a phone it
-// covers the screen. Copies SidebarResizeHandle's behaviour.
+// covers the screen. Copies SidebarResizeHandle's behaviour. Its content's reading column
+// (`--reading-width`) is its whole width.
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { readStored, writeStored } from '#/lib/storage';
 import { cn } from '#/lib/utils';
@@ -35,7 +36,7 @@ export function SidePanel({
       aria-label={label}
       style={{ '--panel-width': `${width}px` } as CSSProperties}
       className={cn(
-        'relative flex min-h-0 flex-col bg-background max-md:fixed max-md:inset-0 max-md:z-40 md:w-(--panel-width) md:max-w-[60%] md:shrink-0 md:border-l',
+        'relative flex min-h-0 flex-col bg-background [--reading-width:none] max-md:fixed max-md:inset-0 max-md:z-40 md:w-(--panel-width) md:max-w-[60%] md:shrink-0 md:border-l',
         className,
       )}
     >
