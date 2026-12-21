@@ -111,7 +111,7 @@ Reached from the avatar menu, for Admins only:
 
 - The home screen is the sidebar (Pings, Saved and Sections) under the dark top bar, with search behind an icon.
 - Tapping a Channel shows its Channel bar and Thread list. The Acknowledge buttons sit under each row, within thumb reach.
-- Tapping a Thread opens it full screen, with the composer at the bottom.
+- Tapping a Thread opens it full screen, with the composer at the bottom. Until it's used, the composer is one line with Send beside it, so the Thread keeps most of the screen. A kept draft opens the same way. Tapping it opens the formatting buttons and Attach files. Sending, or tapping or swiping the Thread, folds it back to one line and keeps what was written and attached.
 - Channels can't move between Sections on a phone, because that's done by drag and drop.
 
 ## Search

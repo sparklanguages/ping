@@ -344,6 +344,25 @@ function ThreadBody({
     placed.current.lastResponseId = lastResponseId;
     if (atBottom.current) element.scrollTo({ top: element.scrollHeight });
   }, [settled, openAtId, lastResponseId]);
+  // On a phone the composer rests as one line until it's used, so it doesn't cover the Thread.
+  const [composing, setComposing] = useState(false);
+  const composer = useRef<HTMLDivElement>(null);
+  // eslint-disable-next-line no-restricted-syntax -- moves the DOM's scroll position, outside React: the unfolded composer takes room from the Thread, so a viewer at its end stays there.
+  useEffect(() => {
+    const element = scroller.current;
+    if (composing && atBottom.current) element?.scrollTo({ top: element.scrollHeight });
+  }, [composing]);
+  const laptop = useLaptop();
+  /**
+   * Back to the Thread: folds the composer, and puts a phone's keyboard away with it. At
+   * laptop width, tablets included, nothing folds, so focus stays where it is.
+   */
+  function foldComposer() {
+    if (laptop) return;
+    setComposing(false);
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && composer.current?.contains(active)) active.blur();
+  }
   // What a Thread delete takes with it: other people's text, not placeholders. Unknown
   // until the Thread Responses load.
   const othersResponseCount = responses.isSuccess
@@ -351,11 +370,15 @@ function ThreadBody({
     : undefined;
   return (
     <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: not a control; a tap or swipe on the Thread only folds the phone's composer, which the keyboard never needs */}
       <div
         ref={scroller}
         onScroll={(event) => {
           atBottom.current = isAtBottom(event.currentTarget);
         }}
+        // A tap or a swipe, not any scroll: a live arrival scrolls it too.
+        onClick={foldComposer}
+        onTouchMove={foldComposer}
         className="min-h-0 flex-1 overflow-auto px-4 py-4 md:px-5"
       >
         {/* The frame sets the reading column: none in the side panel, 46rem in the modal. */}
@@ -412,7 +435,15 @@ function ThreadBody({
         </div>
       </div>
       {thread.canRespond && staffMemberId ? (
-        <div className="max-h-[50%] shrink-0 overflow-auto border-t px-4 py-3 md:px-5">
+        // biome-ignore lint/a11y/noStaticElementInteractions: hears focus arriving in the composer inside it; not a control itself
+        <div
+          ref={composer}
+          // The editor only: unfolding for Send would move it from under the finger.
+          onFocus={(event) => {
+            if (event.target.closest('[data-slot="rich-text-editor"]')) setComposing(true);
+          }}
+          className="max-h-[50%] shrink-0 overflow-auto border-t px-4 py-3 md:px-5"
+        >
           <div className="mx-auto max-w-(--reading-width)">
             {thread.resolvedAt ? (
               <p className="mb-2 text-small text-muted-foreground">
@@ -423,6 +454,8 @@ function ThreadBody({
               channelId={thread.channelId}
               threadId={thread.id}
               staffMemberId={staffMemberId}
+              resting={!composing}
+              onSent={foldComposer}
             />
           </div>
         </div>
