@@ -115,8 +115,8 @@ export function TopBarSearch() {
         onClose={() => setDialog((current) => ({ ...current, open: false }))}
         returnFocus={() => {
           const target = barRef.current?.offsetParent ? barRef.current : iconRef.current;
-          // Under a modal (an expanded Thread), focus goes back where it was in the modal instead.
-          return target?.closest('[data-base-ui-inert]') ? null : (target ?? null);
+          // Hidden under a modal (an expanded Thread): focus goes back where it was in the modal.
+          return target?.closest('[aria-hidden="true"]') ? null : (target ?? null);
         }}
       />
     </>

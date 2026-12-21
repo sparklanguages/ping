@@ -310,11 +310,6 @@ function ComposerForm({
   const [defaultValues] = useState<ThreadResponseBody>(() => ({ body: restoreDraft(draft) }));
   // Once sent, a late debounced save mustn't bring the draft back.
   const sent = useRef(false);
-  function keepDraft(body: unknown) {
-    if (sent.current) return;
-    const empty = extractBodyText(body as RichTextDoc).trim() === '';
-    saveDraft(draft, empty ? null : { body });
-  }
   const form = useAppForm({
     formId: 'send-thread-response',
     defaultValues,
@@ -322,10 +317,12 @@ function ComposerForm({
     validators: { onDynamic: threadResponseBody },
     listeners: {
       onChangeDebounceMs: 400,
-      onChange: ({ formApi }) => keepDraft(formApi.state.values.body),
-      // At once on leaving the editor, so the last keys before the Thread view collapses
-      // (and the composer remounts) are kept too.
-      onBlur: ({ formApi }) => keepDraft(formApi.state.values.body),
+      onChange: ({ formApi }) => {
+        if (sent.current) return;
+        const { body } = formApi.state.values;
+        const empty = extractBodyText(body as RichTextDoc).trim() === '';
+        saveDraft(draft, empty ? null : { body });
+      },
     },
     onSubmit: async ({ value, formApi }) => {
       setFormError(null);

@@ -135,6 +135,45 @@ test('the Thread view expands into a modal and collapses back to the side panel'
   await expect(modal).toHaveCount(0);
 });
 
+test('switching mode keeps the composer’s Attachments and where the Thread is scrolled', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'A phone has no Expand.');
+  // Short, so a few Thread Responses scroll.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const title = `Rota swap ${Date.now()}`;
+  await signIn(page, 'jordi.puig@example.com');
+  const panel = await startThread(page, title);
+  for (let i = 1; i <= 6; i++) await sendThreadResponse(page, panel, `Update ${i}`);
+
+  // An Attachment added but not sent, and the view scrolled to an earlier Thread Response.
+  await panel.locator('input[type=file]').setInputFiles({
+    name: 'rota.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name,room\nMarta,2\n'),
+  });
+  const picked = (frame: typeof panel) => frame.getByRole('list', { name: 'Attachments' });
+  await expect(picked(panel).getByText('rota.csv')).toBeVisible();
+  await expect(picked(panel).getByRole('progressbar')).toHaveCount(0);
+  const earlier = (frame: typeof panel) =>
+    frame.locator('[id^="thread-response-"]').filter({ hasText: 'Update 2' });
+  await earlier(panel).evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  await expect(earlier(panel)).toBeInViewport();
+  await expect(
+    panel.locator('[id^="thread-response-"]').filter({ hasText: 'Update 6' }),
+  ).not.toBeInViewport();
+
+  await panel.getByRole('button', { name: 'Expand Thread' }).click();
+  const modal = page.getByRole('dialog', { name: title });
+  await expect(picked(modal).getByText('rota.csv')).toBeVisible();
+  await expect(earlier(modal)).toBeInViewport();
+
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0);
+  await expect(picked(panel).getByText('rota.csv')).toBeVisible();
+  await expect(earlier(panel)).toBeInViewport();
+});
+
 test('the Thread header shows a Private channel’s lock', async ({ page }, testInfo) => {
   const run = `${testInfo.project.name} ${Date.now()}`;
   const name = `Budgets ${run}`;

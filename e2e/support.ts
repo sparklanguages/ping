@@ -77,12 +77,17 @@ export async function startThread(
   return page.getByRole('region', { name: title });
 }
 
-/** Sends a Thread Response from a Thread's panel and waits for it to show. */
+/**
+ * Sends a Thread Response from a Thread's panel and waits for it to show, and for the
+ * composer to start again empty, so what's typed or attached next isn't lost when it does.
+ */
 export async function sendThreadResponse(page: Page, panel: Locator, text: string): Promise<void> {
-  await panel.getByRole('textbox', { name: 'Thread Response' }).click();
+  const composer = panel.getByRole('textbox', { name: 'Thread Response' });
+  await composer.click();
   await page.keyboard.type(text);
   await panel.getByRole('button', { name: 'Send' }).click();
   await expect(
     panel.getByRole('region', { name: 'Thread Responses' }).getByText(text),
   ).toBeVisible();
+  await expect(composer).toHaveText('');
 }

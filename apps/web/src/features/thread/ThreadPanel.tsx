@@ -13,7 +13,6 @@ import {
   XIcon,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ModalPanel } from '#/components/ModalPanel';
 import { RichTextView } from '#/components/rich-text/RichTextView';
 import { SidePanel } from '#/components/SidePanel';
 import { ThreadNumber } from '#/components/ThreadNumber';
@@ -46,6 +45,9 @@ import { ThreadResponseComposer, ThreadResponseList } from './ThreadResponses';
 import { readThreadViewMode, saveThreadViewMode, type ThreadViewMode } from './view-mode';
 import { isAtBottom, openAtResponseId, whatsNew } from './whats-new';
 
+/** What the Thread header shows of its Channel. */
+type ThreadChannelHeading = Pick<ChannelView, 'name' | 'visibility'>;
+
 /**
  * The Thread view: a side panel on the right of the Channel view on a laptop, or expanded
  * into a modal over the whole app, and full screen on a phone (screens.md › Thread view).
@@ -64,71 +66,59 @@ export function ThreadPanel({
   /** A Thread Response to scroll to, when a search result opened the Thread. */
   scrollToResponseId?: string | undefined;
   /** The Channel's name and visibility for the header, once the Channel view has them. */
-  channel: Pick<ChannelView, 'name' | 'visibility'> | undefined;
+  channel: ThreadChannelHeading | undefined;
 }) {
   const thread = useThread(channelId, threadId);
   const laptop = useLaptop();
   const [mode, setMode] = useState(readThreadViewMode);
   // A phone has no modal: the panel already fills the screen there.
-  const expanded = laptop && mode === 'modal';
+  const shown: ThreadViewMode = laptop ? mode : 'panel';
   const toggleRef = useRef<HTMLButtonElement | null>(null);
-  // Set on collapse, so the side panel's Expand button takes focus when it mounts.
-  const focusToggle = useRef(false);
   function changeMode(next: ThreadViewMode) {
     saveThreadViewMode(next);
     setMode(next);
   }
-  function collapse() {
-    // The Thread's content remounts in the side panel: leaving the composer first saves its
-    // draft at once, not after the debounce.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    focusToggle.current = true;
-    changeMode('panel');
-  }
-  const title = thread.data?.title ?? 'Thread';
-  const content = (
-    <ThreadContent
-      channelId={channelId}
-      threadId={threadId}
-      scrollToResponseId={scrollToResponseId}
-      channel={channel}
-      thread={thread}
-      modeToggle={
-        <Button
-          ref={(element) => {
-            toggleRef.current = element;
-            if (element && focusToggle.current) {
-              focusToggle.current = false;
-              element.focus();
-            }
-          }}
-          variant="ghost"
-          size="icon-sm"
-          className="max-md:hidden"
-          aria-label={expanded ? 'Collapse Thread' : 'Expand Thread'}
-          title={expanded ? 'Collapse Thread' : 'Expand Thread'}
-          onClick={expanded ? collapse : () => changeMode('modal')}
-        >
-          {expanded ? <Minimize2Icon aria-hidden="true" /> : <Maximize2Icon aria-hidden="true" />}
-        </Button>
-      }
-    />
-  );
-  return expanded ? (
-    <ModalPanel label={title} initialFocus={toggleRef} onCollapse={collapse}>
-      {content}
-    </ModalPanel>
-  ) : (
-    <SidePanel label={title}>{content}</SidePanel>
+  const toggle =
+    shown === 'modal'
+      ? { label: 'Collapse Thread', Icon: Minimize2Icon, next: 'panel' as const }
+      : { label: 'Expand Thread', Icon: Maximize2Icon, next: 'modal' as const };
+  return (
+    <SidePanel
+      label={thread.data?.title ?? 'Thread'}
+      mode={shown}
+      initialFocus={toggleRef}
+      onCollapse={() => {
+        changeMode('panel');
+        // The same button, now Expand.
+        toggleRef.current?.focus();
+      }}
+    >
+      <ThreadContent
+        channelId={channelId}
+        threadId={threadId}
+        scrollToResponseId={scrollToResponseId}
+        channel={channel}
+        thread={thread}
+        modeToggle={
+          <Button
+            ref={toggleRef}
+            variant="ghost"
+            size="icon-sm"
+            className="max-md:hidden"
+            aria-label={toggle.label}
+            title={toggle.label}
+            onClick={() => changeMode(toggle.next)}
+          >
+            <toggle.Icon aria-hidden="true" />
+          </Button>
+        }
+      />
+    </SidePanel>
   );
 }
 
 /** The Channel the Thread is in, as plain text: `# Owners` and a lock for a Private channel. */
-function ThreadChannel({
-  channel,
-}: {
-  channel: Pick<ChannelView, 'name' | 'visibility'> | undefined;
-}) {
+function ThreadChannel({ channel }: { channel: ThreadChannelHeading | undefined }) {
   if (!channel) {
     return (
       <div aria-hidden="true" className="max-md:hidden">
@@ -167,7 +157,7 @@ function ThreadContent({
   channelId: string;
   threadId: string;
   scrollToResponseId: string | undefined;
-  channel: Pick<ChannelView, 'name' | 'visibility'> | undefined;
+  channel: ThreadChannelHeading | undefined;
   thread: ReturnType<typeof useThread>;
   modeToggle: ReactNode;
 }) {
