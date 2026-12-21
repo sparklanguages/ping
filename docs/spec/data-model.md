@@ -50,6 +50,7 @@ Password-reset tokens use Better Auth's own `verification` table.
 - `visibility`: `public` or `private`.
 - `resolve_policy`: `any_member` (default) or `author_and_channel_admins`.
 - `created_at`, `created_by`, `archived_at`, `archived_by`.
+- `last_thread_number`: the highest Thread number handed out in the Channel, 0 before its first Thread. Only the `thread_assign_number` trigger moves it (see `thread.number`).
 - Search: a generated `search` tsvector (English) over name and description, with a GIN index.
 - Created only through the `create_channel` system function, which inserts the Channel and its first Channel admin together. `ping_app` can't insert a Channel directly, so no Channel is ever made without a Channel admin or with a made-up `created_by`. See [permissions.md](permissions.md#system-functions).
 
@@ -82,9 +83,10 @@ Both tables are visible only to their owner.
 
 - Identity and author: `id`, `channel_id`, `author_id` (null for System threads), `is_system`.
 - System threads: `system_kind` (`channel_made_private`, `channel_archived`, `channel_unarchived`, `channel_admin_replaced`), `system_payload` (`jsonb` of Staff member IDs, rendered at view time so names stay current).
-- Content: `title`, `body` (`jsonb`), `body_text`.
+- Content: `number`, `title`, `body` (`jsonb`), `body_text`.
 - State: `created_at`, `latest_activity_at`, `edited_at/by`, `resolved_at/by`.
 - `unique (id, channel_id)`, for the composite foreign keys.
+- `number`: the Thread number, 1, 2, 3… per Channel in the order Threads were started, System threads included, with `unique (channel_id, number)`. The `thread_assign_number` trigger sets it on every insert from `channel.last_thread_number`, which only it moves and only forward, so a deleted Thread leaves a gap and no number is reused ([ADR 0013](../adr/0013-thread-numbers-from-a-channel-counter.md)). `ping_app` can't choose, change or renumber it.
 - Check: a System thread has no author and has a kind and payload; an ordinary Thread is the other way round.
 - `latest_activity_at` only moves forward. It starts at `created_at`, and each new Thread Response sets it to that Thread Response's `created_at`. Deleting a Thread Response doesn't move it back.
 - Search: a generated `search` tsvector over `title` and `body_text` with its Mentions taken out (`text_without_mentions()`, so search never matches a person's name), with a GIN index.
