@@ -36,7 +36,7 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
     case 'thread.created':
       return [threadKeys.list(event.channelId)];
     case 'thread.changed':
-      // The Pings and Saved views show the same Thread rows: a new title, or Resolved.
+      // The Pings and Saved views list the Thread too: a new title, or Resolved.
       return [
         threadKeys.list(event.channelId),
         threadKeys.detail(event.channelId, event.threadId),

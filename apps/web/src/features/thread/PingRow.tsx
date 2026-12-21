@@ -4,7 +4,8 @@ import { HashIcon } from 'lucide-react';
 import { PostedAt } from '#/components/PostedAt';
 import { Badge } from '#/components/ui/badge';
 import { cn } from '#/lib/utils';
-import { MarkReadButton, threadCardClass } from './ThreadCard';
+import { MarkReadButton } from './MarkReadButton';
+import { threadCardClass } from './thread-card';
 
 /**
  * A row in the Pings view: how much is new, the title, and where and when, with Mark read

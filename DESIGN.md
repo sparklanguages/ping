@@ -254,7 +254,7 @@ Soft, compact and plain.
 ### Cards / Containers
 - **Inset panel:** 10px corners, Feed Mist behind content, no shadow.
 - **Thread row:** a Panel White card with no border; a Hairline appears on hover. A Resolved thread's row drops the card and sits flat on Feed Mist inside a Hairline border, its title medium weight in Slate Muted, so it reads as finished at a glance; its Ping and Acknowledge controls keep full strength.
-- **Pings row:** the same card, slimmer, for the Pings view: a Ping count pill in a 36px column at the left, the title over one line of Meta text, and an outline Mark read at the right (full width under them on a phone). 9px of padding above and below, and 6px between cards.
+- **Pings row:** the same card, slimmer, for the Pings view: a Ping count pill in a 36px column at the left, the title over one line of Meta text (two on a phone, where the Channel name has its own), and an outline Mark read at the right (full width under them on a phone). 9px of padding above and below, and 6px between cards.
 - **Resolved strip:** under the Thread panel's header on a Resolved thread, a muted tone-step bar with a check icon, "**Resolved** by <name> · <time>" and an outline Reopen at the right.
 - **Choice card:** a radio option in a dialog (Create channel's Public and Private) is a bordered card that tints when checked. Clicking anywhere on the card selects it.
 - **Dialog:** Panel White, 14px corners, 24px padding, an 18px bold title, actions bottom-right with Cancel before the primary action.

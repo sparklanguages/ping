@@ -174,7 +174,7 @@ export function PingRowsSkeleton({ label }: { label: string }) {
             <SkeletonLine className="mt-0.5 text-xs md:hidden" width="w-20" />
             <SkeletonLine className="text-xs md:mt-0.5" width="w-48" />
           </div>
-          <Skeleton className="h-7 rounded-lg max-md:col-span-2 md:w-11.5" />
+          <Skeleton className="h-7 rounded-lg max-md:col-span-2 md:w-10.5" />
         </div>
       ))}
     </LoadingRegion>

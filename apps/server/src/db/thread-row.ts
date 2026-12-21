@@ -1,5 +1,5 @@
-// The columns of a Thread row, as the Channel feed and the Pings view both show it
-// (screens.md › Pings and Saved views: "the same Thread rows"). Features don't share code,
+// The columns of a Thread row, for the Channel feed, search, and the Pings and Saved views
+// (screens.md › Channel view, Pings and Saved views). Features don't share code,
 // but both may use db/, like reaction-summary.ts. Row-level security applies to every
 // subquery, so the viewer's own Ping and Saved row are the only ones it can see.
 import {

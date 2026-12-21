@@ -13,9 +13,10 @@ import { ThreadCardsSkeleton } from '#/components/ViewSkeletons';
 import { cn } from '#/lib/utils';
 import { useThreads } from './api';
 import { Byline } from './Byline';
+import { MarkReadButton } from './MarkReadButton';
 import { Reactions } from './Reactions';
 import { SaveButton } from './SaveButton';
-import { MarkReadButton, threadCardClass } from './ThreadCard';
+import { threadCardClass } from './thread-card';
 
 /**
  * The Channel's feed: Thread rows as the Thread list controls choose, 50 at a time

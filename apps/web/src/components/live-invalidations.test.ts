@@ -46,7 +46,7 @@ describe('liveInvalidations', () => {
   });
 
   it('refetches the feed, the Thread view and the Pings and Saved views for a changed Thread', () => {
-    // The Pings and Saved views show the same Thread rows: a new title, or Resolved.
+    // The Pings and Saved views list the Thread too: a new title, or Resolved.
     expect(liveInvalidations({ kind: 'thread.changed', channelId, threadId })).toEqual([
       ['threads', 'list', channelId],
       ['threads', 'detail', channelId, threadId],
