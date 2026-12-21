@@ -47,13 +47,16 @@ test('the Thread view expands into a modal and collapses back to the side panel'
   await page.keyboard.press('Escape');
   await expect(picker).toBeHidden();
   await expect(modal).toBeVisible();
-  // A dialog opened from the modal stacks above it. A click outside it doesn't collapse
-  // the modal under it, and Esc closes only the dialog.
+  // A dialog opened from the modal stacks above it, with its own backdrop. A click on that
+  // backdrop, or Esc, closes only the dialog.
   const resolve = page.getByRole('dialog', { name: 'Resolve this Thread?' });
   await modal.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(resolve).toBeVisible();
   await page.mouse.click(10, 10);
-  await expect(resolve).toBeVisible();
+  await expect(resolve).toBeHidden();
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expect(resolve.getByRole('textbox')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(resolve).toBeHidden();
   await expect(modal).toBeVisible();
@@ -172,6 +175,28 @@ test('switching mode keeps the composer’s Attachments and where the Thread is 
   await expect(modal).toHaveCount(0);
   await expect(picked(panel).getByText('rota.csv')).toBeVisible();
   await expect(earlier(panel)).toBeInViewport();
+});
+
+test('in the side panel, Tab from outside reaches the Thread header', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'The panel fills a phone; nothing sits beside it.');
+  // Short, so the Thread scrolls: Chromium lets Tab focus a scroll area.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await signIn(page, 'jordi.puig@example.com');
+  const panel = await startThread(page, `Keys left at reception ${Date.now()}`);
+  for (let i = 1; i <= 4; i++) await sendThreadResponse(page, panel, `Spare set ${i}`);
+  // Tab out of the panel's end, then come back from the resize handle on its left edge.
+  await panel.getByRole('button', { name: 'Send' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button', { name: 'Send' })).not.toBeFocused();
+  await page.getByRole('separator', { name: 'Resize panel' }).focus();
+  const expand = panel.getByRole('button', { name: 'Expand Thread' });
+  for (let i = 0; i < 8; i++) {
+    if (await expand.evaluate((element) => element.matches(':focus'))) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(expand).toBeFocused();
 });
 
 test('the Thread header shows a Private channel’s lock', async ({ page }, testInfo) => {

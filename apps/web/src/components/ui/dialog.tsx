@@ -1,6 +1,6 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { XIcon } from 'lucide-react';
-import * as React from 'react';
+import type * as React from 'react';
 import { Button } from '#/components/ui/button';
 import { cn } from '#/lib/utils';
 
@@ -33,22 +33,10 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
   );
 }
 
-/**
- * Inside a non-modal dialog (the Thread side panel), a dialog opened from it still dims the
- * page with its own backdrop. Base UI otherwise leaves a nested dialog's backdrop to its
- * parent, which a non-modal one doesn't draw.
- */
-const OwnBackdropContext = React.createContext(false);
-
-function DialogOwnBackdrop({ value, children }: { value: boolean; children: React.ReactNode }) {
-  return <OwnBackdropContext value={value}>{children}</OwnBackdropContext>;
-}
-
 function DialogContent({ className, children, ...props }: DialogPrimitive.Popup.Props) {
-  const ownBackdrop = React.use(OwnBackdropContext);
   return (
     <DialogPortal>
-      <DialogOverlay forceRender={ownBackdrop} />
+      <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
@@ -61,14 +49,6 @@ function DialogContent({ className, children, ...props }: DialogPrimitive.Popup.
       </DialogPrimitive.Popup>
     </DialogPortal>
   );
-}
-
-/**
- * The bare popup, for a dialog that lays itself out, such as the Thread view's panel. Put
- * it in a DialogPortal; it adds no frame, backdrop or animation of its own.
- */
-function DialogPopup({ ...props }: DialogPrimitive.Popup.Props) {
-  return <DialogPrimitive.Popup data-slot="dialog-popup" {...props} />;
 }
 
 /** The × in a dialog's top-right corner. Compose it into DialogContent when wanted. */
@@ -139,8 +119,6 @@ export {
   DialogFooter,
   DialogHeader,
   DialogOverlay,
-  DialogOwnBackdrop,
-  DialogPopup,
   DialogPortal,
   DialogTitle,
   DialogTrigger,

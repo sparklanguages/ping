@@ -9,41 +9,65 @@
 //   it to collapse; whatever is open inside it (a menu, a dialog, the Mention picker) takes
 //   Esc first.
 //
-// Both are one Base UI Dialog, always open, that only changes from non-modal to modal and
-// restyles. Its popup never moves or remounts, so nothing inside (a composer's Attachments,
-// where it's scrolled) is lost when the mode changes, and dialogs and menus opened inside
-// stack above it. Its content keeps to a reading column with `max-w-(--reading-width)`:
-// the whole panel, or 46rem in the modal.
+// The content is rendered once, into an element of its own that moves between the two
+// frames, so switching never remounts it: a composer keeps its Attachments, and scroll
+// areas and focus are put back where they were. Its content keeps to a reading column with
+// `max-w-(--reading-width)`: the whole panel, or 46rem in the modal.
 import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  useCallback,
   useRef,
   useState,
 } from 'react';
-import {
-  Dialog,
-  DialogOverlay,
-  DialogOwnBackdrop,
-  DialogPopup,
-  DialogPortal,
-} from '#/components/ui/dialog';
+import { createPortal } from 'react-dom';
+import { Dialog, DialogContent } from '#/components/ui/dialog';
 import { readStored, writeStored } from '#/lib/storage';
-import { cn } from '#/lib/utils';
 
 const WIDTH_KEY = 'ping-thread-panel-width';
 const WIDTH = { initial: 480, min: 360, max: 800, step: 16 };
 
 const clampWidth = (width: number) => Math.round(Math.min(WIDTH.max, Math.max(WIDTH.min, width)));
 
-/** A press on the modal's backdrop, not on a toast, which floats above it. */
+/** A press outside the modal, except on a toast, which floats above it. */
 function isBackdropPress(details: { reason: string; event: Event }) {
   const target = details.event.target;
   return (
     details.reason === 'outside-press' &&
     !(target instanceof Element && target.closest('[data-slot="toast-viewport"]'))
   );
+}
+
+/**
+ * The element the content lives in, moved between frames. Moving an element blurs what's
+ * focused in it and scrolls its scroll areas back to the top, so leaving a frame notes
+ * both, and joining the next puts them back.
+ */
+function createContentHost() {
+  const element = document.createElement('div');
+  element.className = 'flex min-h-0 flex-1 flex-col';
+  let focused: HTMLElement | null = null;
+  let scrolled: [Element, number][] = [];
+  return {
+    element,
+    leave() {
+      const active = document.activeElement;
+      focused = active instanceof HTMLElement && element.contains(active) ? active : null;
+      scrolled = [...element.querySelectorAll('*')].flatMap((node) =>
+        node.scrollTop > 0 ? [[node, node.scrollTop] as [Element, number]] : [],
+      );
+    },
+    join(frame: HTMLElement) {
+      if (element.parentElement === frame) return;
+      frame.append(element);
+      for (const [node, top] of scrolled) node.scrollTop = top;
+      focused?.focus({ preventScroll: true });
+      scrolled = [];
+      focused = null;
+    },
+  };
 }
 
 export function SidePanel({
@@ -70,55 +94,51 @@ export function SidePanel({
     writeStored(WIDTH_KEY, String(clamped));
     setWidthState(clamped);
   }
-  const slot = useRef<HTMLDivElement>(null);
-  const expanded = mode === 'modal';
-  // Read once, when the panel opens: a Thread opened expanded focuses its Collapse button,
-  // one opened in the side panel leaves focus where it was.
-  const [openFocus] = useState(() => (expanded ? initialFocus : false));
+  const [host] = useState(createContentHost);
+  // A frame takes the content when it mounts, and notes its focus and scroll before it goes,
+  // while the content is still in place.
+  const frame = useCallback(
+    (element: HTMLDivElement) => {
+      host.join(element);
+      return () => host.leave();
+    },
+    [host],
+  );
+  const slot = <div ref={frame} className="flex min-h-0 flex-1 flex-col" />;
 
   return (
-    <div
-      ref={slot}
-      style={{ '--panel-width': `${width}px` } as CSSProperties}
-      className={cn(
-        'relative flex min-h-0 flex-col bg-background max-md:fixed max-md:inset-0 max-md:z-40 md:shrink-0',
-        // Expanded, the modal leaves the panel's place to the feed.
-        expanded ? 'md:w-0' : 'md:w-(--panel-width) md:max-w-[60%] md:border-l',
-      )}
-    >
-      {expanded ? null : <ResizeHandle width={width} setWidth={setWidth} />}
-      <Dialog
-        open
-        modal={expanded}
-        disablePointerDismissal={!expanded}
-        onOpenChange={(open, details) => {
-          if (!expanded || open) return;
-          if (details.reason === 'escape-key' || isBackdropPress(details)) onCollapse();
-        }}
-      >
-        <DialogPortal container={slot} className="flex min-h-0 flex-1 flex-col">
-          {/* Before the popup, so adding it never moves the popup. */}
-          {expanded ? <DialogOverlay /> : null}
-          <DialogPopup
-            // The side panel is a region of the page; only the modal is a dialog.
-            role={expanded ? 'dialog' : 'region'}
+    <>
+      {createPortal(children, host.element)}
+      {mode === 'modal' ? (
+        <Dialog
+          open
+          onOpenChange={(open, details) => {
+            if (!open && (details.reason === 'escape-key' || isBackdropPress(details))) {
+              onCollapse();
+            }
+          }}
+        >
+          <DialogContent
             aria-label={label}
-            initialFocus={openFocus}
+            initialFocus={initialFocus}
+            // The side panel that replaces it puts focus back on its Expand button.
             finalFocus={false}
-            className={cn(
-              'flex min-h-0 flex-col bg-background outline-none',
-              expanded
-                ? 'fixed inset-10 z-50 mx-auto max-w-[64rem] overflow-hidden rounded-xl shadow-xl ring-1 ring-foreground/5 [--reading-width:46rem] dark:ring-foreground/10'
-                : 'flex-1 [--reading-width:none]',
-            )}
+            className="inset-10 mx-auto flex w-auto max-w-[64rem] translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden bg-background p-0 text-base text-foreground [--reading-width:46rem] sm:max-w-[64rem]"
           >
-            {/* In the side panel, the Thread's own dialogs (Edit, Delete, Resolve) dim the
-                page; over the modal, its backdrop already does. */}
-            <DialogOwnBackdrop value={!expanded}>{children}</DialogOwnBackdrop>
-          </DialogPopup>
-        </DialogPortal>
-      </Dialog>
-    </div>
+            {slot}
+          </DialogContent>
+        </Dialog>
+      ) : (
+        <section
+          aria-label={label}
+          style={{ '--panel-width': `${width}px` } as CSSProperties}
+          className="relative flex min-h-0 flex-col bg-background [--reading-width:none] max-md:fixed max-md:inset-0 max-md:z-40 md:w-(--panel-width) md:max-w-[60%] md:shrink-0 md:border-l"
+        >
+          <ResizeHandle width={width} setWidth={setWidth} />
+          {slot}
+        </section>
+      )}
+    </>
   );
 }
 
