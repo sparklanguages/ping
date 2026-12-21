@@ -114,8 +114,8 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
 
       // Change a Channel's settings: Channel admins only, outside an Archived channel.
       // Turning a Public channel Private also starts its System thread and, in the same
-      // transaction, drops every non-member's Pings, Saved Threads and mutes. Nobody makes
-      // a Private channel Public.
+      // transaction, drops every non-member's Pings and Saved Threads. Nobody makes a
+      // Private channel Public.
       .patch(
         '/:channelId',
         signedIn(auth),
@@ -181,8 +181,8 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
       })
 
       // Unarchive a Channel: the same people as archiving. It starts a System thread naming
-      // who did it, which Pings every other active member, mutes ignored. Unarchiving one
-      // that isn't Archived changes nothing.
+      // who did it, which Pings every other active member. Unarchiving one that isn't
+      // Archived changes nothing.
       .delete(
         '/:channelId/archived',
         signedIn(auth),

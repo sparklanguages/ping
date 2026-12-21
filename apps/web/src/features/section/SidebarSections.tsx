@@ -7,7 +7,6 @@ import { Link } from '@tanstack/react-router';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  BellOffIcon,
   ChevronRightIcon,
   HashIcon,
   LockIcon,
@@ -351,27 +350,10 @@ function ChannelLink({ channel, pingCount }: { channel: SidebarChannel; pingCoun
           draggable={false}
         />
       }
-      // A muted Channel reads one step quieter, except as the open Channel, where grey on
-      // indigo would be too faint: there only the bell says it's muted.
-      className={cn(
-        channel.isMuted &&
-          'text-sidebar-muted-foreground aria-[current=page]:text-sidebar-primary-foreground',
-      )}
     >
       {isPrivate ? <LockIcon aria-hidden="true" /> : <HashIcon aria-hidden="true" />}
       <span className={cn('min-w-0 truncate', pingCount > 0 && 'font-bold')}>{channel.name}</span>
-      {channel.isMuted ? <BellOffIcon aria-hidden="true" className="size-3.5!" /> : null}
-      {pingCount > 0 ? (
-        // A muted Channel's count is grey: it still counts, but asks for less.
-        <span
-          className={cn(
-            'ml-auto text-xs font-semibold',
-            channel.isMuted && 'font-normal text-sidebar-muted-foreground',
-          )}
-        >
-          {pingCount}
-        </span>
-      ) : null}
+      {pingCount > 0 ? <span className="ml-auto text-xs font-semibold">{pingCount}</span> : null}
     </SidebarMenuButton>
   );
 }

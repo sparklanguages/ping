@@ -8,7 +8,7 @@ Use the terms in [`GLOSSARY.md`](../../GLOSSARY.md) everywhere: in code, issues,
 
 | File | Covers |
 | --- | --- |
-| [product.md](product.md) | What Ping does: Staff members and roles, sign-in and invites, Channels, Threads, Thread Responses, reactions, Mentions, Pings, Acknowledge, Saved, Mute, Resolve, Archive, Attachments, Deactivation, search and live updates. |
+| [product.md](product.md) | What Ping does: Staff members and roles, sign-in and invites, Channels, Threads, Thread Responses, reactions, Mentions, Pings, Acknowledge, Saved, Resolve, Archive, Attachments, Deactivation, search and live updates. |
 | [screens.md](screens.md) | Layout and flows on laptop and phone. |
 | [data-model.md](data-model.md) | Tables, constraints, indexes and the clean-up rules. |
 | [permissions.md](permissions.md) | Who can do what (the server layer), and how Postgres row-level security backs it up (the database layer). |
@@ -69,7 +69,7 @@ These were raised with Patrick while this spec was being written ([Write Ping's 
 - **To Do is renamed Saved.** It's a personal list of Threads to come back to: to read later, to respond to, or to act on. Saving a Thread Acknowledges its Ping, as marking it To Do did.
 - **Non-members of a Public channel** can read and Acknowledge, but must join before they start a Thread, send a Thread Response or react.
 - **Profiles.** Every Staff member can change their own display name. (Profile photos and Admin email changes were dropped in the plan review, below.)
-- **Ping fan-out needs more than `ping_app`.** `ping_app` can only touch a Staff member's own Ping, Saved and mute rows, so creating and bumping other people's Pings runs through the system-actions module after the server has authorised the post. First recorded as running under `ping_system`; the plan review moved it to a system function (below).
+- **Ping fan-out needs more than `ping_app`.** `ping_app` can only touch a Staff member's own Ping and Saved rows, so creating and bumping other people's Pings runs through the system-actions module after the server has authorised the post. First recorded as running under `ping_system`; the plan review moved it to a system function (below).
 - **`docs/testing.md`** is written by the foundation slice [Database, RLS backbone and sign-in](https://github.com/sparklanguages/ping/issues/29), once test commands exist. The strategy it will hold is in [testing.md](testing.md).
 
 ## Confirmed assumptions
@@ -78,7 +78,7 @@ These are implementation-level choices the tickets didn't make. The spec propose
 
 - **Table names** for Sections (`section`, `section_channel`) and invites (`staff_invite`), and the columns marking the Invited state on `staff_member`.
 - **Invite acceptance and `bootstrap-admin`** run as `ping_system` through the system-actions module, because no Staff member is signed in when they run.
-- **The losing-access clean-up** (leaving, removal, a Channel turning Private) can't run as plain `ping_app`, because it deletes other people's Ping, Saved and mute rows. It is now a system function (below).
+- **The losing-access clean-up** (leaving, removal, a Channel turning Private) can't run as plain `ping_app`, because it deletes other people's Ping and Saved rows. It is now a system function (below).
 - **`audit_event` retention** is enforced by a third sweeper that deletes rows older than one year.
 - **Reacting acknowledges.** A reaction on the Thread or on any of its Thread Responses Acknowledges your Ping on that Thread. The 👍 button on a Thread row reacts to the Thread itself.
 - **Archived channels.** Attachment removal (by the uploader, a Channel admin or an Admin) still works in an Archived channel, alongside Admin deletes, so personal data can always be taken down.

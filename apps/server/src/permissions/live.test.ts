@@ -64,7 +64,7 @@ describe('canReceiveLiveEvent', () => {
     expect(canReceiveLiveEvent(admin, mine, undefined)).toEqual(deny({ kind: 'hidden' }));
   });
 
-  it('tells a Staff member their own Saved list or mutes changed, and nobody else', () => {
+  it('tells a Staff member their own Saved list changed, and nobody else', () => {
     const mine: LiveEvent = { kind: 'attention.changed', staffId: member.staffId };
     expect(canReceiveLiveEvent(member, mine, undefined)).toEqual(allow());
     expect(canReceiveLiveEvent(admin, mine, undefined)).toEqual(deny({ kind: 'hidden' }));

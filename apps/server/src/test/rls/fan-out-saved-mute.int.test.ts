@@ -1,8 +1,9 @@
-// RLS suite: how Saved Threads and mutes change the system functions (product.md › Who gets
-// a Ping, › Losing access; data-model.md › The clean-up routine).
+// RLS suite: how Saved Threads change the system functions (product.md › Who gets a Ping,
+// › Losing access; data-model.md › The clean-up routine), and how the clean-up still drops
+// what's left in the mute table, which nothing else reads, until #234 drops it.
 //
-// Who gets a Ping lives in fan_out_pings, because it reads other people's mutes and Saved
-// rows, which ping_app can't. So the who-gets-a-Ping rules are tested here, one case per
+// Who gets a Ping lives in fan_out_pings, because it reads other people's Saved rows,
+// which ping_app can't. So the who-gets-a-Ping rules are tested here, one case per
 // rule, rather than through a TypeScript copy that could drift from the SQL.
 import { describe, expect, it } from 'vitest';
 import {
@@ -179,14 +180,15 @@ describe('fan_out_pings for a new Thread Response', () => {
   it.each<[string, SceneOptions, number]>([
     ['Pings a member', { subjectIsMember: true }, 1],
     [
-      'skips a member who muted the Channel',
+      // Mute is gone (#218): a row left in the table changes nothing.
+      'Pings a member with an old Channel mute',
       { subjectIsMember: true, subject: { channelMute: true } },
-      0,
+      1,
     ],
     [
-      'skips a member who muted the Thread',
+      'Pings a member with an old Thread mute',
       { subjectIsMember: true, subject: { threadMute: true } },
-      0,
+      1,
     ],
     [
       'Pings a member who Saved the Thread, once',
@@ -196,13 +198,6 @@ describe('fan_out_pings for a new Thread Response', () => {
     [
       'Pings someone who Saved the Thread in a Public channel they aren’t in',
       { subjectIsMember: false, subject: { saved: true } },
-      1,
-    ],
-    [
-      // Saved adds them to the fan-out, and a mute takes away only Channel members: Saved
-      // doesn't mute, and a mute doesn't undo Saving (product.md › Edge cases).
-      'Pings someone who Saved the Thread even when they muted it',
-      { subjectIsMember: true, subject: { saved: true, channelMute: true, threadMute: true } },
       1,
     ],
     ['skips a non-member who hasn’t Saved it', { subjectIsMember: false }, 0],
@@ -234,11 +229,8 @@ describe('fan_out_pings for a new Thread Response', () => {
 });
 
 describe('fan_out_pings for a new Thread', () => {
-  it('ignores mutes', async () => {
-    const { author, subject, channel } = await scene({
-      subjectIsMember: true,
-      subject: { channelMute: true },
-    });
+  it('Pings every other member', async () => {
+    const { author, subject, channel } = await scene({ subjectIsMember: true });
     await asPingApp(author.id, async (query) => {
       const threadId = await startThread(query, channel.id);
       expect(await fanOut(query, threadId)).toBe(1);

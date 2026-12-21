@@ -50,7 +50,7 @@ The rules the matrix encodes are in [permissions.md](permissions.md#server-layer
 
 - **RLS suite.** It connects as `ping_app` with no server code involved, sets `app.staff_id`, and runs raw SELECT, INSERT, UPDATE and DELETE against every table. It proves:
   - the visibility rule (Public, or you're a member, with no Admin exception);
-  - owner-only rows for Ping, Saved, mute and Sections;
+  - owner-only rows for Ping, Saved and Sections;
   - the special policies on `staff_member`, `staff_invite`, `pending_file_deletion` and `audit_event`;
   - that each [system function](permissions.md#system-functions) acts for the Staff member in `app.staff_id`, does nothing when it's unset, and can't be steered to another Staff member through its arguments;
   - failing closed when `app.staff_id` is unset;

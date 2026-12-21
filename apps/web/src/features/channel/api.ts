@@ -181,26 +181,6 @@ export function useSetChannelAdmin(channelId: string) {
 }
 
 /**
- * Mutes or unmutes a whole Channel the Staff member is in: new Thread Responses stop
- * Pinging them, and its sidebar count turns grey.
- */
-export function useMuteChannel(channelId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (mute: boolean): Promise<void> => {
-      const route = channels[':channelId'].mute;
-      const param = { channelId };
-      return callNoContent(() => (mute ? route.$put({ param }) : route.$delete({ param })));
-    },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: channelKeys.detail(channelId) }),
-        queryClient.invalidateQueries({ queryKey: channelKeys.mine() }),
-      ]),
-  });
-}
-
-/**
  * Changes a Channel's settings (Channel admins only), or turns a Public channel Private.
  * The answer is the Channel as it now is. Its name shows in the sidebar and Browse
  * channels too; a new System thread reaches the feed over live updates.

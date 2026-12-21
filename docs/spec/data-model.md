@@ -141,7 +141,7 @@ Ping, Saved and mute rows belong to one Staff member, and `ping_app` can only to
 
 - `staff_id`, `channel_id`, `thread_id` (null means the whole Channel).
 - Unique on `(staff_id, channel_id, thread_id)` with `NULLS NOT DISTINCT`.
-- Muting a Channel requires membership. Muting a Thread requires only being able to read it.
+- Left over from Mute, which Ping no longer has ([#218](https://github.com/sparklanguages/ping/issues/218)). Nothing reads or writes it except the clean-up functions, and [#234](https://github.com/sparklanguages/ping/issues/234) drops it.
 
 ## Housekeeping
 

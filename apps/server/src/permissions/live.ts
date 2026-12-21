@@ -28,7 +28,7 @@ export function canReceiveLiveEvent(
   // that just turned Private: they must hear it to drop it.
   if (event.kind === 'staff.changed' || event.kind === 'channel.made_private') return allow();
   // Only the Staff member it's about: their memberships (naming no Channel), their own
-  // Sidebar Sections, or their own Saved list and mutes.
+  // Sidebar Sections, or their own Saved list.
   if (
     event.kind === 'membership.changed' ||
     event.kind === 'section.changed' ||

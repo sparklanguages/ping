@@ -68,8 +68,6 @@ Terms used below:
 | Acknowledge (mark read, Save) ✱ | Anyone who can read the Thread |
 | Acknowledge by reacting or responding | Member (see above) |
 | Remove a Thread from Saved ✱ | Its owner |
-| Mute a Channel ✱ | Member |
-| Mute a Thread ✱ | Anyone who can read it |
 | Sections ✱ | Their owner only |
 | Search | Anyone; results limited to what they can read |
 
@@ -138,7 +136,7 @@ Every one of Ping's tables has RLS enabled and forced, with an explicit policy. 
 | `attachment` while pending | Its uploader only. `ping_system` reads and deletes pending ones only (the pending-upload sweeper). |
 | `attachment` removal | Update `removed_at` and `removed_by` only: its uploader, the Channel's admins or a company Admin, in a Channel they can read, on an attached Attachment not yet removed. A restrictive policy records a removal only in the acting Staff member's name, and a trigger stops an attached Attachment moving to another post. |
 | `ping` | Read and delete: the owner's own rows in Channels they can read. Insert and update: none (only the fan-out function). |
-| `saved_thread`, `mute` | Read, insert and delete: the owner's own rows in Channels they can read. Update: none. Clean-up of other people's rows runs through the clean-up function. |
+| `saved_thread`, `mute` | Read, insert and delete: the owner's own rows in Channels they can read. Update: none. Clean-up of other people's rows runs through the clean-up function. Nothing reads or writes `mute` any more except the clean-up functions, until [#234](https://github.com/sparklanguages/ping/issues/234) drops it. |
 | `section`, `section_channel` | Every command: the owner's own rows only. |
 | `staff_member` | Read: every signed-in Staff member. Insert and update: an Admin only. The policy checks the current Staff member's `role` through a helper function, because a `staff_member` policy that queried `staff_member` directly would recurse, like `channel_member`. Delete: an Admin, for an Invited person only. On their own row an Admin may only demote themself to Member, and only while another active Admin is left, so nobody promotes or Deactivates themself and Spark always keeps an Admin. `ping_app` may update only `role`, `deactivated_at` and `deactivated_by`. |
 | `staff_invite` | Every command: Admins only. Accepting an invite runs as `ping_system`. |

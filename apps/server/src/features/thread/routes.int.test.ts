@@ -92,7 +92,6 @@ describe('Thread routes', () => {
         resolvedByName: null,
         canRespond: true,
         ping: null,
-        isMuted: false,
         canResolve: true,
         canEdit: true,
         canDelete: true,

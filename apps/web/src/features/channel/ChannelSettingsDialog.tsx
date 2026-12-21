@@ -320,9 +320,8 @@ function MakePrivateDialog({
           <DialogTitle>Make {channel.name} Private?</DialogTitle>
           <DialogDescription>
             Only its {channel.memberCount} {channel.memberCount === 1 ? 'member' : 'members'} will
-            be able to find and read it. Everyone else loses access at once, with their Pings, Saved
-            Threads and mutes for it. Members get a Ping saying it’s now Private. This can’t be
-            undone.
+            be able to find and read it. Everyone else loses access at once, with their Pings and
+            Saved Threads for it. Members get a Ping saying it’s now Private. This can’t be undone.
           </DialogDescription>
         </DialogHeader>
         {update.isError ? <FormError>{update.error.message}</FormError> : null}

@@ -1155,15 +1155,12 @@ export const MATRIX: MatrixRow[] = [
     ),
   ),
 
-  // Save a Thread, remove it from Saved, and mute or unmute a Thread: anyone who can read
-  // it, non-members of a Public channel included. A Private channel they aren't in is
-  // hidden (404).
+  // Save a Thread, and remove it from Saved: anyone who can read it, non-members of a
+  // Public channel included. A Private channel they aren't in is hidden (404).
   ...(
     [
       ['PUT', 'saved', 'Save a Thread'],
       ['DELETE', 'saved', 'remove a Thread from Saved'],
-      ['PUT', 'mute', 'mute a Thread'],
-      ['DELETE', 'mute', 'unmute a Thread'],
     ] as const
   ).flatMap(([method, segment, action]) =>
     CHANNEL_KINDS.flatMap((channel) =>
@@ -1179,23 +1176,6 @@ export const MATRIX: MatrixRow[] = [
           const read = readsChannel(channel)(actor);
           return read.allow ? { allow: true, status: 204 } : read;
         },
-      ),
-    ),
-  ),
-
-  // Mute or unmute a whole Channel: its members, Archived channels included. A Public
-  // channel's non-members are refused (403), company Admins included; a Private channel
-  // they aren't in is hidden (404).
-  ...(['PUT', 'DELETE'] as const).flatMap((method) =>
-    CHANNEL_KINDS.flatMap((channel) =>
-      rowsFor(
-        {
-          route: `${method} /api/channels/:channelId/mute`,
-          action: `${method === 'PUT' ? 'mute' : 'unmute'} a ${CHANNEL_KIND_NAME[channel]} channel`,
-          channel,
-          request: (ctx) => ({ path: `/api/channels/${ctx.channel?.id}/mute`, method }),
-        },
-        placesChannel(channel),
       ),
     ),
   ),
