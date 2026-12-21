@@ -17,7 +17,7 @@ CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_re
     is_new boolean;
     target_public boolean;
     bumped integer;
-    reacted_author uuid;
+    target_author uuid;
   BEGIN
     IF actor IS NULL OR NOT EXISTS (
       SELECT 1 FROM public.staff_member WHERE id = actor AND deactivated_at IS NULL
@@ -47,7 +47,7 @@ CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_re
     IF target_channel IS NULL THEN
       -- Not the actor's new post or edit, so perhaps a reaction they just added.
       IF target_response_id IS NULL THEN
-        SELECT t.channel_id, t.author_id INTO target_channel, reacted_author
+        SELECT t.channel_id, t.author_id INTO target_channel, target_author
           FROM public.thread t
          WHERE t.id = target_thread_id
            AND EXISTS (
@@ -55,7 +55,7 @@ CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_re
               WHERE x.thread_id = t.id AND x.staff_id = actor AND x.created_at = now()
            );
       ELSE
-        SELECT r.channel_id, r.author_id INTO target_channel, reacted_author
+        SELECT r.channel_id, r.author_id INTO target_channel, target_author
           FROM public.thread_response r
          WHERE r.id = target_response_id AND r.thread_id = target_thread_id
            AND r.deleted_at IS NULL
@@ -65,12 +65,12 @@ CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_re
            );
       END IF;
 
-      -- With no reaction either, or a System thread, reacted_author is null: no rows.
+      -- With no reaction either, or a System thread, target_author is null: no rows.
       INSERT INTO public.ping (staff_id, thread_id, channel_id)
         SELECT s.id, target_thread_id, target_channel
           FROM public.staff_member s
           JOIN public.channel c ON c.id = target_channel
-         WHERE s.id = reacted_author
+         WHERE s.id = target_author
            AND s.id <> actor
            AND s.joined_at IS NOT NULL
            AND s.deactivated_at IS NULL
