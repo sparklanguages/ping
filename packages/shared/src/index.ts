@@ -78,6 +78,7 @@ export {
 export {
   listPingsQuery,
   type PingPage,
+  type PingRow,
   type PingSummary,
 } from './ping';
 export {

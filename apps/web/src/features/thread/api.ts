@@ -175,7 +175,7 @@ export function useMuteThread(channelId: string, threadId: string) {
   });
 }
 
-/** The Pings view: Threads with a Ping, by latest activity, 50 at a time. */
+/** The Pings view: Threads with a Ping, by when it last changed, 50 at a time. */
 export function usePings() {
   return useInfiniteQuery({
     queryKey: pingKeys.list(),

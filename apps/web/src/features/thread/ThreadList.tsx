@@ -4,17 +4,18 @@ import {
   threadResponseCount,
 } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
-import { CheckIcon, CircleCheckIcon, HashIcon } from 'lucide-react';
+import { CircleCheckIcon, HashIcon } from 'lucide-react';
 import { AttachmentSummary } from '#/components/attachments/AttachmentList';
 import { ThreadNumber } from '#/components/ThreadNumber';
 import { Badge } from '#/components/ui/badge';
 import { Button } from '#/components/ui/button';
 import { ThreadCardsSkeleton } from '#/components/ViewSkeletons';
 import { cn } from '#/lib/utils';
-import { useMarkRead, useThreads } from './api';
+import { useThreads } from './api';
 import { Byline } from './Byline';
 import { Reactions } from './Reactions';
 import { SaveButton } from './SaveButton';
+import { MarkReadButton, threadCardClass } from './ThreadCard';
 
 /**
  * The Channel's feed: Thread rows as the Thread list controls choose, 50 at a time
@@ -111,20 +112,15 @@ export function ThreadRow({
 }: {
   thread: ThreadRowData;
   open: boolean;
-  /** Shown above the author in the Pings and Saved views, where rows come from many Channels. */
+  /** Shown above the author in the Saved view, where rows come from many Channels. */
   channelName?: string;
 }) {
-  const markRead = useMarkRead();
   return (
     <div
-      // A Resolved thread drops the white card and sits flat on the feed, its title
-      // muted, so it reads as finished; its Ping and Mark read keep full strength.
+      // A Resolved thread's title is muted; its Ping and Mark read keep full strength.
       className={cn(
-        'relative rounded-lg border px-4 py-3 transition-colors focus-within:ring-3 focus-within:ring-ring/50',
-        thread.resolvedAt
-          ? 'border-border bg-transparent text-foreground hover:bg-card'
-          : 'border-transparent bg-card text-card-foreground hover:border-border',
-        thread.isSystem && 'border-dashed border-border',
+        threadCardClass(thread),
+        'py-3',
         open && 'border-primary/60 hover:border-primary/60',
       )}
     >
@@ -182,17 +178,7 @@ export function ThreadRow({
           <SaveButton thread={thread} className="max-md:-ml-2 md:[&>span]:sr-only" />
           {thread.pingCount > 0 ? (
             // Acknowledge: on a phone the button sits under the row, full width.
-            <Button
-              variant="outline"
-              size="sm"
-              className="max-md:flex-1"
-              aria-label={`Mark ${thread.title} read`}
-              disabled={markRead.isPending}
-              onClick={() => markRead.mutate({ channelId: thread.channelId, threadId: thread.id })}
-            >
-              <CheckIcon aria-hidden="true" />
-              <span className="md:sr-only">Mark read</span>
-            </Button>
+            <MarkReadButton thread={thread} className="max-md:flex-1" />
           ) : null}
         </div>
       </div>

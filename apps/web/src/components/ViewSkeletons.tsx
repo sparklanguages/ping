@@ -104,9 +104,9 @@ export const THREAD_CARD_WIDTHS: ThreadCardWidths[] = [
 ];
 
 /**
- * A Thread card as the feed, Pings, Saved and search show it: the author and time, the
+ * A Thread card as the feed, Saved and search show it: the author and time, the
  * title, a line of preview, and the footer. The `across-channels` variant adds the
- * Channel name above, as Pings, Saved and search do.
+ * Channel name above, as Saved and search do.
  */
 export function ThreadCardSkeleton({
   widths,
@@ -139,7 +139,7 @@ export function ThreadCardSkeleton({
   );
 }
 
-/** A list of Thread cards: the feed, Pings and Saved. */
+/** A list of Thread cards: the feed and Saved. */
 export function ThreadCardsSkeleton({
   label,
   variant,
@@ -151,6 +151,31 @@ export function ThreadCardsSkeleton({
     <LoadingRegion label={label} className="grid gap-2">
       {THREAD_CARD_WIDTHS.map((widths) => (
         <ThreadCardSkeleton key={widths.title} widths={widths} variant={variant} />
+      ))}
+    </LoadingRegion>
+  );
+}
+
+/**
+ * The Pings view's rows: the count, the title over the Channel name and details, and Mark
+ * read, which drops under them on a phone.
+ */
+export function PingRowsSkeleton({ label }: { label: string }) {
+  return (
+    <LoadingRegion label={label} className="grid gap-1.5">
+      {THREAD_CARD_WIDTHS.map((widths) => (
+        <div
+          key={widths.title}
+          className="grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-lg border border-transparent bg-card px-4 py-2.25 md:grid-cols-[2.25rem_minmax(0,1fr)_auto]"
+        >
+          <Skeleton className="h-5 w-7 justify-self-center rounded-full" />
+          <div className="min-w-0">
+            <SkeletonLine className="text-base" width={widths.title} />
+            <SkeletonLine className="mt-0.5 text-xs md:hidden" width="w-20" />
+            <SkeletonLine className="text-xs md:mt-0.5" width="w-48" />
+          </div>
+          <Skeleton className="h-7 rounded-lg max-md:col-span-2 md:w-11.5" />
+        </div>
       ))}
     </LoadingRegion>
   );

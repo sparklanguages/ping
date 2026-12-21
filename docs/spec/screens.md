@@ -90,7 +90,16 @@ The main area at `/` shows two tiles side by side: how many Threads have a Ping 
 
 ### Pings and Saved views
 
-These use the same Thread rows as the Channel feed, with the Channel name on each row. Pings are ordered by their latest activity and Saved by when each Thread was saved, newest first.
+**Saved** uses the same Thread rows as the Channel feed, with the Channel name on each row, ordered by when each Thread was saved, newest first.
+
+**Pings** has slimmer rows of its own, so more Threads fit on the screen. They are ordered by when each Ping last changed, newest first. Each row shows:
+
+- the Ping's count in a Ping Pink pill at the left;
+- the Thread's title, without its Thread number, and an "@You" marker when it applies;
+- under the title, the Channel name, "N Thread Responses" and when the Ping last changed, in the short format. That can be later than the Thread's Latest activity: a Mention added in an edit changes the Ping only;
+- ✓ mark read at the right, its only Acknowledge button. Reacting and Save are inside the Thread.
+
+A long title is cut after one line, or two on a phone, and shows in full on hover. On a phone the Channel name has its own line, and Mark read is full width under the row. A Resolved thread sits flat with a muted title and no badge, and a System thread keeps its dashed border; a screen reader still hears "new" after the count, and "Resolved".
 
 ### Composer
 
