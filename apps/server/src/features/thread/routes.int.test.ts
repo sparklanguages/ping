@@ -69,6 +69,7 @@ describe('Thread routes', () => {
       expect(started).toEqual({
         id: expect.any(String),
         channelId: channel.id,
+        number: 1,
         title: 'Heater broken',
         body: description,
         author: { staffId: staff.id, name: staff.name, isDeactivated: false },
@@ -153,6 +154,46 @@ describe('Thread routes', () => {
       expect(count.rowCount).toBe(0);
     });
 
+    describe('Thread numbers (#217)', () => {
+      const start = async (request: Awaited<ReturnType<typeof as>>, channelId: string) => {
+        const res = await request(`/api/channels/${channelId}/threads`, {
+          method: 'POST',
+          body: JSON.stringify({ title: 'Numbered', body: description }),
+        });
+        expect(res.status).toBe(201);
+        return (await res.json()) as ThreadView;
+      };
+
+      it('numbers each Channel’s Threads in the order they were started', async () => {
+        const { channel, request } = await memberOfNewChannel();
+        const other = await memberOfNewChannel();
+        expect((await start(request, channel.id)).number).toBe(1);
+        expect((await start(other.request, other.channel.id)).number).toBe(1);
+        expect((await start(request, channel.id)).number).toBe(2);
+      });
+
+      it('never reuses a deleted Thread’s number, even the newest one', async () => {
+        const { channel, request } = await memberOfNewChannel();
+        await start(request, channel.id);
+        const newest = await start(request, channel.id);
+        const res = await request(`/api/channels/${channel.id}/threads/${newest.id}`, {
+          method: 'DELETE',
+        });
+        expect(res.status).toBe(204);
+        expect((await start(request, channel.id)).number).toBe(3);
+      });
+
+      it('gives Threads started at the same time different numbers', async () => {
+        const { channel, request } = await memberOfNewChannel();
+        const started = await Promise.all(
+          Array.from({ length: 8 }, () => start(request, channel.id)),
+        );
+        expect(started.map((t) => t.number).sort((a, b) => a - b)).toEqual([
+          1, 2, 3, 4, 5, 6, 7, 8,
+        ]);
+      });
+    });
+
     it('tells a non-member of a Public channel to join first', async () => {
       const channel = await insertChannel({ visibility: 'public' });
       const request = await as(await createStaffMember());
@@ -192,6 +233,7 @@ describe('Thread routes', () => {
       expect(page.threads[1]).toEqual({
         id: older.id,
         channelId: channel.id,
+        number: 1,
         title: 'Older',
         preview: 'First line second line',
         author: { staffId: staff.id, name: staff.name, isDeactivated: false },

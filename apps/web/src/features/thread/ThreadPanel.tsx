@@ -12,6 +12,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { RichTextView } from '#/components/rich-text/RichTextView';
 import { SidePanel } from '#/components/SidePanel';
+import { ThreadNumber } from '#/components/ThreadNumber';
 import { Button, buttonVariants } from '#/components/ui/button';
 import { ButtonSkeleton, ThreadPanelSkeleton } from '#/components/ViewSkeletons';
 import { cn } from '#/lib/utils';
@@ -298,7 +299,10 @@ function ThreadBody({
               </ContentMenu>
             </div>
           </div>
-          <h2 className="mt-2 text-lg font-bold [overflow-wrap:anywhere]">{thread.title}</h2>
+          <h2 className="mt-2 text-lg font-bold [overflow-wrap:anywhere]">
+            <ThreadNumber number={thread.number} className="text-base font-semibold" />
+            {thread.title}
+          </h2>
           <RichTextView doc={thread.body} mentionNames={thread.mentionNames} className="mt-2" />
           <PostAttachments
             channelId={thread.channelId}

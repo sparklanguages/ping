@@ -6,6 +6,7 @@ import {
 import { Link } from '@tanstack/react-router';
 import { CheckIcon, CircleCheckIcon, HashIcon } from 'lucide-react';
 import { AttachmentSummary } from '#/components/attachments/AttachmentList';
+import { ThreadNumber } from '#/components/ThreadNumber';
 import { Badge } from '#/components/ui/badge';
 import { Button } from '#/components/ui/button';
 import { ThreadCardsSkeleton } from '#/components/ViewSkeletons';
@@ -144,6 +145,7 @@ export function ThreadRow({
           thread.resolvedAt ? 'font-medium text-muted-foreground' : 'font-semibold',
         )}
       >
+        <ThreadNumber number={thread.number} />
         <Link
           to="/channels/$channelId/threads/$threadId"
           params={{ channelId: thread.channelId, threadId: thread.id }}

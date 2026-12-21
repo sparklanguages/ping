@@ -5,6 +5,7 @@ import type { ChannelSearchResult, SnippetPart, ThreadSearchResult } from '@ping
 import { Link } from '@tanstack/react-router';
 import { ArchiveIcon, CircleCheckIcon, HashIcon, LockIcon } from 'lucide-react';
 import { PostedAt } from '#/components/PostedAt';
+import { ThreadNumber } from '#/components/ThreadNumber';
 import { Badge } from '#/components/ui/badge';
 import { cn } from '#/lib/utils';
 
@@ -70,6 +71,7 @@ export function ThreadResult({ thread }: { thread: ThreadSearchResult }) {
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold [overflow-wrap:anywhere]">
+          <ThreadNumber number={thread.number} />
           <Link
             to="/channels/$channelId/threads/$threadId"
             params={{ channelId: thread.channelId, threadId: thread.id }}
