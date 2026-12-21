@@ -105,13 +105,12 @@ describe('liveInvalidations', () => {
     expect(liveInvalidations({ kind: 'section.changed', staffId })).toEqual([['sections', 'mine']]);
   });
 
-  it('refetches Saved, Pings, Thread rows and Channels when their Saved list or mutes change', () => {
-    // Saving Acknowledges a Ping, and mutes show on the Channel, the sidebar and the Thread.
+  it('refetches Saved, Pings and Threads when their Saved list changes', () => {
+    // Saving Acknowledges a Ping, and Saved shows on Thread rows and the Thread.
     expect(liveInvalidations({ kind: 'attention.changed', staffId })).toEqual([
       ['saved'],
       ['pings'],
       ['threads'],
-      ['channels'],
     ]);
   });
 

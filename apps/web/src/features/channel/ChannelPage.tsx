@@ -1,13 +1,6 @@
 import type { ChannelView } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
-import {
-  ArchiveIcon,
-  BellIcon,
-  BellOffIcon,
-  ChevronLeftIcon,
-  LockIcon,
-  SettingsIcon,
-} from 'lucide-react';
+import { ArchiveIcon, ChevronLeftIcon, LockIcon, SettingsIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Badge } from '#/components/ui/badge';
 import { Button } from '#/components/ui/button';
@@ -21,7 +14,7 @@ import {
 import { FormError } from '../../components/FormError';
 import { NotFound } from '../../components/NotFound';
 import { ApiError } from '../../lib/api-client';
-import { useChannel, useJoinChannel, useMuteChannel } from './api';
+import { useChannel, useJoinChannel } from './api';
 import { ChannelSettingsDialog } from './ChannelSettingsDialog';
 import { MembersSkeleton, MembersTab } from './MembersTab';
 
@@ -110,7 +103,6 @@ function ChannelSkeleton({ tab }: { tab: ChannelTab }) {
           </div>
           {/* + New Thread shows on the Threads tab only. */}
           {tab === 'threads' ? <ButtonSkeleton width="w-32" /> : null}
-          <ButtonSkeleton width="w-20" />
           <ButtonSkeleton width="w-24 max-md:w-10" />
         </div>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4">
@@ -208,12 +200,9 @@ function ChannelBar({
         </span>
         {/* Members start Threads, except in an Archived channel. Join sits in + New
             Thread's place for a Public channel you haven't joined. */}
-        {channel.isMember ? (
-          <>
-            {channel.isArchived ? null : startThread}
-            <MuteAction channel={channel} />
-          </>
-        ) : channel.isArchived ? null : (
+        {channel.isArchived ? null : channel.isMember ? (
+          startThread
+        ) : (
           <JoinAction channel={channel} />
         )}
         {/* Everyone who can read the Channel; Archive, Unarchive and Leave live inside. */}
@@ -272,34 +261,6 @@ function JoinAction({ channel }: { channel: ChannelView }) {
         {join.isPending ? 'Joining…' : 'Join'}
       </Button>
       {join.isError ? <FormError className="basis-full">{join.error.message}</FormError> : null}
-    </>
-  );
-}
-
-/**
- * Mute or unmute the whole Channel, for members: new Thread Responses stop Pinging you.
- * New Threads and Mentions still do.
- */
-function MuteAction({ channel }: { channel: ChannelView }) {
-  const mute = useMuteChannel(channel.id);
-  return (
-    <>
-      <Button
-        variant="outline"
-        className="shrink-0"
-        aria-pressed={channel.isMuted}
-        title={
-          channel.isMuted
-            ? 'Muted: new Thread Responses here don’t Ping you'
-            : 'Stop new Thread Responses here Pinging you'
-        }
-        disabled={mute.isPending}
-        onClick={() => mute.mutate(!channel.isMuted)}
-      >
-        {channel.isMuted ? <BellOffIcon aria-hidden="true" /> : <BellIcon aria-hidden="true" />}
-        {channel.isMuted ? 'Muted' : 'Mute'}
-      </Button>
-      {mute.isError ? <FormError className="basis-full">{mute.error.message}</FormError> : null}
     </>
   );
 }

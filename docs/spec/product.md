@@ -118,7 +118,7 @@ Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/
 - Archiving and unarchiving Ping nobody, apart from their System threads. Open Pings stay until they're Acknowledged.
 - In an Archived channel:
   - **Blocked:** new Threads, Thread Responses and reactions; edits; deletes by authors; Resolve and reopen; changing settings; adding, removing or promoting members; joining.
-  - **Still allowed:** reading and search; Acknowledging (mark read); Save; Mute; leaving; company Admins deleting Threads and Thread Responses; removing Attachments, so personal data can always come down; unarchiving.
+  - **Still allowed:** reading and search; Acknowledging (mark read); Save; leaving; company Admins deleting Threads and Thread Responses; removing Attachments, so personal data can always come down; unarchiving.
 
 Source: decided while writing this spec. Leaving the sidebar: [#136](https://github.com/sparklanguages/ping/issues/136).
 
@@ -126,7 +126,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 
 - A **Thread** is a sub-topic inside a Channel. It has a title and a rich-text description.
 - A **Thread Response** is a rich-text message inside a Thread.
-- Only Channel members start Threads, send Thread Responses and react. A Staff member reading a Public channel they haven't joined can read, Acknowledge (mark read or Save) and Mute Threads, but must join before posting or reacting.
+- Only Channel members start Threads, send Thread Responses and react. A Staff member reading a Public channel they haven't joined can read Threads and Acknowledge (mark read or Save), but must join before posting or reacting.
 - **Latest activity** is the later of when a Thread was started and when its newest Thread Response was posted. Edits and reactions don't count, and deleting a Thread Response doesn't move it back. Resolving and reopening move it only through the Thread Response each posts.
 
 ### Rich text
@@ -157,7 +157,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 
 ### Mentions
 
-- Typing @ in a Thread or Thread Response picks a Staff member to Mention. A Mention always Pings them, whatever their mute settings.
+- Typing @ in a Thread or Thread Response picks a Staff member to Mention. A Mention always Pings them.
 - Only Staff members who can read the Thread can be Mentioned. In a Public channel that's any active Staff member, and Mentioning a non-member doesn't make them join. In a Private channel the picker lists only Channel members.
 - Mentions store the Staff member's ID, so renaming someone never breaks one.
 - A Mention added in an edit Pings only the newly Mentioned people.
@@ -181,7 +181,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
   - a Channel is unarchived;
   - a Deactivated sole Channel admin is replaced automatically (it names the new Channel admin and the Deactivated person, so the Channel can choose someone else).
 - A System thread stores the Staff members involved by ID and renders their names when viewed, so names stay current.
-- Like any new Thread, it Pings every active Channel member, including people who have muted the Channel.
+- Like any new Thread, it Pings every active Channel member.
 - It resolves and reopens like any other Thread. Every Channel member follows it, so its "Resolved by" Thread Response Pings the whole Channel, as any Thread Response there does.
 
 Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/issues/6), [Exactly when does a Ping appear, update and clear?](https://github.com/sparklanguages/ping/issues/7), [What is Ping's data model?](https://github.com/sparklanguages/ping/issues/11#issuecomment-6861774289)
@@ -199,12 +199,12 @@ A **Ping** tells one Staff member about other people's new activity in one Threa
 
 ### Who gets a Ping
 
-- **A new Thread** (including a System thread): every active Channel member except its author. Mutes are ignored.
+- **A new Thread** (including a System thread): every active Channel member except its author.
 - **A new Thread Response:**
-  - every active Channel member who hasn't muted the Channel or the Thread;
-  - plus anyone who has Saved the Thread, even if they've since left a Public channel;
+  - every active Channel member;
+  - plus anyone who has Saved the Thread and can still read it, even if they aren't a member of its Public channel;
   - plus anyone Mentioned in it.
-- **A Mention:** the Mentioned person, always, even if they muted the Thread or Channel. The mute stays in place.
+- **A Mention:** the Mentioned person, always.
 - Never the person who acted. Nothing you do yourself ever Pings you, including starting a Thread.
 - Never for edits (except a newly added Mention), reactions or deleting. Resolving and reopening Ping only through the Thread Response each posts.
 - Deactivated Staff members never get Pings.
@@ -220,8 +220,8 @@ To **Acknowledge** a Ping is to clear it by one of these actions:
 
 ### Edge cases
 
-- **Activity after Acknowledging** creates a fresh Ping, subject to Mute.
-- **Saved** doesn't mute a Thread: a Thread you've Saved still gets Pings. Removing it from Saved leaves any Ping alone, and a Ping never adds anything to Saved.
+- **Activity after Acknowledging** creates a fresh Ping.
+- **A Saved Thread** still gets Pings. Removing it from Saved leaves any Ping alone, and a Ping never adds anything to Saved.
 - **Resolved threads and Archived channels:** existing Pings stay until Acknowledged.
 - **Joining a Public channel** back-fills nothing. Pings start with the first activity after joining.
 - **Deleting a Thread** removes its Pings for everyone. Deleting a Thread Response doesn't change open Ping counts, and nothing is recounted.
@@ -230,9 +230,9 @@ To **Acknowledge** a Ping is to clear it by one of these actions:
 
 One clean-up routine handles all four cases:
 
-- **Leaving a Public channel:** you keep your Pings and Saved Threads for it, because you can still read it. You lose your Channel and Thread mutes for it, and its Section placement.
-- **Leaving, or being removed from, a Private channel:** you lose your Pings, Saved Threads, mutes and Section placement for it.
-- **A Channel turning Private:** every non-member loses their Pings, Saved Threads, mutes and Section placement for it, in the same transaction as the change.
+- **Leaving a Public channel:** you keep your Pings and Saved Threads for it, because you can still read it. You lose its Section placement.
+- **Leaving, or being removed from, a Private channel:** you lose your Pings, Saved Threads and Section placement for it.
+- **A Channel turning Private:** every non-member loses their Pings, Saved Threads and Section placement for it, in the same transaction as the change.
 - **Being Deactivated:** see [Deactivation](#deactivation).
 
 Sources: [Exactly when does a Ping appear, update and clear?](https://github.com/sparklanguages/ping/issues/7), refined by [What is Ping's data model?](https://github.com/sparklanguages/ping/issues/11#issuecomment-6861774289)
@@ -242,12 +242,6 @@ Sources: [Exactly when does a Ping appear, update and clear?](https://github.com
 - **Saved** is each Staff member's personal list of Threads to come back to: to read later when they have time, to write a Thread Response, or to act on. Nobody else sees it.
 - Saving a Thread Acknowledges its Ping.
 - A Thread leaves the list when its owner removes it, or when they can no longer read the Thread. There's no history of removed items.
-
-## Mute
-
-- A Staff member can **Mute** a whole Channel they're a member of, or a single Thread they can read.
-- While muted, new Thread Responses don't Ping them. New Threads and Mentions still do, and so does a new Thread Response in a Thread they've Saved: Saving wins over a mute.
-- Leaving a Channel drops your mutes for it.
 
 ## Attachments
 
@@ -269,7 +263,7 @@ Source: [Are attachments in the MVP?](https://github.com/sparklanguages/ping/iss
 
 - An Admin Deactivates a Staff member who has left. They can no longer sign in, and all their sessions end at once.
 - **Kept:** their name and login, their Channel memberships and Channel admin roles (shown greyed with a "Deactivated" label), and everything they wrote, attributed to them with the same label.
-- **Discarded:** their Saved list, Pings, mutes and Section placements.
+- **Discarded:** their Saved list, Pings and Section placements.
 - They no longer appear when people are being picked, get no Pings, and don't count as active members or active Channel admins.
 - Their open Threads stay open. Anyone allowed to resolve in that Channel can resolve them, and only company Admins can edit them.
 - **Sole Channel admin:** if they were a Channel's only active Channel admin, the active member who joined it earliest is promoted (a tie goes to whoever became a Staff member first), and a System thread announces it.
@@ -311,7 +305,7 @@ Source: [What happens to a Deactivated Staff member's Channels and Threads?](htt
 ### A Channel's Thread list (not search)
 
 - **Status:** Open (default), Resolved or All.
-- **Pings:** All (default) or With Pings, meaning Threads where you have a Ping right now. The label avoids "Unread", because Ping has no separate read state. Known gap: a muted Thread's new Thread Responses don't create a Ping, so it won't show under With Pings.
+- **Pings:** All (default) or With Pings, meaning Threads where you have a Ping right now. The label avoids "Unread", because Ping has no separate read state.
 - **Sort:** Latest activity (default) or Date started, newest or oldest first.
 - These choices are remembered per Channel in the browser only. A new device starts from the defaults.
 

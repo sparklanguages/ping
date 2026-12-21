@@ -15,13 +15,7 @@ import { schema } from '../../db';
 import type { AuditEventKind } from '../../db/schema';
 import { type ChannelAdminTarget, channelActions } from '../../permissions/channel';
 
-const { auditEvent, channel, channelMember, mute, staffMember, user } = schema;
-
-/** Whether the actor muted the whole Channel. */
-const isMuted = (actorId: string) => sql<boolean>`exists (
-  select 1 from ${mute}
-   where ${mute.channelId} = ${channel.id} and ${mute.staffId} = ${actorId}::uuid
-     and ${mute.threadId} is null)`;
+const { auditEvent, channel, channelMember, staffMember, user } = schema;
 
 /** A Channel's active members: "member" means an active member, so Deactivated ones don't count. */
 const memberCount = sql<number>`(
@@ -44,7 +38,6 @@ export async function findChannel(
       memberCount,
       isChannelAdmin: channelMember.isChannelAdmin,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
-      isMuted: isMuted(actor.staffId),
     })
     .from(channel)
     .leftJoin(
@@ -77,7 +70,6 @@ export function listMemberChannels({ tx, actor }: ActorTx): Promise<SidebarChann
       id: channel.id,
       name: channel.name,
       visibility: channel.visibility,
-      isMuted: isMuted(actor.staffId),
     })
     .from(channel)
     .innerJoin(channelMember, eq(channelMember.channelId, channel.id))

@@ -67,8 +67,8 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
     case 'section.changed':
       return [sectionKeys.mine()];
     case 'attention.changed':
-      // Saving Acknowledges a Ping; mutes show on the Channel, the sidebar and the Thread.
-      return [savedKeys.all, pingKeys.all, threadKeys.all, channelKeys.all];
+      // Saving Acknowledges a Ping, and Saved shows on Thread rows and the Thread.
+      return [savedKeys.all, pingKeys.all, threadKeys.all];
     case 'staff.changed':
       // Names and roles show in the Staff members list, member lists and bylines.
       return [staffKeys.all, channelKeys.all, threadKeys.all];
