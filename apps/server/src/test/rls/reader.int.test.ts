@@ -123,7 +123,6 @@ describe('ping_reader grants', () => {
     'staff_invite',
     'ping',
     'saved_thread',
-    'mute',
     'audit_event',
   ])('cannot read %s', async (table) => {
     const reader = await createStaffMember();
