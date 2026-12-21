@@ -3,13 +3,24 @@ import { SEED, signIn, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
-/** Opens the Channel settings dialog from the bar. Its button is icon-only on a phone. */
+/**
+ * Opens the Channel settings dialog from the bar's Settings button. It's icon-only on a
+ * phone. Exact, because the Channel name's button is "<name>, Channel settings".
+ */
 async function openSettings(page: Page): Promise<Locator> {
   await page
     .getByRole('region', { name: 'Channel' })
-    .getByRole('button', { name: 'Settings' })
+    .getByRole('button', { name: 'Settings', exact: true })
     .click();
   return page.getByRole('dialog', { name: 'Channel settings' });
+}
+
+/** The Channel name in the bar: still the page's heading, and a button inside it. */
+function nameButton(page: Page, name: string): Locator {
+  return page
+    .getByRole('region', { name: 'Channel' })
+    .getByRole('heading', { level: 1, name })
+    .getByRole('button', { name: `${name}, Channel settings` });
 }
 
 /** A read-only dialog: the settings as text, nothing to edit, and Close. */
@@ -38,6 +49,12 @@ test('a member who is not a Channel admin reads the settings, and can Leave', as
   await expect(dialog.getByRole('button', { name: 'Leave…' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Archive…' })).toHaveCount(0);
 
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // The Channel name opens the same read-only dialog. It stays the page's heading.
+  await nameButton(page, 'Owners').click();
+  await expectReadOnly(dialog, 'Contracts and budgets. Owners only.');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toHaveCount(0);
 });
@@ -85,7 +102,15 @@ test('a Channel admin edits the settings, and archives (leaving the sidebar), un
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(bar.getByText('Who covers which shift.')).toHaveCount(0);
-  dialog = await openSettings(page);
+  // The Channel name opens the same dialog from the keyboard, with Enter or Space.
+  const nameInBar = nameButton(page, name);
+  await nameInBar.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByLabel('Description')).toHaveValue('Who covers which shift.');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await nameInBar.focus();
+  await page.keyboard.press('Space');
   await expect(dialog.getByLabel('Description')).toHaveValue('Who covers which shift.');
 
   // The only member can't leave: the server says why.

@@ -158,6 +158,9 @@ function ChannelBar({
   listControls: ReactNode;
 }) {
   const isPrivate = channel.visibility === 'private';
+  // The Channel name and the Settings button open the one dialog.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openSettings = () => setSettingsOpen(true);
   return (
     <section
       className="sticky top-0 z-10 border-b bg-background px-4 pt-2.5 md:px-5 md:pt-3"
@@ -173,7 +176,21 @@ function ChannelBar({
           <ChevronLeftIcon aria-hidden="true" className="size-4" />
           Channels
         </Link>
-        <h1 className="min-w-0 truncate text-lg font-bold">{channel.name}</h1>
+        {/* The name stays the page's heading and opens Channel settings, a shortcut for the
+            Settings button. A plain button, not Button, so it keeps the heading's type at
+            rest; block and truncate on it keep the ellipsis, and the focus ring is inset
+            so the truncation doesn't clip it. */}
+        <h1 className="min-w-0 text-lg font-bold">
+          <button
+            type="button"
+            className="block max-w-full cursor-pointer truncate rounded-md text-left outline-none hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset"
+            aria-label={`${channel.name}, Channel settings`}
+            title="Channel settings"
+            onClick={openSettings}
+          >
+            {channel.name}
+          </button>
+        </h1>
         {isPrivate ? (
           <Badge variant="tag">
             <LockIcon aria-hidden="true" />
@@ -200,8 +217,11 @@ function ChannelBar({
           <JoinAction channel={channel} />
         )}
         {/* Everyone who can read the Channel; Archive, Unarchive and Leave live inside. */}
-        <SettingsAction channel={channel} />
+        <SettingsAction onOpen={openSettings} />
       </div>
+      {settingsOpen ? (
+        <ChannelSettingsDialog channel={channel} onClose={() => setSettingsOpen(false)} />
+      ) : null}
       {channel.isArchived ? (
         <p className="mt-0.5 text-sm text-muted-foreground">
           Archived: you can read it, but nobody can start Threads, respond or react until it’s
@@ -284,23 +304,22 @@ function MuteAction({ channel }: { channel: ChannelView }) {
   );
 }
 
-/** Channel settings, for everyone who can read the Channel: read-only unless they may change them. */
-function SettingsAction({ channel }: { channel: ChannelView }) {
-  const [open, setOpen] = useState(false);
+/**
+ * Opens Channel settings, for everyone who can read the Channel: read-only unless they may
+ * change them. The Channel bar owns the dialog, which the Channel name opens too.
+ */
+function SettingsAction({ onOpen }: { onOpen(): void }) {
   return (
-    <>
-      {/* On a phone the bar is tight, so only the icon shows; the name stays for screen readers. */}
-      <Button
-        variant="outline"
-        className="shrink-0 max-md:[&>span]:sr-only"
-        title="Channel settings"
-        onClick={() => setOpen(true)}
-      >
-        <SettingsIcon aria-hidden="true" />
-        <span>Settings</span>
-      </Button>
-      {open ? <ChannelSettingsDialog channel={channel} onClose={() => setOpen(false)} /> : null}
-    </>
+    // On a phone the bar is tight, so only the icon shows; the name stays for screen readers.
+    <Button
+      variant="outline"
+      className="shrink-0 max-md:[&>span]:sr-only"
+      title="Channel settings"
+      onClick={onOpen}
+    >
+      <SettingsIcon aria-hidden="true" />
+      <span>Settings</span>
+    </Button>
   );
 }
 
