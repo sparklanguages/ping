@@ -43,7 +43,7 @@ describe('whatsNew', () => {
   });
 
   it('finds nothing new when the Ping began after every Thread Response', () => {
-    // A Mention added in an edit Pings after everything already in the Thread.
+    // A Mention added in an edit, or a reaction, Pings after everything already in the Thread.
     const ping = { count: 1, firstAt: '2026-12-18T10:00:00.000Z' };
     expect(whatsNew(thread, responses, ping)).toEqual({
       threadIsNew: false,

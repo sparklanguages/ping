@@ -68,13 +68,16 @@ export async function acknowledgePing({ tx, actor }: ActorTx, threadId: string):
   await tx.delete(ping).where(and(eq(ping.threadId, threadId), eq(ping.staffId, actor.staffId)));
 }
 
-/** Adds the actor's reaction. Reacting again with the same emoji changes nothing. */
+/**
+ * Adds the actor's reaction. Reacting again with the same emoji changes nothing. Returns
+ * whether it added one, because only a newly added reaction Pings.
+ */
 export async function addReaction(
   { tx, actor }: ActorTx,
   target: ReactionTarget,
   emoji: string,
-): Promise<void> {
-  await tx
+): Promise<boolean> {
+  const added = await tx
     .insert(reaction)
     .values({
       channelId: target.channelId,
@@ -83,7 +86,9 @@ export async function addReaction(
       staffId: actor.staffId,
       emoji,
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: reaction.id });
+  return added.length > 0;
 }
 
 /** Removes the actor's reaction. Removing one that isn't there changes nothing. */

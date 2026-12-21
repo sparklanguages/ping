@@ -331,8 +331,7 @@ export async function setThreadResolved(
 
 /**
  * Posts the Thread Response that says the actor resolved or reopened the Thread, under
- * their current name, and Acknowledges their own Ping on it, as sending any Thread
- * Response does. Returns the Thread Response's ID.
+ * their current name. Returns the Thread Response's ID.
  */
 export async function postResolveChangeResponse(
   { tx, actor }: ActorTx,
@@ -341,9 +340,12 @@ export async function postResolveChangeResponse(
 ): Promise<string> {
   const [me] = await tx.select({ name: user.name }).from(user).where(eq(user.id, actor.staffId));
   if (!me) throw new Error('The actor has no user row');
-  const id = await postThreadResponse(tx, actor.staffId, where, message(me.name));
-  await acknowledgeOwnPing(tx, actor.staffId, where.threadId);
-  return id;
+  return postThreadResponse(tx, actor.staffId, where, message(me.name));
+}
+
+/** Acknowledges the actor's Ping on the Thread by deleting it, if they have one. */
+export function acknowledgePing({ tx, actor }: ActorTx, threadId: string): Promise<void> {
+  return acknowledgeOwnPing(tx, actor.staffId, threadId);
 }
 
 /**

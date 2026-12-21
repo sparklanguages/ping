@@ -151,8 +151,150 @@ describe('Ping routes and the Pings other routes make', () => {
     });
   });
 
+  describe('a reaction', () => {
+    const react = (path: string, emoji = '👍') => `${path}/reactions/${encodeURIComponent(emoji)}`;
+
+    /** A Thread by the author with a Thread Response by `one`, and nobody's Ping open. */
+    async function quietThread() {
+      const room = await channelOf();
+      const threadId = await startThread(room);
+      const threadPath = `${room.base}/threads/${threadId}`;
+      const one = await as(room.one);
+      const sent = await one(`${threadPath}/responses`, {
+        method: 'POST',
+        body: { body: doc('I do') },
+      });
+      const { id: responseId } = (await sent.json()) as { id: string };
+      await asOwner((query) => query('delete from ping where thread_id = $1', [threadId]));
+      const responsePath = `${threadPath}/responses/${responseId}`;
+      return { ...room, threadId, threadPath, responsePath };
+    }
+
+    it('to a Thread Pings only its author', async () => {
+      const scene = await quietThread();
+      const two = await as(scene.two);
+      expect((await two(react(scene.threadPath), { method: 'PUT' })).status).toBe(200);
+      expect(await pingsOf(scene.threadId)).toEqual({ [scene.author.id]: 1 });
+    });
+
+    it('to a Thread Response Pings its author and whoever started the Thread', async () => {
+      const scene = await quietThread();
+      const two = await as(scene.two);
+      expect((await two(react(scene.responsePath), { method: 'PUT' })).status).toBe(200);
+      expect(await pingsOf(scene.threadId)).toEqual({ [scene.author.id]: 1, [scene.one.id]: 1 });
+    });
+
+    it('raises the author’s open Ping by 1 for each reaction added, whichever the emoji', async () => {
+      const scene = await quietThread();
+      const [one, two] = [await as(scene.one), await as(scene.two)];
+      await one(react(scene.threadPath), { method: 'PUT' });
+      await two(react(scene.threadPath), { method: 'PUT' });
+      await two(react(scene.threadPath, '🎉'), { method: 'PUT' });
+      expect(await pingsOf(scene.threadId)).toEqual({ [scene.author.id]: 3 });
+    });
+
+    it('sent twice Pings once; taken back leaves the Ping; added again Pings again', async () => {
+      const scene = await quietThread();
+      const two = await as(scene.two);
+      for (const [path, authorId] of [
+        [scene.responsePath, scene.one.id],
+        [scene.threadPath, scene.author.id],
+      ] as const) {
+        await asOwner((query) => query('delete from ping where thread_id = $1', [scene.threadId]));
+        const count = async () => (await pingsOf(scene.threadId))[authorId];
+        await two(react(path), { method: 'PUT' });
+        await two(react(path), { method: 'PUT' });
+        expect(await count()).toBe(1);
+        await two(react(path), { method: 'DELETE' });
+        expect(await count()).toBe(1);
+        await two(react(path), { method: 'PUT' });
+        expect(await count()).toBe(2);
+      }
+    });
+
+    it('never Pings the person reacting, but still Pings the other author', async () => {
+      const scene = await quietThread();
+      const author = await as(scene.author);
+      await author(react(scene.threadPath), { method: 'PUT' });
+      expect(await pingsOf(scene.threadId)).toEqual({});
+      await author(react(scene.responsePath), { method: 'PUT' });
+      expect(await pingsOf(scene.threadId)).toEqual({ [scene.one.id]: 1 });
+      // Reacting to their own Thread Response Acknowledges their Ping and Pings the Thread's author.
+      await (await as(scene.one))(react(scene.responsePath), { method: 'PUT' });
+      expect(await pingsOf(scene.threadId)).toEqual({ [scene.author.id]: 1 });
+    });
+
+    it('Acknowledges the reactor’s own Ping as it Pings the author', async () => {
+      const room = await channelOf();
+      const threadId = await startThread(room);
+      const one = await as(room.one);
+      await one(react(`${room.base}/threads/${threadId}`), { method: 'PUT' });
+      expect(await pingsOf(threadId)).toEqual({ [room.author.id]: 1, [room.two.id]: 1 });
+    });
+
+    /** Runs `act` with every Ping insert slowed down, so concurrent requests overlap. */
+    async function withSlowPings<T>(act: () => Promise<T>): Promise<T> {
+      await asOwner(async (query) => {
+        await query(`create function public.slow_ping_insert() returns trigger
+          language plpgsql as $$ begin perform pg_sleep(0.3); return new; end $$`);
+        await query(`create trigger slow_ping_insert before insert on ping
+          for each row execute function public.slow_ping_insert()`);
+      });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        return await act();
+      } finally {
+        logged.mockRestore();
+        await asOwner(async (query) => {
+          await query('drop trigger if exists slow_ping_insert on ping');
+          await query('drop function if exists public.slow_ping_insert()');
+        });
+      }
+    }
+
+    it('never deadlocks with the other author reacting back at the same moment', async () => {
+      const scene = await quietThread();
+      const [author, one, two] = [await as(scene.author), await as(scene.one), await as(scene.two)];
+      // Both authors have an open Ping, which their own reaction will clear.
+      await two(react(scene.responsePath), { method: 'PUT' });
+      const both = await withSlowPings(() =>
+        Promise.all([
+          author(react(scene.responsePath, '🎉'), { method: 'PUT' }),
+          one(react(scene.threadPath, '🎉'), { method: 'PUT' }),
+        ]),
+      );
+      expect(both.map((res) => res.status)).toEqual([200, 200]);
+      // Whoever went second cleared their own Ping and left the other a fresh one.
+      expect(Object.values(await pingsOf(scene.threadId))).toEqual([1]);
+    });
+
+    it.each(['reaction', 'resolve'] as const)(
+      'never deadlocks with the other author resolving at the same moment (%s first)',
+      async (first) => {
+        const scene = await quietThread();
+        const [author, one, two] = [
+          await as(scene.author),
+          await as(scene.one),
+          await as(scene.two),
+        ];
+        await two(react(scene.responsePath), { method: 'PUT' });
+        const requests = {
+          reaction: () => author(react(scene.responsePath, '🎉'), { method: 'PUT' }),
+          resolve: () => one(`${scene.threadPath}/resolved`, { method: 'PUT', body: {} }),
+        };
+        const second = first === 'reaction' ? 'resolve' : 'reaction';
+        const both = await withSlowPings(async () => {
+          const started = requests[first]();
+          await new Promise((done) => setTimeout(done, 100));
+          return Promise.all([started, requests[second]()]);
+        });
+        expect(both.map((res) => res.status)).toEqual([200, 200]);
+      },
+    );
+  });
+
   describe('nothing else Pings', () => {
-    it('Pings no one for an edit, a reaction, or a Thread being deleted', async () => {
+    it('Pings no one for an edit', async () => {
       const room = await channelOf();
       const threadId = await startThread(room);
       const author = await as(room.author);
@@ -162,11 +304,6 @@ describe('Ping routes and the Pings other routes make', () => {
         body: { title: 'Rota v2', body: doc('Edited') },
       });
       expect(edit.status).toBe(200);
-      const react = await author(
-        `${room.base}/threads/${threadId}/reactions/${encodeURIComponent('👍')}`,
-        { method: 'PUT' },
-      );
-      expect(react.status).toBe(200);
       expect(await pingsOf(threadId)).toEqual({});
     });
   });
