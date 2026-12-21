@@ -56,15 +56,15 @@ export async function signedInAs(browser: Browser, email: string): Promise<Page>
 }
 
 /**
- * Starts a Thread in Front desk through the composer and returns its panel. A description,
- * if given, is typed into the Description field.
+ * Starts a Thread through the composer, in Front desk unless another Channel is given, and
+ * returns its panel. A description, if given, is typed into the Description field.
  */
 export async function startThread(
   page: Page,
   title: string,
-  { description }: { description?: string } = {},
+  { description, channelId = SEED.frontDesk }: { description?: string; channelId?: string } = {},
 ): Promise<Locator> {
-  await page.goto(`/channels/${SEED.frontDesk}`);
+  await page.goto(`/channels/${channelId}`);
   await page.getByRole('button', { name: 'New Thread' }).click();
   const dialog = page.getByRole('dialog', { name: 'New Thread' });
   await dialog.getByLabel('Title').fill(title);

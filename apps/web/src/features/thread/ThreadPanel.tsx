@@ -71,7 +71,7 @@ export function ThreadPanel({
   const [mode, setMode] = useState(readThreadViewMode);
   // A phone has no modal: the panel already fills the screen there.
   const expanded = laptop && mode === 'modal';
-  const toggle = useRef<HTMLButtonElement | null>(null);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
   // Set on collapse, so the side panel's Expand button takes focus when it mounts.
   const focusToggle = useRef(false);
   function changeMode(next: ThreadViewMode) {
@@ -79,6 +79,9 @@ export function ThreadPanel({
     setMode(next);
   }
   function collapse() {
+    // The Thread's content remounts in the side panel: leaving the composer first saves its
+    // draft at once, not after the debounce.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     focusToggle.current = true;
     changeMode('panel');
   }
@@ -93,7 +96,7 @@ export function ThreadPanel({
       modeToggle={
         <Button
           ref={(element) => {
-            toggle.current = element;
+            toggleRef.current = element;
             if (element && focusToggle.current) {
               focusToggle.current = false;
               element.focus();
@@ -112,7 +115,7 @@ export function ThreadPanel({
     />
   );
   return expanded ? (
-    <ModalPanel label={title} initialFocus={toggle} onCollapse={collapse}>
+    <ModalPanel label={title} initialFocus={toggleRef} onCollapse={collapse}>
       {content}
     </ModalPanel>
   ) : (
