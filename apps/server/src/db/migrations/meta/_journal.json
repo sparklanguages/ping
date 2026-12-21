@@ -187,8 +187,15 @@
     {
       "idx": 26,
       "version": "7",
-      "when": 1797893490049,
-      "tag": "0026_reaction_ping",
+      "when": 1797893831818,
+      "tag": "0026_drop_mute_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797894816867,
+      "tag": "0027_reaction_ping",
       "breakpoints": true
     }
   ]

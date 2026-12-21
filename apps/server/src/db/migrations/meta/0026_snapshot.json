@@ -1,5 +1,5 @@
 {
-  "id": "bb3ea83a-b8f4-4bf5-8502-3b9227d5ba60",
+  "id": "1c2fa1c1-7d22-49d1-a532-b43224e86069",
   "prevId": "68a65f92-ab77-413e-997d-5226de5a303f",
   "version": "7",
   "dialect": "postgresql",
@@ -102,20 +102,20 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "account_user_id_user_id_fk": {
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
-          "columnsFrom": ["user_id"],
           "tableTo": "user",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -215,9 +215,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "attachment_thread_response_id_idx": {
           "name": "attachment_thread_response_id_idx",
@@ -230,9 +230,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "attachment_pending_idx": {
           "name": "attachment_pending_idx",
@@ -251,56 +251,56 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"attachment\".\"channel_id\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "attachment_uploader_id_staff_member_id_fk": {
           "name": "attachment_uploader_id_staff_member_id_fk",
           "tableFrom": "attachment",
-          "columnsFrom": ["uploader_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["uploader_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "attachment_removed_by_staff_member_id_fk": {
           "name": "attachment_removed_by_staff_member_id_fk",
           "tableFrom": "attachment",
-          "columnsFrom": ["removed_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["removed_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "attachment_thread_fk": {
           "name": "attachment_thread_fk",
           "tableFrom": "attachment",
-          "columnsFrom": ["thread_id", "channel_id"],
           "tableTo": "thread",
+          "columnsFrom": ["thread_id", "channel_id"],
           "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "attachment_thread_response_fk": {
           "name": "attachment_thread_response_fk",
           "tableFrom": "attachment",
-          "columnsFrom": ["thread_response_id", "channel_id"],
           "tableTo": "thread_response",
+          "columnsFrom": ["thread_response_id", "channel_id"],
           "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "attachment_object_key_unique": {
           "name": "attachment_object_key_unique",
-          "columns": ["object_key"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["object_key"]
         }
       },
       "policies": {},
@@ -393,20 +393,20 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "audit_event_actor_id_staff_member_id_fk": {
           "name": "audit_event_actor_id_staff_member_id_fk",
           "tableFrom": "audit_event",
-          "columnsFrom": ["actor_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["actor_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -492,8 +492,8 @@
           "primaryKey": false,
           "notNull": false,
           "generated": {
-            "type": "stored",
-            "as": "to_tsvector('english', name || ' ' || description)"
+            "as": "to_tsvector('english', name || ' ' || description)",
+            "type": "stored"
           }
         }
       },
@@ -509,29 +509,29 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "gin",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "channel_created_by_staff_member_id_fk": {
           "name": "channel_created_by_staff_member_id_fk",
           "tableFrom": "channel",
-          "columnsFrom": ["created_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["created_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "channel_archived_by_staff_member_id_fk": {
           "name": "channel_archived_by_staff_member_id_fk",
           "tableFrom": "channel",
-          "columnsFrom": ["archived_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["archived_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -588,29 +588,29 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "channel_member_channel_id_channel_id_fk": {
           "name": "channel_member_channel_id_channel_id_fk",
           "tableFrom": "channel_member",
-          "columnsFrom": ["channel_id"],
           "tableTo": "channel",
+          "columnsFrom": ["channel_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "channel_member_staff_id_staff_member_id_fk": {
           "name": "channel_member_staff_id_staff_member_id_fk",
           "tableFrom": "channel_member",
-          "columnsFrom": ["staff_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["staff_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -685,10 +685,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"mention\".\"thread_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "mention_thread_response_staff_unique": {
           "name": "mention_thread_response_staff_unique",
@@ -707,10 +707,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"mention\".\"thread_response_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "mention_staff_id_idx": {
           "name": "mention_staff_id_idx",
@@ -723,38 +723,38 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "mention_staff_id_staff_member_id_fk": {
           "name": "mention_staff_id_staff_member_id_fk",
           "tableFrom": "mention",
-          "columnsFrom": ["staff_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["staff_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "mention_thread_fk": {
           "name": "mention_thread_fk",
           "tableFrom": "mention",
-          "columnsFrom": ["thread_id", "channel_id"],
           "tableTo": "thread",
+          "columnsFrom": ["thread_id", "channel_id"],
           "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "mention_thread_response_fk": {
           "name": "mention_thread_response_fk",
           "tableFrom": "mention",
-          "columnsFrom": ["thread_response_id", "channel_id"],
           "tableTo": "thread_response",
+          "columnsFrom": ["thread_response_id", "channel_id"],
           "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -766,71 +766,6 @@
           "value": "(\"mention\".\"thread_id\" is not null) <> (\"mention\".\"thread_response_id\" is not null)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.mute": {
-      "name": "mute",
-      "schema": "",
-      "columns": {
-        "staff_id": {
-          "name": "staff_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "channel_id": {
-          "name": "channel_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "thread_id": {
-          "name": "thread_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "mute_staff_id_staff_member_id_fk": {
-          "name": "mute_staff_id_staff_member_id_fk",
-          "tableFrom": "mute",
-          "columnsFrom": ["staff_id"],
-          "tableTo": "staff_member",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        },
-        "mute_channel_id_channel_id_fk": {
-          "name": "mute_channel_id_channel_id_fk",
-          "tableFrom": "mute",
-          "columnsFrom": ["channel_id"],
-          "tableTo": "channel",
-          "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        },
-        "mute_thread_fk": {
-          "name": "mute_thread_fk",
-          "tableFrom": "mute",
-          "columnsFrom": ["thread_id", "channel_id"],
-          "tableTo": "thread",
-          "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "mute_staff_id_channel_id_thread_id_unique": {
-          "name": "mute_staff_id_channel_id_thread_id_unique",
-          "columns": ["staff_id", "channel_id", "thread_id"],
-          "nullsNotDistinct": true
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.pending_file_deletion": {
@@ -876,9 +811,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -950,29 +885,29 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "ping_staff_id_staff_member_id_fk": {
           "name": "ping_staff_id_staff_member_id_fk",
           "tableFrom": "ping",
-          "columnsFrom": ["staff_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["staff_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "ping_thread_fk": {
           "name": "ping_thread_fk",
           "tableFrom": "ping",
-          "columnsFrom": ["thread_id", "channel_id"],
           "tableTo": "thread",
+          "columnsFrom": ["thread_id", "channel_id"],
           "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1027,8 +962,8 @@
       "uniqueConstraints": {
         "rate_limit_key_unique": {
           "name": "rate_limit_key_unique",
-          "columns": ["key"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["key"]
         }
       },
       "policies": {},
@@ -1108,10 +1043,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"reaction\".\"thread_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "reaction_thread_response_staff_emoji_unique": {
           "name": "reaction_thread_response_staff_emoji_unique",
@@ -1136,39 +1071,39 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"reaction\".\"thread_response_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "reaction_staff_id_staff_member_id_fk": {
           "name": "reaction_staff_id_staff_member_id_fk",
           "tableFrom": "reaction",
-          "columnsFrom": ["staff_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["staff_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "reaction_thread_fk": {
           "name": "reaction_thread_fk",
           "tableFrom": "reaction",
-          "columnsFrom": ["thread_id", "channel_id"],
           "tableTo": "thread",
+          "columnsFrom": ["thread_id", "channel_id"],
           "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "reaction_thread_response_fk": {
           "name": "reaction_thread_response_fk",
           "tableFrom": "reaction",
-          "columnsFrom": ["thread_response_id", "channel_id"],
           "tableTo": "thread_response",
+          "columnsFrom": ["thread_response_id", "channel_id"],
           "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1230,29 +1165,29 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "saved_thread_staff_id_staff_member_id_fk": {
           "name": "saved_thread_staff_id_staff_member_id_fk",
           "tableFrom": "saved_thread",
-          "columnsFrom": ["staff_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["staff_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "saved_thread_thread_fk": {
           "name": "saved_thread_thread_fk",
           "tableFrom": "saved_thread",
-          "columnsFrom": ["thread_id", "channel_id"],
           "tableTo": "thread",
+          "columnsFrom": ["thread_id", "channel_id"],
           "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1328,28 +1263,28 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "section_staff_id_staff_member_id_fk": {
           "name": "section_staff_id_staff_member_id_fk",
           "tableFrom": "section",
-          "columnsFrom": ["staff_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["staff_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "section_id_staff_id_unique": {
           "name": "section_id_staff_id_unique",
-          "columns": ["id", "staff_id"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["id", "staff_id"]
         }
       },
       "policies": {},
@@ -1397,38 +1332,38 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "section_channel_staff_id_staff_member_id_fk": {
           "name": "section_channel_staff_id_staff_member_id_fk",
           "tableFrom": "section_channel",
-          "columnsFrom": ["staff_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["staff_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "section_channel_channel_id_channel_id_fk": {
           "name": "section_channel_channel_id_channel_id_fk",
           "tableFrom": "section_channel",
-          "columnsFrom": ["channel_id"],
           "tableTo": "channel",
+          "columnsFrom": ["channel_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "section_channel_section_fk": {
           "name": "section_channel_section_fk",
           "tableFrom": "section_channel",
-          "columnsFrom": ["section_id", "staff_id"],
           "tableTo": "section",
+          "columnsFrom": ["section_id", "staff_id"],
           "columnsTo": ["id", "staff_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1510,28 +1445,28 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
-          "columnsFrom": ["user_id"],
           "tableTo": "user",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "session_token_unique": {
           "name": "session_token_unique",
-          "columns": ["token"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["token"]
         }
       },
       "policies": {},
@@ -1585,28 +1520,28 @@
         "staff_invite_staff_id_staff_member_id_fk": {
           "name": "staff_invite_staff_id_staff_member_id_fk",
           "tableFrom": "staff_invite",
-          "columnsFrom": ["staff_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["staff_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "staff_invite_created_by_staff_member_id_fk": {
           "name": "staff_invite_created_by_staff_member_id_fk",
           "tableFrom": "staff_invite",
-          "columnsFrom": ["created_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["created_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "staff_invite_token_hash_unique": {
           "name": "staff_invite_token_hash_unique",
-          "columns": ["token_hash"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -1668,29 +1603,29 @@
         "staff_member_id_user_id_fk": {
           "name": "staff_member_id_user_id_fk",
           "tableFrom": "staff_member",
-          "columnsFrom": ["id"],
           "tableTo": "user",
+          "columnsFrom": ["id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "staff_member_invited_by_staff_member_id_fk": {
           "name": "staff_member_invited_by_staff_member_id_fk",
           "tableFrom": "staff_member",
-          "columnsFrom": ["invited_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["invited_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "staff_member_deactivated_by_staff_member_id_fk": {
           "name": "staff_member_deactivated_by_staff_member_id_fk",
           "tableFrom": "staff_member",
-          "columnsFrom": ["deactivated_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["deactivated_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1816,8 +1751,8 @@
           "primaryKey": false,
           "notNull": false,
           "generated": {
-            "type": "stored",
-            "as": "to_tsvector('english', title || ' ' || public.text_without_mentions(body_text, body))"
+            "as": "to_tsvector('english', title || ' ' || public.text_without_mentions(body_text, body))",
+            "type": "stored"
           }
         }
       },
@@ -1839,9 +1774,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "thread_channel_id_created_at_idx": {
           "name": "thread_channel_id_created_at_idx",
@@ -1860,9 +1795,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "thread_search_idx": {
           "name": "thread_search_idx",
@@ -1875,60 +1810,60 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "gin",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "thread_channel_id_channel_id_fk": {
           "name": "thread_channel_id_channel_id_fk",
           "tableFrom": "thread",
-          "columnsFrom": ["channel_id"],
           "tableTo": "channel",
+          "columnsFrom": ["channel_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "thread_author_id_staff_member_id_fk": {
           "name": "thread_author_id_staff_member_id_fk",
           "tableFrom": "thread",
-          "columnsFrom": ["author_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["author_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "thread_edited_by_staff_member_id_fk": {
           "name": "thread_edited_by_staff_member_id_fk",
           "tableFrom": "thread",
-          "columnsFrom": ["edited_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["edited_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "thread_resolved_by_staff_member_id_fk": {
           "name": "thread_resolved_by_staff_member_id_fk",
           "tableFrom": "thread",
-          "columnsFrom": ["resolved_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["resolved_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "thread_id_channel_id_unique": {
           "name": "thread_id_channel_id_unique",
-          "columns": ["id", "channel_id"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["id", "channel_id"]
         },
         "thread_channel_id_number_unique": {
           "name": "thread_channel_id_number_unique",
-          "columns": ["channel_id", "number"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["channel_id", "number"]
         }
       },
       "policies": {},
@@ -2026,8 +1961,8 @@
           "primaryKey": false,
           "notNull": false,
           "generated": {
-            "type": "stored",
-            "as": "to_tsvector('english', coalesce(public.text_without_mentions(body_text, body), ''))"
+            "as": "to_tsvector('english', coalesce(public.text_without_mentions(body_text, body), ''))",
+            "type": "stored"
           }
         }
       },
@@ -2049,9 +1984,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "thread_response_search_idx": {
           "name": "thread_response_search_idx",
@@ -2064,55 +1999,55 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "gin",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "thread_response_author_id_staff_member_id_fk": {
           "name": "thread_response_author_id_staff_member_id_fk",
           "tableFrom": "thread_response",
-          "columnsFrom": ["author_id"],
           "tableTo": "staff_member",
+          "columnsFrom": ["author_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "thread_response_edited_by_staff_member_id_fk": {
           "name": "thread_response_edited_by_staff_member_id_fk",
           "tableFrom": "thread_response",
-          "columnsFrom": ["edited_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["edited_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "thread_response_deleted_by_staff_member_id_fk": {
           "name": "thread_response_deleted_by_staff_member_id_fk",
           "tableFrom": "thread_response",
-          "columnsFrom": ["deleted_by"],
           "tableTo": "staff_member",
+          "columnsFrom": ["deleted_by"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "thread_response_thread_fk": {
           "name": "thread_response_thread_fk",
           "tableFrom": "thread_response",
-          "columnsFrom": ["thread_id", "channel_id"],
           "tableTo": "thread",
+          "columnsFrom": ["thread_id", "channel_id"],
           "columnsTo": ["id", "channel_id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "thread_response_id_channel_id_unique": {
           "name": "thread_response_id_channel_id_unique",
-          "columns": ["id", "channel_id"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["id", "channel_id"]
         }
       },
       "policies": {},
@@ -2189,19 +2124,19 @@
         "two_factor_user_id_user_id_fk": {
           "name": "two_factor_user_id_user_id_fk",
           "tableFrom": "two_factor",
-          "columnsFrom": ["user_id"],
           "tableTo": "user",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "two_factor_user_id_unique": {
           "name": "two_factor_user_id_unique",
-          "columns": ["user_id"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["user_id"]
         }
       },
       "policies": {},
@@ -2272,8 +2207,8 @@
       "uniqueConstraints": {
         "user_email_unique": {
           "name": "user_email_unique",
-          "columns": ["email"],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["email"]
         }
       },
       "policies": {},
@@ -2336,9 +2271,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -2377,10 +2312,10 @@
     }
   },
   "schemas": {},
-  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
+  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

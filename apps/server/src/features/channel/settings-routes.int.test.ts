@@ -46,7 +46,6 @@ describe('PATCH /api/channels/:channelId', () => {
       return {
         pings: await ids('ping'),
         saved: await ids('saved_thread'),
-        mutes: await ids('mute'),
       };
     });
 
@@ -120,18 +119,17 @@ describe('PATCH /api/channels/:channelId', () => {
     async function publicChannelWithAttention() {
       const channelAdmin = await createStaffMember({ name: 'Marta Ruiz' });
       const member = await createStaffMember();
-      const muter = await createStaffMember();
+      const otherMember = await createStaffMember();
       const outsider = await createStaffMember();
       const channel = await insertChannel({
         members: [
           { staffId: channelAdmin.id, channelAdmin: true },
           { staffId: member.id },
-          { staffId: muter.id },
+          { staffId: otherMember.id },
         ],
       });
       const thread = await insertThread({ channelId: channel.id, authorId: member.id });
-      // The member and the outsider each have a Ping, a Saved Thread and a Thread mute; the
-      // muter has muted the whole Channel.
+      // The member and the outsider each have a Ping and a Saved Thread.
       await asOwner(async (query) => {
         for (const staffId of [member.id, outsider.id]) {
           await query('insert into ping (staff_id, thread_id, channel_id) values ($1, $2, $3)', [
@@ -143,22 +141,14 @@ describe('PATCH /api/channels/:channelId', () => {
             'insert into saved_thread (staff_id, thread_id, channel_id) values ($1, $2, $3)',
             [staffId, thread.id, channel.id],
           );
-          await query('insert into mute (staff_id, channel_id, thread_id) values ($1, $2, $3)', [
-            staffId,
-            channel.id,
-            thread.id,
-          ]);
         }
-        await query('insert into mute (staff_id, channel_id) values ($1, $2)', [
-          muter.id,
-          channel.id,
-        ]);
       });
-      return { channelAdmin, member, muter, outsider, channel, thread };
+      return { channelAdmin, member, otherMember, outsider, channel, thread };
     }
 
-    it('drops every non-member’s Pings, Saved Threads and mutes, and keeps the members’', async () => {
-      const { channelAdmin, member, muter, outsider, channel } = await publicChannelWithAttention();
+    it('drops every non-member’s Pings and Saved Threads, and keeps the members’', async () => {
+      const { channelAdmin, member, otherMember, outsider, channel } =
+        await publicChannelWithAttention();
       const res = await (await as(channelAdmin))(channelPath(channel.id), {
         method: 'PATCH',
         body: { visibility: 'private' },
@@ -168,9 +158,8 @@ describe('PATCH /api/channels/:channelId', () => {
 
       const after = await attentionOf(channel.id);
       expect(after.saved).toEqual([member.id]);
-      expect(after.mutes.sort()).toEqual([member.id, muter.id].sort());
-      // The member keeps their Ping and gains one for the System thread; so does the muter.
-      expect(after.pings.sort()).toEqual([member.id, member.id, muter.id].sort());
+      // The member keeps their Ping and gains one for the System thread; the other member gains one too.
+      expect(after.pings.sort()).toEqual([member.id, member.id, otherMember.id].sort());
       expect(after.pings).not.toContain(outsider.id);
       expect(after.pings).not.toContain(channelAdmin.id);
     });

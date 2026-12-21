@@ -2,7 +2,7 @@
 //
 // A Staff member reads, Saves and removes only their own Saved Threads, in Channels they
 // can read, with no Admin exception. Nobody updates one. Other people's rows go only
-// through clean_up_lost_access and deactivate_staff_member (fan-out-saved-mute.int.test.ts).
+// through clean_up_lost_access and deactivate_staff_member (fan-out-saved.int.test.ts).
 import { describe, expect, it } from 'vitest';
 import {
   asOwner,

@@ -545,33 +545,6 @@ export const savedThread = pgTable(
 );
 
 /**
- * What's left of Mute, removed in #218 (data-model.md › Attention): only the clean-up
- * functions still touch it. It stays here so drizzle-kit doesn't drop it before #234 does.
- */
-export const mute = pgTable(
-  'mute',
-  {
-    staffId: uuid('staff_id')
-      .notNull()
-      .references(() => staffMember.id),
-    channelId: uuid('channel_id')
-      .notNull()
-      .references(() => channel.id),
-    threadId: uuid('thread_id'),
-  },
-  (t) => [
-    unique('mute_staff_id_channel_id_thread_id_unique')
-      .on(t.staffId, t.channelId, t.threadId)
-      .nullsNotDistinct(),
-    foreignKey({
-      name: 'mute_thread_fk',
-      columns: [t.threadId, t.channelId],
-      foreignColumns: [thread.id, thread.channelId],
-    }).onDelete('cascade'),
-  ],
-);
-
-/**
  * A Section (data-model.md › Sidebar Sections): a named group of Channels in one Staff
  * member's sidebar. Visible only to its owner. Unique on (id, staff_id) so section_channel
  * can tie a placement to a Section of the same owner.

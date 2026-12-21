@@ -1,6 +1,6 @@
 // RLS cases for the make_channel_private system function (permissions.md › System
 // functions, product.md › System threads): a Channel admin turns a Public channel Private,
-// and Ping starts its System thread, which Pings every other active member, mutes ignored.
+// and Ping starts its System thread, which Pings every other active member.
 // ping_app can't update a Channel's visibility or start a System thread itself, so this is
 // the only way, and nothing can make a Private channel Public.
 //
@@ -56,24 +56,20 @@ describe('make_channel_private', () => {
     });
   });
 
-  it('Pings every other active member, mutes ignored, but not the actor or anyone Deactivated', async () => {
+  it('Pings every other active member, but not the actor or anyone Deactivated', async () => {
     const channelAdmin = await createStaffMember();
     const member = await createStaffMember();
-    const muter = await createStaffMember();
+    const otherMember = await createStaffMember();
     const gone = await createStaffMember();
     const channel = await insertChannel({
       members: [
         { staffId: channelAdmin.id, channelAdmin: true },
         { staffId: member.id },
-        { staffId: muter.id },
+        { staffId: otherMember.id },
         { staffId: gone.id },
       ],
     });
     await asOwner(async (query) => {
-      await query('insert into mute (staff_id, channel_id) values ($1, $2)', [
-        muter.id,
-        channel.id,
-      ]);
       await query(
         'update staff_member set deactivated_at = now(), deactivated_by = $2 where id = $1',
         [gone.id, channelAdmin.id],
@@ -81,8 +77,8 @@ describe('make_channel_private', () => {
     });
     await asPingApp(channelAdmin.id, async (query) => {
       const threadId = await makePrivate(query, channel.id);
-      const everyone = [channelAdmin.id, member.id, muter.id, gone.id];
-      expect(await pingedAmong(query, threadId, everyone)).toEqual([member.id, muter.id]);
+      const everyone = [channelAdmin.id, member.id, otherMember.id, gone.id];
+      expect(await pingedAmong(query, threadId, everyone)).toEqual([member.id, otherMember.id]);
     });
   });
 

@@ -123,7 +123,7 @@ Both tables are visible only to their owner.
 
 ## Attention
 
-Ping, Saved and mute rows belong to one Staff member, and `ping_app` can only touch the current Staff member's own rows. Creating or bumping other people's Pings when someone posts or reacts (the fan-out) therefore runs through a system function, called inside the same transaction as the post or reaction. If the fan-out fails, that rolls back with it, so no Ping is ever lost. See [permissions.md](permissions.md#system-functions).
+Ping and Saved rows belong to one Staff member, and `ping_app` can only touch the current Staff member's own rows. Creating or bumping other people's Pings when someone posts or reacts (the fan-out) therefore runs through a system function, called inside the same transaction as the post or reaction. If the fan-out fails, that rolls back with it, so no Ping is ever lost. See [permissions.md](permissions.md#system-functions).
 
 **`ping`**
 
@@ -136,12 +136,6 @@ Ping, Saved and mute rows belong to one Staff member, and `ping_app` can only to
 - `staff_id`, `thread_id`, `channel_id`, `saved_at`.
 - Primary key `(staff_id, thread_id)`, with an index on `(staff_id, saved_at)`.
 - Removing a Thread from Saved deletes the row.
-
-**`mute`**
-
-- `staff_id`, `channel_id`, `thread_id` (null means the whole Channel).
-- Unique on `(staff_id, channel_id, thread_id)` with `NULLS NOT DISTINCT`.
-- Left over from Mute, which Ping no longer has ([#218](https://github.com/sparklanguages/ping/issues/218)). Nothing reads or writes it except the clean-up functions, and [#234](https://github.com/sparklanguages/ping/issues/234) drops it.
 
 ## Housekeeping
 
@@ -160,13 +154,13 @@ Ping, Saved and mute rows belong to one Staff member, and `ping_app` can only to
 
 ## The clean-up routine
 
-One routine handles every way someone loses access. It deletes other people's Ping, Saved and mute rows, which `ping_app` can't touch, so it is a system function, called inside the same transaction as the change that caused it:
+One routine handles every way someone loses access. It deletes other people's Ping, Saved and Section placement rows, which `ping_app` can't touch, so it is a system function, called inside the same transaction as the change that caused it:
 
-| Case | Pings | Saved | Mutes | Section placement |
-| --- | --- | --- | --- | --- |
-| Leaves a Public channel | kept | kept | dropped | dropped |
-| Leaves, or is removed from, a Private channel | dropped | dropped | dropped | dropped |
-| Channel turns Private (every non-member) | dropped | dropped | dropped | n/a |
-| Deactivated (all Channels) | dropped | dropped | dropped | dropped |
+| Case | Pings | Saved | Section placement |
+| --- | --- | --- | --- |
+| Leaves a Public channel | kept | kept | dropped |
+| Leaves, or is removed from, a Private channel | dropped | dropped | dropped |
+| Channel turns Private (every non-member) | dropped | dropped | n/a |
+| Deactivated (all Channels) | dropped | dropped | dropped |
 
 Deactivation also deletes the person's sessions, promotes a replacement sole Channel admin where needed, and archives any Channel left with no active members.
