@@ -103,7 +103,6 @@ function ChannelSkeleton({ tab }: { tab: ChannelTab }) {
           </div>
           {/* + New Thread shows on the Threads tab only. */}
           {tab === 'threads' ? <ButtonSkeleton width="w-32" /> : null}
-          <ButtonSkeleton width="w-20" />
           <ButtonSkeleton width="w-24 max-md:w-10" />
         </div>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4">
