@@ -231,6 +231,66 @@ describe('Ping routes and the Pings other routes make', () => {
       await one(react(`${room.base}/threads/${threadId}`), { method: 'PUT' });
       expect(await pingsOf(threadId)).toEqual({ [room.author.id]: 1, [room.two.id]: 1 });
     });
+
+    /** Runs `act` with every Ping insert slowed down, so concurrent requests overlap. */
+    async function withSlowPings<T>(act: () => Promise<T>): Promise<T> {
+      await asOwner(async (query) => {
+        await query(`create function public.slow_ping_insert() returns trigger
+          language plpgsql as $$ begin perform pg_sleep(0.3); return new; end $$`);
+        await query(`create trigger slow_ping_insert before insert on ping
+          for each row execute function public.slow_ping_insert()`);
+      });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        return await act();
+      } finally {
+        logged.mockRestore();
+        await asOwner(async (query) => {
+          await query('drop trigger if exists slow_ping_insert on ping');
+          await query('drop function if exists public.slow_ping_insert()');
+        });
+      }
+    }
+
+    it('never deadlocks with the other author reacting back at the same moment', async () => {
+      const scene = await quietThread();
+      const [author, one, two] = [await as(scene.author), await as(scene.one), await as(scene.two)];
+      // Both authors have an open Ping, which their own reaction will clear.
+      await two(react(scene.responsePath), { method: 'PUT' });
+      const both = await withSlowPings(() =>
+        Promise.all([
+          author(react(scene.responsePath, '🎉'), { method: 'PUT' }),
+          one(react(scene.threadPath, '🎉'), { method: 'PUT' }),
+        ]),
+      );
+      expect(both.map((res) => res.status)).toEqual([200, 200]);
+      // Whoever went second cleared their own Ping and left the other a fresh one.
+      expect(Object.values(await pingsOf(scene.threadId))).toEqual([1]);
+    });
+
+    it.each(['reaction', 'resolve'] as const)(
+      'never deadlocks with the other author resolving at the same moment (%s first)',
+      async (first) => {
+        const scene = await quietThread();
+        const [author, one, two] = [
+          await as(scene.author),
+          await as(scene.one),
+          await as(scene.two),
+        ];
+        await two(react(scene.responsePath), { method: 'PUT' });
+        const requests = {
+          reaction: () => author(react(scene.responsePath, '🎉'), { method: 'PUT' }),
+          resolve: () => one(`${scene.threadPath}/resolved`, { method: 'PUT', body: {} }),
+        };
+        const second = first === 'reaction' ? 'resolve' : 'reaction';
+        const both = await withSlowPings(async () => {
+          const started = requests[first]();
+          await new Promise((done) => setTimeout(done, 100));
+          return Promise.all([started, requests[second]()]);
+        });
+        expect(both.map((res) => res.status)).toEqual([200, 200]);
+      },
+    );
   });
 
   describe('nothing else Pings', () => {

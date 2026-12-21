@@ -12,6 +12,9 @@ import type { Tx } from '../db';
  * `threadResponseId` for a Thread Response, none for a Thread. Returns how many Pings it
  * created or bumped. Nothing here can tell it who to Ping.
  *
+ * Call it before Acknowledging the actor's own Ping: it queues the fan-outs on a Thread, and
+ * a caller already holding its own Ping's row could deadlock with the one ahead of it.
+ *
  * If it fails, the transaction rolls back with it, post or reaction included.
  */
 export async function fanOutPings(

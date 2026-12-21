@@ -30,6 +30,7 @@ import {
 } from '../../permissions/thread';
 import { fanOutPings } from '../../system-actions';
 import {
+  acknowledgePing,
   attachToThread,
   auditAdminChange,
   deleteThread,
@@ -74,6 +75,8 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
           change.resolved ? resolvedMessage(name, change.reason) : reopenedMessage(name),
         );
         await fanOutPings(ctx.tx, { threadId, threadResponseId });
+        // Acknowledges the actor's own Ping, as sending any Thread Response does.
+        await acknowledgePing(ctx, threadId);
       }
       const view = await findThread(ctx, channel, channelId, threadId);
       return view && { view, threadResponseId };

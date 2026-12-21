@@ -26,6 +26,11 @@ CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_re
       RETURN 0;
     END IF;
 
+    -- One fan-out per Thread at a time. Two people reacting to each other would otherwise
+    -- each hold their own Ping (cleared by reacting) and wait for the other's: a deadlock.
+    -- So callers fan out first, then Acknowledge the actor's own Ping.
+    PERFORM pg_advisory_xact_lock(hashtext('ping.fan_out'), hashtext(target_thread_id::text));
+
     IF target_response_id IS NULL THEN
       SELECT t.channel_id, t.created_at = now() INTO target_channel, is_new
         FROM public.thread t

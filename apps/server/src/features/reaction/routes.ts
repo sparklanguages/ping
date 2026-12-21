@@ -46,10 +46,10 @@ export function reactionRoutes({ auth, database }: { auth: Auth; database: Datab
             requireCanReact(ctx.actor, access);
             const target: ReactionTarget = { kind: 'thread', channelId, threadId };
             const added = await addReaction(ctx, target, emoji);
-            // Reacting Acknowledges the Ping, whether to the Thread or one of its Thread Responses.
-            await acknowledgePing(ctx, threadId);
             // A new reaction Pings the author of what it's on.
             if (added) await fanOutPings(ctx.tx, { threadId });
+            // Reacting Acknowledges the Ping, whether to the Thread or one of its Thread Responses.
+            await acknowledgePing(ctx, threadId);
             return { reactions: await reactionsOf(ctx, target) };
           });
           publish({ kind: 'thread.changed', channelId, threadId });
@@ -94,10 +94,10 @@ export function reactionRoutes({ auth, database }: { auth: Auth; database: Datab
             }
             const target: ReactionTarget = { kind: 'thread_response', channelId, threadResponseId };
             const added = await addReaction(ctx, target, emoji);
-            // Reacting Acknowledges the Ping, whether to the Thread or one of its Thread Responses.
-            await acknowledgePing(ctx, threadId);
             // A new reaction Pings the Thread Response's author and whoever started the Thread.
             if (added) await fanOutPings(ctx.tx, { threadId, threadResponseId });
+            // Reacting Acknowledges the Ping, whether to the Thread or one of its Thread Responses.
+            await acknowledgePing(ctx, threadId);
             return { reactions: await reactionsOf(ctx, target) };
           });
           publish({ kind: 'thread_response.changed', channelId, threadId, threadResponseId });
