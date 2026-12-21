@@ -191,6 +191,9 @@ export const channel = pgTable(
       .references(() => staffMember.id),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     archivedBy: uuid('archived_by').references(() => staffMember.id),
+    // The highest Thread number handed out in this Channel. Only the thread_assign_number
+    // trigger moves it, and only forward, so a deleted Thread's number is never reused (0024).
+    lastThreadNumber: integer('last_thread_number').notNull().default(0),
     search: tsvector('search').generatedAlwaysAs(
       sql`to_tsvector('english', name || ' ' || description)`,
     ),
@@ -261,6 +264,11 @@ export const thread = pgTable(
     editedBy: uuid('edited_by').references(() => staffMember.id),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     resolvedBy: uuid('resolved_by').references(() => staffMember.id),
+    // The Thread number, 1, 2, 3… per Channel. The thread_assign_number trigger always sets
+    // it on insert, overwriting anything supplied, so the app never chooses it (0024). The
+    // null default only makes it optional on insert here; the trigger fills it in before
+    // NOT NULL is checked.
+    number: integer('number').notNull().default(sql`null`),
     // Mentions are taken out, so search never matches a person's name (0019).
     search: tsvector('search').generatedAlwaysAs(
       sql`to_tsvector('english', title || ' ' || public.text_without_mentions(body_text, body))`,
@@ -268,6 +276,7 @@ export const thread = pgTable(
   },
   (t) => [
     unique('thread_id_channel_id_unique').on(t.id, t.channelId),
+    unique('thread_channel_id_number_unique').on(t.channelId, t.number),
     index('thread_channel_id_latest_activity_at_idx').on(t.channelId, t.latestActivityAt),
     index('thread_channel_id_created_at_idx').on(t.channelId, t.createdAt),
     index('thread_search_idx').using('gin', t.search),

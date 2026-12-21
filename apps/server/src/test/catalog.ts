@@ -53,6 +53,9 @@ const SECURITY_DEFINER_FUNCTIONS = [
   'fan_out_pings',
   // System function: the losing-access clean-up, called when someone leaves or is removed (#46).
   'clean_up_lost_access',
+  // Trigger: gives each new Thread the next number in its Channel by bumping the Channel's
+  // counter, which ping_app can't update (#217, ADR 0013).
+  'thread_assign_number',
 ];
 
 const APP_ROLES = ['ping_app', 'ping_system', 'ping_reader'];

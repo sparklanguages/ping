@@ -67,6 +67,10 @@ _Avoid_: Folder, category, group
 A sub-topic inside a Channel, started by a post that has a title and a description.
 _Avoid_: Post, seguimiento, ticket
 
+**Thread number**:
+A Thread's number in its Channel, written `#3`: each Channel numbers its Threads 1, 2, 3… in the order they were started, System threads included. "#3" in Front desk and "#3" in Teaching are different Threads. A deleted Thread's number is never reused. Typing "#3" stays plain text: it isn't a link.
+_Avoid_: Ticket number, case number
+
 **System thread**:
 A Thread that Ping itself starts to announce a change to a Channel, such as a new Channel admin or a Public channel turning Private. Nobody can respond as its author.
 _Avoid_: Bot post, automatic message

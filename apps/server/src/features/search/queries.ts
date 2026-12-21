@@ -183,6 +183,7 @@ export async function searchThreads(
         channelId: row.channelId,
         channelName,
         channelIsArchived,
+        number: row.number,
         title: row.title,
         author: row.author,
         createdAt: row.createdAt,

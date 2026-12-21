@@ -9,6 +9,7 @@ import { SEARCH_TEXT_MAX, searchRouteSearch } from '@ping/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { HashIcon, Loader2Icon, LockIcon, SearchIcon } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
+import { ThreadNumber } from '#/components/ThreadNumber';
 import { Button } from '#/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '#/components/ui/dialog';
 import { Kbd } from '#/components/ui/kbd';
@@ -337,6 +338,7 @@ function RowContent({ row, q }: { row: QuickRow; q: string }) {
       return (
         <>
           <span className="min-w-0 flex-1 truncate">
+            <ThreadNumber number={row.thread.number} />
             <Snippet parts={markTitle(row.thread.title, q)} />
           </span>
           <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">

@@ -64,6 +64,7 @@ const thread = (id: string): ThreadSearchResult => ({
   channelId: 'c',
   channelName: 'c',
   channelIsArchived: false,
+  number: 1,
   title: id,
   author: null,
   createdAt: '2026-11-01T00:00:00.000Z',
