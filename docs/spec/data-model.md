@@ -123,7 +123,7 @@ Both tables are visible only to their owner.
 
 ## Attention
 
-Ping, Saved and mute rows belong to one Staff member, and `ping_app` can only touch the current Staff member's own rows. Creating or bumping other people's Pings when someone posts (the fan-out) therefore runs through a system function, called inside the same transaction as the post. If the fan-out fails, the post rolls back with it, so no Ping is ever lost. See [permissions.md](permissions.md#system-functions).
+Ping, Saved and mute rows belong to one Staff member, and `ping_app` can only touch the current Staff member's own rows. Creating or bumping other people's Pings when someone posts or reacts (the fan-out) therefore runs through a system function, called inside the same transaction as the post or reaction. If the fan-out fails, that rolls back with it, so no Ping is ever lost. See [permissions.md](permissions.md#system-functions).
 
 **`ping`**
 

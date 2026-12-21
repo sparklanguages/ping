@@ -97,7 +97,7 @@ How the backstop works is recorded in [ADR 0004](../adr/0004-rls-roles-and-staff
 
 Some ordinary requests must touch rows the acting Staff member can't. Those steps are `SECURITY DEFINER` functions, owned by the table owner and called by `ping_app` inside the request's own transaction. The step and the action that caused it commit or roll back together, which two database connections could never do.
 
-- **`fan_out_pings`** creates or bumps other people's Pings for a new Thread, Thread Response or Mention.
+- **`fan_out_pings`** creates or bumps other people's Pings for a new Thread, Thread Response, Mention or reaction. For a reaction, that's only the author of what it's on.
 - **`clean_up_lost_access`** drops other people's Ping, Saved, mute and Section rows when they leave or are removed from a Channel, or when a Channel turns Private (see [data-model.md](data-model.md#the-clean-up-routine)).
 - **`deactivate_staff_member`** runs the Deactivation clean-up, promotes a replacement sole Channel admin, archives Channels left with no active members and starts their System threads, including in Private channels the Admin can't see.
 - **`create_channel`** inserts a Channel and its first Channel admin together.
