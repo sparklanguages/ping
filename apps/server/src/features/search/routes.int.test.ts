@@ -362,6 +362,21 @@ describe('Search', () => {
       expect(result?.snippet).toEqual([{ text: 'Who covers Friday?', match: false }]);
     });
 
+    it('carries the Thread number in its Channel', async () => {
+      const word = unique();
+      const { author, channel } = await publicChannel();
+      await insertThread({ channelId: channel.id, authorId: author.id });
+      const second = await insertThread({
+        channelId: channel.id,
+        authorId: author.id,
+        title: `${word} timetable`,
+      });
+      const { threads } = await as(await createStaffMember());
+      expect((await threads({ q: word })).threads.map((t) => [t.id, t.number])).toEqual([
+        [second.id, 2],
+      ]);
+    });
+
     it('sorts by Latest activity, newest first, and marks Archived channels', async () => {
       const word = unique();
       const { author, channel } = await publicChannel();

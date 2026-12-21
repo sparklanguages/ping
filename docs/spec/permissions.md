@@ -116,6 +116,8 @@ Rules for every system function:
 
 The exact function names can change in the build. The list of jobs can't grow without a **Permission changes** note in the PR (see [testing.md](testing.md#rules-for-agents)). Recorded in the second amendment to [ADR 0004](../adr/0004-rls-roles-and-staff-member-table.md).
 
+One `SECURITY DEFINER` function is a trigger, not a system function: **`thread_assign_number`** fires on every insert into `thread`, whoever inserts it, bumps the Channel's `last_thread_number` and gives the Thread that number, overwriting any number the insert supplied ([ADR 0013](../adr/0013-thread-numbers-from-a-channel-counter.md)). It reads no actor and nobody calls it. `ping_app` has no UPDATE on `thread.number` or `channel.last_thread_number`.
+
 ### Identity per request
 
 - Every request runs in one transaction that begins with `set_config('app.staff_id', <id>, true)`. The setting is local to the transaction, which is safe with PgBouncer's transaction mode. A plain `SET` is not.

@@ -169,6 +169,13 @@
       "when": 1797800183978,
       "tag": "0023_unarchive_system_thread",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797806451929,
+      "tag": "0024_thread_number",
+      "breakpoints": true
     }
   ]
 }

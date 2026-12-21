@@ -91,6 +91,8 @@ export type ThreadSearchResult = {
   channelId: string;
   channelName: string;
   channelIsArchived: boolean;
+  /** The Thread number in its Channel, shown as "#3". */
+  number: number;
   title: string;
   author: ThreadAuthor | null;
   createdAt: string;

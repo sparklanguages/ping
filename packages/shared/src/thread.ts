@@ -93,6 +93,8 @@ export type ThreadAuthor = { staffId: string; name: string; isDeactivated: boole
 export type ThreadRow = {
   id: string;
   channelId: string;
+  /** The Thread number, 1, 2, 3… in its Channel, shown as "#3". Never reused. */
+  number: number;
   title: string;
   /** The start of the description, as plain text. */
   preview: string;

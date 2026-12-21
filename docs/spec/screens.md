@@ -51,7 +51,8 @@ A Staff member viewing a Public channel they haven't joined sees a **Join** butt
 Each **Thread row** is a white card (flat on the feed once Resolved) showing:
 
 - the author and time, in the short format (see [Times](#baseline-behaviours));
-- the title and a preview of the description;
+- the Thread number and title, such as `#7 Timetable change for January`, with the number in muted text at the title's size (see [Thread number](../../GLOSSARY.md));
+- a preview of the description;
 - the first Attachments;
 - "N Thread Responses · N new", with "N new" in Ping Pink (`--ping`);
 - a Saved marker and an "@You" marker when they apply;
@@ -67,7 +68,7 @@ The **Members** tab lists members, marks Channel admins, and shows Deactivated m
 - Its header holds the Acknowledge buttons (mark read, react, Save) and, on an open Thread, Resolve when allowed.
 - Resolve opens a dialog, "Resolve this Thread?", which says resolving closes it for everyone and Pings everyone following it. It has an optional "Why is it resolved?" field. Confirming resolves the Thread and posts the "Resolved by <name>" Thread Response.
 - A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with the time in the long format, and Reopen when allowed. Reopen happens at once and posts "Reopened by <name>". Above the composer, a note says a Thread Response won't reopen it.
-- Then the Thread itself, its Thread Responses (each byline in the long format, so the order and timing of answers is clear), a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
+- Then the Thread itself, its title led by its number (`#7`) in muted text one step smaller than the title, its Thread Responses (each byline in the long format, so the order and timing of answers is clear), a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
 - Opening a Thread never clears its Ping.
 - **The "N new" divider** sits above the Thread Responses from the moment your Ping began, and N counts the Thread Responses under it.
 - **What's new is tinted.** Every Thread Response under the divider has a light Ping Pink tint. When your Ping began with the Thread itself, the Thread is tinted too. The tint stays until you Acknowledge the Thread (mark read, react, Save, or send a Thread Response); scrolling past it or reopening the Thread doesn't clear it. The divider and its count carry the same news without colour.
@@ -121,7 +122,7 @@ Reached from the avatar menu, for Admins only:
 - Esc or clicking outside closes it, and focus returns to the search bar. It reopens with your last text selected, so typing replaces it and Enter re-runs it; a page reload clears it.
 - With nothing typed it shows only the input and the key hints (↵ all results, esc close). It has no filter chips.
 - About 150 ms after the last key it shows, in order: **All results for "X"** (↵, highlighted by default); **Only in #channel** (⇧↵), only when opened from a Channel or one of its Threads, and while it's highlighted the list shows only that Channel's Threads; up to 3 **Channels**; and up to 5 **Threads**. The previous results stay until the new ones arrive, with a spinner in the input.
-- A Thread row shows its title, `#channel` and a muted "Resolved" when it applies. A Channel row shows `#name`, a lock for Private and an "Archived" badge. Matched words are marked in Thread titles only; there are no snippets.
+- A Thread row shows its number and title (`#7 Timetable change for January`, the number muted), `#channel` and a muted "Resolved" when it applies. A Channel row shows `#name`, a lock for Private and an "Archived" badge. Matched words are marked in Thread titles only; there are no snippets.
 - When nothing matches, the two action rows stay, with "No Channels or Threads match" below them.
 - The arrow keys move between rows, and Enter opens the highlighted one. A Channel row opens the Channel; a Thread row opens the Thread, scrolled to the matched Thread Response. Back returns to where you were.
 
@@ -130,7 +131,7 @@ Reached from the avatar menu, for Admins only:
 - **All results**, or Enter, opens the search screen (`/search?q=…`) as a new history entry. **Only in #channel** opens it with In set to that Channel, on the Threads tab, with Status All.
 - Browser Back, or the × on the screen, returns to the Channel or Thread you came from (Home when there is none). Typing, tabs and chips on the screen replace the history entry, and on the screen itself the search bar edits its text in place, with no dialog.
 - Filter chips: **In: #channel** (suggested when you came from a Channel), **From: person**, and **Status** (All by default, Open, Resolved).
-- Results have **All**, **Channels** and **Threads** tabs. Archived channels carry an "Archived" badge. Opening a Thread Response match scrolls to that Thread Response.
+- Results have **All**, **Channels** and **Threads** tabs. A Thread result shows its number before its title, muted, as a Thread row does. Searching by number isn't supported. Archived channels carry an "Archived" badge. Opening a Thread Response match scrolls to that Thread Response.
 
 The rules behind search are in [product.md](product.md#search).
 

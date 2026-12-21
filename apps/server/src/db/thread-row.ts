@@ -28,6 +28,7 @@ import {
 export const threadRowColumns = (actorId: string) => ({
   id: thread.id,
   channelId: thread.channelId,
+  number: thread.number,
   title: thread.title,
   isSystem: thread.isSystem,
   createdAt: thread.createdAt,
@@ -71,6 +72,7 @@ export const threadPreviewSql = sql<string>`left(regexp_replace(${thread.bodyTex
 export type ThreadRowColumns = {
   id: string;
   channelId: string;
+  number: number;
   title: string;
   isSystem: boolean;
   createdAt: Date;
