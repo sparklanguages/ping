@@ -210,6 +210,7 @@ The shell is a two-row grid: a 44px top bar across the full width, then the side
 - **Phone (below 768px):** no inset. The sidebar is the home screen at full width with 40px rows. Opening a Channel replaces it, and the Channel bar shows a "‹ Channels" link back. Search sits behind an icon. Buttons grow to 40px tall for touch.
 - **Rhythm:** Tailwind's 4px scale. Common steps are 8px inside controls, 12–16px between fields, 16–20px of side padding in the main area (16px on a phone), and 24px of padding in dialogs and cards.
 - **Thread panel (#38):** opens on the right of the Channel view, resizable the same way as the sidebar: a focusable drag handle (arrow keys, double-click to reset) and a width kept in this browser. Copy `SidebarResizeHandle`, not shadcn's `Resizable`.
+- **Expanded Thread (#211):** on a laptop the Thread panel can expand into a modal over the whole app, sidebar included: the Modal backdrop and shadow, 14px corners, 40px in from the window edges and at most 64rem wide. Its content keeps to a 46rem reading column, centred, while the header and the scroll area span the modal. `SidePanel` draws both frames, a `<section>` or a Dialog from `components/ui/dialog.tsx`, and renders the Thread once into an element that moves between them, so switching keeps the composer's draft, its Attachments, the scroll position and focus. The Thread's own dialogs and menus stack above it with their own backdrop. Not on a phone, where the panel already fills the screen.
 
 ## Elevation & Depth
 
@@ -217,7 +218,7 @@ Flat by default. Chrome, panel and feed separate by tone alone: the navy frame, 
 
 ### Shadow Vocabulary
 - **Float** (`shadow-lg`, Tailwind's two-layer large shadow, plus a 1px ring at 5% foreground): dropdown menus and popovers.
-- **Modal** (`shadow-xl` with the same ring, over a 50% black backdrop with no blur): dialogs.
+- **Modal** (`shadow-xl` with the same ring, over a 50% black backdrop with no blur): dialogs and the expanded Thread.
 - **Card on chrome** (`shadow-lg`): the sign-in card, the only card that sits directly on the navy.
 
 ### Named Rules

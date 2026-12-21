@@ -1,4 +1,4 @@
-import type { ThreadView } from '@ping/shared';
+import type { ChannelView, ThreadView } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
 import {
   BellIcon,
@@ -6,15 +6,19 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   CircleCheckIcon,
+  LockIcon,
+  Maximize2Icon,
+  Minimize2Icon,
   RotateCcwIcon,
   XIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { RichTextView } from '#/components/rich-text/RichTextView';
 import { SidePanel } from '#/components/SidePanel';
 import { ThreadNumber } from '#/components/ThreadNumber';
 import { Button, buttonVariants } from '#/components/ui/button';
-import { ButtonSkeleton, ThreadPanelSkeleton } from '#/components/ViewSkeletons';
+import { ButtonSkeleton, SkeletonLine, ThreadPanelSkeleton } from '#/components/ViewSkeletons';
+import { useLaptop } from '#/lib/use-laptop';
 import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { NotFound } from '../../components/NotFound';
@@ -38,32 +42,133 @@ import { Reactions } from './Reactions';
 import { ResolveThreadDialog } from './ResolveThreadDialog';
 import { SaveButton } from './SaveButton';
 import { ThreadResponseComposer, ThreadResponseList } from './ThreadResponses';
+import { readThreadViewMode, saveThreadViewMode, type ThreadViewMode } from './view-mode';
 import { isAtBottom, openAtResponseId, whatsNew } from './whats-new';
 
+/** What the Thread header shows of its Channel. */
+type ThreadChannelHeading = Pick<ChannelView, 'name' | 'visibility'>;
+
 /**
- * The Thread view: a side panel on the right of the Channel view on a laptop, full
- * screen on a phone (screens.md › Thread view). The Thread, its Thread Responses, and the
- * composer at the bottom for members. Its "N new" divider marks what's new since the viewer's Ping began.
+ * The Thread view: a side panel on the right of the Channel view on a laptop, or expanded
+ * into a modal over the whole app, and full screen on a phone (screens.md › Thread view).
+ * The Thread, its Thread Responses, and the composer at the bottom for members. Its "N
+ * new" divider marks what's new since the viewer's Ping began. The mode is kept in this
+ * browser; the router keys this by Thread, so each Thread opened reads it afresh.
  */
 export function ThreadPanel({
   channelId,
   threadId,
   scrollToResponseId,
+  channel,
 }: {
   channelId: string;
   threadId: string;
   /** A Thread Response to scroll to, when a search result opened the Thread. */
   scrollToResponseId?: string | undefined;
+  /** The Channel's name and visibility for the header, once the Channel view has them. */
+  channel: ThreadChannelHeading | undefined;
 }) {
   const thread = useThread(channelId, threadId);
+  const laptop = useLaptop();
+  const [mode, setMode] = useState(readThreadViewMode);
+  // A phone has no modal: the panel already fills the screen there.
+  const shown: ThreadViewMode = laptop ? mode : 'panel';
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
+  function changeMode(next: ThreadViewMode) {
+    saveThreadViewMode(next);
+    setMode(next);
+  }
+  const toggle =
+    shown === 'modal'
+      ? { label: 'Collapse Thread', Icon: Minimize2Icon, next: 'panel' as const }
+      : { label: 'Expand Thread', Icon: Maximize2Icon, next: 'modal' as const };
+  return (
+    <SidePanel
+      label={thread.data?.title ?? 'Thread'}
+      mode={shown}
+      initialFocus={toggleRef}
+      onCollapse={() => {
+        changeMode('panel');
+        // The same button, now Expand.
+        toggleRef.current?.focus();
+      }}
+    >
+      <ThreadContent
+        channelId={channelId}
+        threadId={threadId}
+        scrollToResponseId={scrollToResponseId}
+        channel={channel}
+        thread={thread}
+        modeToggle={
+          <Button
+            ref={toggleRef}
+            variant="ghost"
+            size="icon-sm"
+            className="max-md:hidden"
+            aria-label={toggle.label}
+            title={toggle.label}
+            onClick={() => changeMode(toggle.next)}
+          >
+            <toggle.Icon aria-hidden="true" />
+          </Button>
+        }
+      />
+    </SidePanel>
+  );
+}
+
+/** The Channel the Thread is in, as plain text: `# Owners` and a lock for a Private channel. */
+function ThreadChannel({ channel }: { channel: ThreadChannelHeading | undefined }) {
+  if (!channel) {
+    return (
+      <div aria-hidden="true" className="max-md:hidden">
+        <SkeletonLine className="text-small" width="w-28" />
+      </div>
+    );
+  }
+  return (
+    <p className="flex min-w-0 items-center gap-1 text-small font-semibold text-muted-foreground max-md:hidden">
+      <span className="truncate">
+        <span aria-hidden="true"># </span>
+        {channel.name}
+      </span>
+      {channel.visibility === 'private' ? (
+        <>
+          <LockIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="sr-only">, Private</span>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
+/**
+ * The Thread view's header, Resolved strip and body, the same in the side panel and the
+ * modal. `modeToggle` is the Expand or Collapse button.
+ */
+function ThreadContent({
+  channelId,
+  threadId,
+  scrollToResponseId,
+  channel,
+  thread,
+  modeToggle,
+}: {
+  channelId: string;
+  threadId: string;
+  scrollToResponseId: string | undefined;
+  channel: ThreadChannelHeading | undefined;
+  thread: ReturnType<typeof useThread>;
+  modeToggle: ReactNode;
+}) {
   const markRead = useMarkRead();
   const reopen = useReopenThread(channelId, threadId);
   const [resolving, setResolving] = useState(false);
-  const title = thread.data?.title ?? 'Thread';
   return (
-    <SidePanel label={title}>
-      {/* Wraps on a phone: the Thread's controls drop under the way back when they don't fit. */}
-      <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-5">
+    <>
+      {/* Wraps on a phone: the Thread's controls drop under the way back when they don't fit.
+          A container, so a narrow panel shows Save and Mute as icons. */}
+      <header className="@container flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-5">
         {/* Phone: the panel covers the Channel, so the way back says where it goes. */}
         <Link
           to="/channels/$channelId"
@@ -73,8 +178,8 @@ export function ThreadPanel({
           <ChevronLeftIcon aria-hidden="true" />
           Back to Channel
         </Link>
-        <span className="text-small font-semibold text-muted-foreground max-md:hidden">Thread</span>
-        <div className="ml-auto flex items-center gap-2">
+        <ThreadChannel channel={channel} />
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {thread.data ? (
             <ThreadAttention thread={thread.data} />
           ) : thread.isPending ? (
@@ -102,6 +207,7 @@ export function ThreadPanel({
               Resolve
             </Button>
           ) : null}
+          {modeToggle}
           <Link
             to="/channels/$channelId"
             params={{ channelId }}
@@ -147,7 +253,7 @@ export function ThreadPanel({
       ) : (
         <ThreadBody thread={thread.data} scrollToResponseId={scrollToResponseId} />
       )}
-    </SidePanel>
+    </>
   );
 }
 
@@ -196,18 +302,18 @@ function ResolvedStrip({
 }
 
 /**
- * Save and Mute for the open Thread. On a phone they show only their icons, so the
- * header fits.
+ * Save and Mute for the open Thread. On a phone, or in a panel under 32rem, they show
+ * only their icons, so the header fits.
  */
 function ThreadAttention({ thread }: { thread: ThreadView }) {
   const mute = useMuteThread(thread.channelId, thread.id);
   return (
     <>
-      <SaveButton thread={thread} className="max-md:[&>span]:sr-only" />
+      <SaveButton thread={thread} className="max-md:[&>span]:sr-only @max-lg:[&>span]:sr-only" />
       <Button
         variant="ghost"
         size="sm"
-        className="max-md:[&>span]:sr-only"
+        className="max-md:[&>span]:sr-only @max-lg:[&>span]:sr-only"
         aria-pressed={thread.isMuted}
         title={
           thread.isMuted
@@ -280,68 +386,73 @@ function ThreadBody({
         }}
         className="min-h-0 flex-1 overflow-auto px-4 py-4 md:px-5"
       >
-        {/* A Thread new to the viewer is tinted, like the new Thread Responses under it. */}
-        <article
-          data-new={news.threadIsNew ? '' : undefined}
-          className={cn(news.threadIsNew && '-mx-2 rounded-lg bg-ping/5 px-2 py-1.5')}
-        >
-          <div className="flex items-center gap-2">
-            <Byline author={thread.author} at={thread.createdAt} />
-            <EditedMark edited={thread.edited} />
-            <div className="ml-auto">
-              <ContentMenu label="Thread actions">
-                <ContentMenuCopyLink channelId={thread.channelId} threadId={thread.id} />
-                {thread.canEdit || thread.canDelete ? <ContentMenuSeparator /> : null}
-                {thread.canEdit ? <ContentMenuEdit onClick={() => setDialog('edit')} /> : null}
-                {thread.canDelete ? (
-                  <ContentMenuDelete onClick={() => setDialog('delete')} />
-                ) : null}
-              </ContentMenu>
+        {/* The frame sets the reading column: none in the side panel, 46rem in the modal. */}
+        <div className="mx-auto max-w-(--reading-width)">
+          {/* A Thread new to the viewer is tinted, like the new Thread Responses under it. */}
+          <article
+            data-new={news.threadIsNew ? '' : undefined}
+            className={cn(news.threadIsNew && '-mx-2 rounded-lg bg-ping/5 px-2 py-1.5')}
+          >
+            <div className="flex items-center gap-2">
+              <Byline author={thread.author} at={thread.createdAt} />
+              <EditedMark edited={thread.edited} />
+              <div className="ml-auto">
+                <ContentMenu label="Thread actions">
+                  <ContentMenuCopyLink channelId={thread.channelId} threadId={thread.id} />
+                  {thread.canEdit || thread.canDelete ? <ContentMenuSeparator /> : null}
+                  {thread.canEdit ? <ContentMenuEdit onClick={() => setDialog('edit')} /> : null}
+                  {thread.canDelete ? (
+                    <ContentMenuDelete onClick={() => setDialog('delete')} />
+                  ) : null}
+                </ContentMenu>
+              </div>
             </div>
-          </div>
-          <h2 className="mt-2 text-lg font-bold [overflow-wrap:anywhere]">
-            <ThreadNumber number={thread.number} size="view" />
-            {thread.title}
-          </h2>
-          <RichTextView doc={thread.body} mentionNames={thread.mentionNames} className="mt-2" />
-          <PostAttachments
-            channelId={thread.channelId}
-            threadId={thread.id}
-            attachments={thread.attachments}
-            removed={thread.removedAttachments}
-          />
-          <Reactions
-            channelId={thread.channelId}
-            threadId={thread.id}
-            reactions={thread.reactions}
-            canReact={thread.canReact}
-          />
-        </article>
-        {responses.isError ? (
-          <p className="mt-5 text-destructive" role="alert">
-            {responses.error.message}
-          </p>
-        ) : (
-          <ThreadResponseList
-            channelId={thread.channelId}
-            responses={list}
-            news={news}
-            scrollToId={scrollToResponseId}
-          />
-        )}
+            <h2 className="mt-2 text-lg font-bold [overflow-wrap:anywhere]">
+              <ThreadNumber number={thread.number} size="view" />
+              {thread.title}
+            </h2>
+            <RichTextView doc={thread.body} mentionNames={thread.mentionNames} className="mt-2" />
+            <PostAttachments
+              channelId={thread.channelId}
+              threadId={thread.id}
+              attachments={thread.attachments}
+              removed={thread.removedAttachments}
+            />
+            <Reactions
+              channelId={thread.channelId}
+              threadId={thread.id}
+              reactions={thread.reactions}
+              canReact={thread.canReact}
+            />
+          </article>
+          {responses.isError ? (
+            <p className="mt-5 text-destructive" role="alert">
+              {responses.error.message}
+            </p>
+          ) : (
+            <ThreadResponseList
+              channelId={thread.channelId}
+              responses={list}
+              news={news}
+              scrollToId={scrollToResponseId}
+            />
+          )}
+        </div>
       </div>
       {thread.canRespond && staffMemberId ? (
         <div className="max-h-[50%] shrink-0 overflow-auto border-t px-4 py-3 md:px-5">
-          {thread.resolvedAt ? (
-            <p className="mb-2 text-small text-muted-foreground">
-              This Thread is Resolved. Your Thread Response won’t reopen it.
-            </p>
-          ) : null}
-          <ThreadResponseComposer
-            channelId={thread.channelId}
-            threadId={thread.id}
-            staffMemberId={staffMemberId}
-          />
+          <div className="mx-auto max-w-(--reading-width)">
+            {thread.resolvedAt ? (
+              <p className="mb-2 text-small text-muted-foreground">
+                This Thread is Resolved. Your Thread Response won’t reopen it.
+              </p>
+            ) : null}
+            <ThreadResponseComposer
+              channelId={thread.channelId}
+              threadId={thread.id}
+              staffMemberId={staffMemberId}
+            />
+          </div>
         </div>
       ) : null}
       {dialog === 'edit' ? (

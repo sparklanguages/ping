@@ -27,7 +27,11 @@ async function sendResponses(page: Page, threadId: string, texts: string[]): Pro
 
 /** The Thread view's scroll container: the Thread's own article sits in it. */
 function scroller(panel: Locator): Locator {
-  return panel.getByRole('article').first().locator('..');
+  // The scroll area around the Thread, whatever wraps the article inside it.
+  return panel
+    .getByRole('article')
+    .first()
+    .locator('xpath=ancestor::div[contains(@class, "overflow-auto")][1]');
 }
 
 function scrollTop(panel: Locator): Promise<number> {

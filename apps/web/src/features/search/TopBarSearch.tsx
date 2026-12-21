@@ -113,9 +113,11 @@ export function TopBarSearch() {
         channelId={channelId}
         onTextChange={setText}
         onClose={() => setDialog((current) => ({ ...current, open: false }))}
-        returnFocus={() =>
-          barRef.current?.offsetParent ? barRef.current : (iconRef.current ?? null)
-        }
+        returnFocus={() => {
+          const target = barRef.current?.offsetParent ? barRef.current : iconRef.current;
+          // Hidden under a modal (an expanded Thread): focus goes back where it was in the modal.
+          return target?.closest('[aria-hidden="true"]') ? null : (target ?? null);
+        }}
       />
     </>
   );
