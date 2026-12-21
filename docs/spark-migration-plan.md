@@ -73,9 +73,9 @@ Two things follow from this:
      - A and AAAA records for both hostnames;
      - the email provider's DKIM records;
      - SPF and DMARC on `ping.sparklanguages.com`.
-   - **The only planned later visit** is moving DMARC to `p=quarantine` a few weeks after go-live.
+   - **The only planned later visit** is moving DMARC to `p=quarantine` and removing `rua`. Decided 2026-12-21 not to wait for weeks of reports: Gmail's first report showed only Resend, all passing.
    - **Check before relying on it** that WordPress.com's DNS editor accepts every record type and name needed (A, AAAA, CNAME and TXT on `ping.` and `staging.ping.`).
-   - **Cloudflare is now for R2 only.** DMARC reports (`rua`) go to a mailbox, not Cloudflare DMARC Management.
+   - **Cloudflare is now for R2 only.** DMARC aggregate reports (`rua`) are turned off, not sent to a mailbox or Cloudflare DMARC Management.
 4. **Repo visibility and the GitHub plan.** **Decided (2026-12-16): private, on GitHub Team, $4 a month, with Patrick's personal account as the only owner and the only seat.** A private repo on Free would lose environment secrets, the rule that only `master` can deploy, and the ruleset (GitHub docs, read 2026-12-12). Team keeps all three.
    - **Why one seat.** On Team, every person with access to a private repo uses a paid seat, outside collaborators included (GitHub docs, read 2026-12-16). A shared Spark owner plus Patrick's account would be $8. Patrick develops from his own account, and switching `gh` accounts all day isn't workable.
    - **Accepted risk.** If Patrick becomes unreachable without warning, nobody at Spark can get into GitHub. That's the one exception to the go-live item "a second person can reach every account". The running app, the database and every other account stay reachable through the vault.

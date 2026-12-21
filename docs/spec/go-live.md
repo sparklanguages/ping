@@ -47,7 +47,7 @@ The pilot runs after [Phase 4](https://github.com/sparklanguages/ping/issues/25)
 ## Email
 
 - [ ] A test invite sent to a real Spark address reaches the inbox. The move does this in Phase 5. If it doesn't, ask Spark's IT to allowlist the sender.
-- [ ] After 2–4 weeks of clean DMARC reports, move `ping.sparklanguages.com` to `p=quarantine` at WordPress.com (a code from Doug).
+- [ ] Change `_dmarc.ping` to `v=DMARC1; p=quarantine;` (no `rua`) at WordPress.com (a code from Doug). Gmail's first DMARC report (2026-12-20) showed only Resend sending, with DKIM, SPF and DMARC all passing, so the planned 2–4 weeks of reports were dropped.
 
 ## Sources
 
