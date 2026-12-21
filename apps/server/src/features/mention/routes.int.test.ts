@@ -192,6 +192,26 @@ describe('Mentions', () => {
       expect(await pingCountFor(added, started.id)).toBe(1);
     });
 
+    it('shows the time of the edit in Pings, on a Thread that has been quiet since', async () => {
+      const mentioned = await createStaffMember();
+      const { author, channel, request } = await channelOf('public');
+      const quietSince = '2026-01-12T09:00:00.000Z';
+      const { id } = await insertThread({
+        channelId: channel.id,
+        authorId: author.id,
+        latestActivityAt: new Date(quietSince),
+      });
+      const edit = await request(`/api/channels/${channel.id}/threads/${id}`, {
+        method: 'PATCH',
+        body: { title: 'Heater', body: mentioning(mentioned) },
+      });
+      expect(edit.status).toBe(200);
+      const page = (await (await (await as(mentioned))('/api/pings')).json()) as PingPage;
+      const row = page.threads.find((t) => t.id === id);
+      expect(row?.latestActivityAt).toBe(quietSince);
+      expect(Date.parse(row?.pingLastAt ?? '')).toBeGreaterThan(Date.parse(quietSince));
+    });
+
     it('keeps an existing Mention of someone who has since been Deactivated', async () => {
       const later = await createStaffMember();
       const admin = await createStaffMember({ role: 'admin' });

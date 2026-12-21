@@ -8,8 +8,17 @@ export const listPingsQuery = z.object({
   after: z.uuid({ error: 'That isn’t a Thread.' }).optional(),
 });
 
-/** A Thread row in the Pings view: the same row as a Channel's feed, with the Channel's name. */
-type PingRow = ThreadRow & { channelName: string };
+/** A Thread in the Pings view, with its Channel's name and its Ping's own time. */
+export type PingRow = ThreadRow & {
+  channelName: string;
+  /**
+   * When the Ping last changed: what the view sorts by and shows. It can be later than the
+   * Thread's Latest activity, such as after a Mention added in an edit.
+   * Optional because an open tab can outlive its server: the release before this field
+   * doesn't send it, after a rollback or during a deploy.
+   */
+  pingLastAt?: string;
+};
 
 /** A page of the Staff member's Threads with a Ping, by latest Ping activity, newest first. */
 export type PingPage = {

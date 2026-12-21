@@ -1,11 +1,11 @@
 import { Button } from '#/components/ui/button';
-import { ThreadCardsSkeleton } from '#/components/ViewSkeletons';
+import { PingRowsSkeleton } from '#/components/ViewSkeletons';
 import { usePings } from './api';
-import { ThreadRow } from './ThreadList';
+import { PingRow } from './PingRow';
 
 /**
- * The Pings view: the Threads with a Ping for you, as the same rows a Channel's feed
- * shows, with the Channel name, by latest activity (screens.md › Pings and Saved views).
+ * The Pings view: the Threads with a Ping for you, as slimmer rows than a Channel's feed,
+ * by when each Ping last changed (screens.md › Pings and Saved views).
  */
 export function PingsPage() {
   const pings = usePings();
@@ -14,7 +14,7 @@ export function PingsPage() {
     <div className="min-h-0 flex-1 overflow-auto px-4 py-4 md:px-6">
       <h1 className="mb-3 text-lg font-bold">Pings</h1>
       {pings.isPending ? (
-        <ThreadCardsSkeleton label="Loading Pings" variant="across-channels" />
+        <PingRowsSkeleton label="Loading Pings" />
       ) : pings.isError ? (
         <p className="py-10 text-center text-destructive" role="alert">
           {pings.error.message}
@@ -26,10 +26,10 @@ export function PingsPage() {
         </div>
       ) : (
         <>
-          <ul className="grid gap-2">
+          <ul className="grid gap-1.5">
             {rows.map((thread) => (
               <li key={thread.id}>
-                <ThreadRow thread={thread} open={false} channelName={thread.channelName} />
+                <PingRow thread={thread} />
               </li>
             ))}
           </ul>

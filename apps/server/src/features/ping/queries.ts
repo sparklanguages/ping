@@ -60,6 +60,7 @@ export async function listPings(
       ...threadRowColumns(actor.staffId),
       preview: threadPreviewSql,
       channelName: channel.name,
+      pingLastAt: ping.lastAt,
       visibility: channel.visibility,
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
@@ -78,11 +79,14 @@ export async function listPings(
     .limit(THREAD_PAGE_SIZE + 1);
   const page = rows.slice(0, THREAD_PAGE_SIZE);
   return {
-    threads: page.map(({ preview, channelName, visibility, isMember, isArchived, ...row }) => ({
-      ...toThreadRow(row, canReact(actor, { visibility, isMember, isArchived }).allow),
-      preview,
-      channelName,
-    })),
+    threads: page.map(
+      ({ preview, channelName, pingLastAt, visibility, isMember, isArchived, ...row }) => ({
+        ...toThreadRow(row, canReact(actor, { visibility, isMember, isArchived }).allow),
+        preview,
+        channelName,
+        pingLastAt: pingLastAt.toISOString(),
+      }),
+    ),
     nextCursor: rows.length > THREAD_PAGE_SIZE ? (page.at(-1)?.id ?? null) : null,
   };
 }

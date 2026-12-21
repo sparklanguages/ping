@@ -85,7 +85,7 @@ These are implementation-level choices the tickets didn't make. The spec propose
 - **Live updates** also carry edits, deletions, membership changes and Channel changes, so open screens stay correct.
 - **Sessions** use Better Auth's default lifetime (7 days, refreshed while in use).
 - **Times** are shown in the viewer's browser time zone.
-- **Pings and Saved lists** are ordered newest first: Pings by their latest activity, Saved by when the Thread was saved.
+- **Pings and Saved lists** are ordered newest first: Pings by when each last changed, Saved by when the Thread was saved.
 
 ## Changes from the plan review
 

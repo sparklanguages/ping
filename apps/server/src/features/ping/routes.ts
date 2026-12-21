@@ -25,7 +25,7 @@ export function pingRoutes({ auth, database }: Options) {
 
   return (
     new Hono()
-      // The Pings view: Threads with a Ping, as the same Thread rows a Channel shows.
+      // The Pings view: Threads with a Ping, by when each Ping last changed.
       .get('/', signedIn(auth), validate('query', listPingsQuery), async (c) => {
         const { after } = c.req.valid('query');
         const page = await withActorTx(c, (ctx) => {
