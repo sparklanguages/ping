@@ -56,10 +56,17 @@ export function PingRow({ thread }: { thread: PingRowData }) {
           </span>
           <span className="shrink-0">{threadResponseCount(thread.responseCount)}</span>
           <span aria-hidden="true">·</span>
-          <PostedAt at={thread.pingLastAt} format="short" className="shrink-0" />
+          <PostedAt
+            at={thread.pingLastAt ?? thread.latestActivityAt}
+            format="short"
+            className="shrink-0"
+          />
         </div>
       </div>
-      <MarkReadButton thread={thread} className="relative z-10 max-md:col-span-2" />
+      {/* Above the title's link. A disabled button lets clicks through, and this catches them. */}
+      <div className="relative z-10 max-md:col-span-2">
+        <MarkReadButton thread={thread} className="max-md:w-full" />
+      </div>
     </div>
   );
 }

@@ -14,8 +14,10 @@ export type PingRow = ThreadRow & {
   /**
    * When the Ping last changed: what the view sorts by and shows. It can be later than the
    * Thread's Latest activity, such as after a Mention added in an edit.
+   * Optional because an open tab can outlive its server: the release before this field
+   * doesn't send it, after a rollback or during a deploy.
    */
-  pingLastAt: string;
+  pingLastAt?: string;
 };
 
 /** A page of the Staff member's Threads with a Ping, by latest Ping activity, newest first. */

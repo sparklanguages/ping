@@ -44,3 +44,54 @@ test('a Pings row shows what’s new without the author, preview or reactions', 
   await row.click({ position: { x: 6, y: 6 } });
   await expect(laura.getByRole('region', { name: title })).toBeVisible();
 });
+
+test('a second click on Mark read, while the first is still saving, stays in the Pings view', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const title = `Mark read twice ${testInfo.project.name} ${Date.now()}`;
+  await signIn(page, 'jordi.puig@example.com');
+  await startThread(page, title, { channelId: SEED.teaching });
+
+  const laura = await signedInAs(browser, 'laura.gomez@example.com');
+  let save = () => {};
+  const saving = new Promise<void>((resolve) => {
+    save = resolve;
+  });
+  await laura.route('**/threads/*/ping', async (route) => {
+    await saving;
+    await route.continue();
+  });
+  await laura.goto('/pings');
+  const markRead = laura.getByRole('button', { name: `Mark ${title} read` });
+  await markRead.click();
+  await expect(markRead).toBeDisabled();
+  // Forced, because Playwright won't click a disabled button and a person will.
+  await markRead.click({ force: true });
+  save();
+  await expect(markRead).toBeHidden();
+  await expect(laura).toHaveURL(/\/pings$/);
+});
+
+test('a Pings row from a server without the Ping’s time shows the Latest activity', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const title = `Older server ${testInfo.project.name} ${Date.now()}`;
+  await signIn(page, 'jordi.puig@example.com');
+  await startThread(page, title, { channelId: SEED.teaching });
+
+  const laura = await signedInAs(browser, 'laura.gomez@example.com');
+  // The release before pingLastAt, which answers an open tab after a rollback.
+  await laura.route(/\/api\/pings(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { threads: { pingLastAt?: string }[] };
+    for (const thread of body.threads) delete thread.pingLastAt;
+    await route.fulfill({ response, json: body });
+  });
+  await laura.goto('/pings');
+  const row = laura.getByRole('listitem').filter({ hasText: title });
+  await expect(row.getByRole('time')).toHaveText(/^\d{2}:\d{2}$/);
+  // A live update can refetch the list as the test ends.
+  await laura.unrouteAll({ behavior: 'ignoreErrors' });
+});
