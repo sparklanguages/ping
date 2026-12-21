@@ -119,8 +119,10 @@ export function ThreadRow({
     <div
       // A Resolved thread drops the white card and sits flat on the feed, its title
       // muted, so it reads as finished; its Ping and Mark read keep full strength.
+      // isolate: the z-10 on the row's time and buttons only lifts them over its own link,
+      // never over the sticky Channel header as the row scrolls under it.
       className={cn(
-        'relative rounded-lg border px-4 py-3 transition-colors focus-within:ring-3 focus-within:ring-ring/50',
+        'relative isolate rounded-lg border px-4 py-3 transition-colors focus-within:ring-3 focus-within:ring-ring/50',
         thread.resolvedAt
           ? 'border-border bg-transparent text-foreground hover:bg-card'
           : 'border-transparent bg-card text-card-foreground hover:border-border',
