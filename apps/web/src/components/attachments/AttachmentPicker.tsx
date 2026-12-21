@@ -173,7 +173,7 @@ export function AttachmentPicker({
   const room = ATTACHMENTS_PER_POST_MAX - alreadyAttached - kept;
 
   return (
-    <div className="grid gap-2">
+    <div data-slot="attachment-picker" className="grid gap-2">
       {items.length > 0 ? (
         <ul aria-label="Attachments" className="flex flex-wrap gap-2">
           {items.map((item) => (
@@ -183,7 +183,7 @@ export function AttachmentPicker({
           ))}
         </ul>
       ) : null}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div data-slot="attachment-actions" className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <input
           ref={inputRef}
           id={inputId}
