@@ -98,7 +98,7 @@ How the backstop works is recorded in [ADR 0004](../adr/0004-rls-roles-and-staff
 Some ordinary requests must touch rows the acting Staff member can't. Those steps are `SECURITY DEFINER` functions, owned by the table owner and called by `ping_app` inside the request's own transaction. The step and the action that caused it commit or roll back together, which two database connections could never do.
 
 - **`fan_out_pings`** creates or bumps other people's Pings for a new Thread, Thread Response or Mention.
-- **`clean_up_lost_access`** drops other people's Ping, Saved, mute and Section rows when they leave or are removed from a Channel, or when a Channel turns Private (see [data-model.md](data-model.md#the-clean-up-routine)).
+- **`clean_up_lost_access`** drops other people's Ping, Saved and Section rows when they leave or are removed from a Channel, or when a Channel turns Private (see [data-model.md](data-model.md#the-clean-up-routine)).
 - **`deactivate_staff_member`** runs the Deactivation clean-up, promotes a replacement sole Channel admin, archives Channels left with no active members and starts their System threads, including in Private channels the Admin can't see.
 - **`create_channel`** inserts a Channel and its first Channel admin together.
 - **`make_channel_private`** turns a Public channel Private for one of its Channel admins, starts its System thread and Pings the Channel's other active members for it. Nothing makes a Channel Public.
@@ -136,7 +136,7 @@ Every one of Ping's tables has RLS enabled and forced, with an explicit policy. 
 | `attachment` while pending | Its uploader only. `ping_system` reads and deletes pending ones only (the pending-upload sweeper). |
 | `attachment` removal | Update `removed_at` and `removed_by` only: its uploader, the Channel's admins or a company Admin, in a Channel they can read, on an attached Attachment not yet removed. A restrictive policy records a removal only in the acting Staff member's name, and a trigger stops an attached Attachment moving to another post. |
 | `ping` | Read and delete: the owner's own rows in Channels they can read. Insert and update: none (only the fan-out function). |
-| `saved_thread`, `mute` | Read, insert and delete: the owner's own rows in Channels they can read. Update: none. Clean-up of other people's rows runs through the clean-up function. Nothing reads or writes `mute` any more except the clean-up functions, until [#234](https://github.com/sparklanguages/ping/issues/234) drops it. |
+| `saved_thread` | Read, insert and delete: the owner's own rows in Channels they can read. Update: none. Clean-up of other people's rows runs through the clean-up function. |
 | `section`, `section_channel` | Every command: the owner's own rows only. |
 | `staff_member` | Read: every signed-in Staff member. Insert and update: an Admin only. The policy checks the current Staff member's `role` through a helper function, because a `staff_member` policy that queried `staff_member` directly would recurse, like `channel_member`. Delete: an Admin, for an Invited person only. On their own row an Admin may only demote themself to Member, and only while another active Admin is left, so nobody promotes or Deactivates themself and Spark always keeps an Admin. `ping_app` may update only `role`, `deactivated_at` and `deactivated_by`. |
 | `staff_invite` | Every command: Admins only. Accepting an invite runs as `ping_system`. |

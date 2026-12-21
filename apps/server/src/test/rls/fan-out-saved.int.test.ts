@@ -1,6 +1,5 @@
 // RLS suite: how Saved Threads change the system functions (product.md › Who gets a Ping,
-// › Losing access; data-model.md › The clean-up routine), and how the clean-up still drops
-// what's left in the mute table, which nothing else reads, until #234 drops it.
+// › Losing access; data-model.md › The clean-up routine).
 //
 // Who gets a Ping lives in fan_out_pings, because it reads other people's Saved rows,
 // which ping_app can't. So the who-gets-a-Ping rules are tested here, one case per
@@ -85,7 +84,7 @@ const leaveAndCleanUp = (channelId: string, leaverId: string, actorId = leaverId
     await query('select public.clean_up_lost_access($1)', [channelId]);
   });
 
-/** Every Ping, Saved and mute row of one Staff member in the Channel, read as the owner. */
+/** Every Ping and Saved row of one Staff member in the Channel, read as the owner. */
 function attentionOf(staffId: string, channelId: string) {
   return asOwner(async (query) => {
     const count = async (sql: string) =>
@@ -97,50 +96,30 @@ function attentionOf(staffId: string, channelId: string) {
       saved: await count(
         'select count(*)::int as n from saved_thread where staff_id = $1 and channel_id = $2',
       ),
-      channelMutes: await count(
-        'select count(*)::int as n from mute where staff_id = $1 and channel_id = $2 and thread_id is null',
-      ),
-      threadMutes: await count(
-        'select count(*)::int as n from mute where staff_id = $1 and channel_id = $2 and thread_id is not null',
-      ),
     };
   });
 }
 
-type Setup = { saved?: boolean; channelMute?: boolean; threadMute?: boolean };
-
-/** Puts a Staff member's Saved and mute rows in place, as the owner. */
-function arrange(staff: StaffFixture, channelId: string, threadId: string, setup: Setup) {
-  return asOwner(async (query) => {
-    if (setup.saved) {
-      await query(
-        'insert into saved_thread (staff_id, thread_id, channel_id) values ($1, $2, $3)',
-        [staff.id, threadId, channelId],
-      );
-    }
-    if (setup.channelMute) {
-      await query('insert into mute (staff_id, channel_id) values ($1, $2)', [staff.id, channelId]);
-    }
-    if (setup.threadMute) {
-      await query('insert into mute (staff_id, channel_id, thread_id) values ($1, $2, $3)', [
-        staff.id,
-        channelId,
-        threadId,
-      ]);
-    }
-  });
-}
+/** Saves the Thread for a Staff member, as the owner. */
+const saveFor = (staff: StaffFixture, channelId: string, threadId: string) =>
+  asOwner((query) =>
+    query('insert into saved_thread (staff_id, thread_id, channel_id) values ($1, $2, $3)', [
+      staff.id,
+      threadId,
+      channelId,
+    ]),
+  );
 
 type SceneOptions = {
   visibility?: 'public' | 'private';
   subjectIsMember: boolean;
   subjectDeactivated?: boolean;
-  subject?: Setup;
+  subjectSaved?: boolean;
 };
 
 /**
  * A Channel with an author and a Thread, and one other Staff member, `subject`, set up as
- * the case says: a member or not, Deactivated or not, with Saved and mutes in place.
+ * the case says: a member or not, Deactivated or not, with the Thread Saved or not.
  */
 async function scene(options: SceneOptions) {
   const author = await createStaffMember();
@@ -153,7 +132,7 @@ async function scene(options: SceneOptions) {
     ],
   });
   const thread = await insertThread({ channelId: channel.id, authorId: author.id });
-  await arrange(subject, channel.id, thread.id, options.subject ?? {});
+  if (options.subjectSaved) await saveFor(subject, channel.id, thread.id);
   return { author, subject, channel, thread };
 }
 
@@ -179,37 +158,22 @@ function pingAfterResponse({
 describe('fan_out_pings for a new Thread Response', () => {
   it.each<[string, SceneOptions, number]>([
     ['Pings a member', { subjectIsMember: true }, 1],
-    [
-      // Mute is gone (#218): a row left in the table changes nothing.
-      'Pings a member with an old Channel mute',
-      { subjectIsMember: true, subject: { channelMute: true } },
-      1,
-    ],
-    [
-      'Pings a member with an old Thread mute',
-      { subjectIsMember: true, subject: { threadMute: true } },
-      1,
-    ],
-    [
-      'Pings a member who Saved the Thread, once',
-      { subjectIsMember: true, subject: { saved: true } },
-      1,
-    ],
+    ['Pings a member who Saved the Thread, once', { subjectIsMember: true, subjectSaved: true }, 1],
     [
       'Pings someone who Saved the Thread in a Public channel they aren’t in',
-      { subjectIsMember: false, subject: { saved: true } },
+      { subjectIsMember: false, subjectSaved: true },
       1,
     ],
     ['skips a non-member who hasn’t Saved it', { subjectIsMember: false }, 0],
     [
       'skips a Deactivated Staff member who Saved it',
-      { subjectIsMember: false, subjectDeactivated: true, subject: { saved: true } },
+      { subjectIsMember: false, subjectDeactivated: true, subjectSaved: true },
       0,
     ],
     [
       // clean_up_lost_access removes such a row; the fan-out never relies on that.
       'skips someone who Saved a Thread in a Private channel they aren’t in',
-      { visibility: 'private', subjectIsMember: false, subject: { saved: true } },
+      { visibility: 'private', subjectIsMember: false, subjectSaved: true },
       0,
     ],
   ])('%s', async (_name, options, expected) => {
@@ -218,7 +182,7 @@ describe('fan_out_pings for a new Thread Response', () => {
 
   it('never Pings the author, even when they Saved the Thread', async () => {
     const { author, channel, thread } = await scene({ subjectIsMember: true });
-    await arrange(author, channel.id, thread.id, { saved: true });
+    await saveFor(author, channel.id, thread.id);
     await asPingApp(author.id, async (query) => {
       const responseId = await sendResponse(query, channel.id, thread.id);
       expect(await fanOut(query, thread.id, responseId)).toBe(1);
@@ -242,66 +206,45 @@ describe('fan_out_pings for a new Thread', () => {
 });
 
 describe('clean_up_lost_access', () => {
-  const everything: Setup = { saved: true, channelMute: true, threadMute: true };
-
-  it('keeps Saved and drops mutes when a member leaves a Public channel', async () => {
-    const { subject, channel } = await scene({ subjectIsMember: true, subject: everything });
-    await leaveAndCleanUp(channel.id, subject.id);
-    expect(await attentionOf(subject.id, channel.id)).toMatchObject({
-      saved: 1,
-      channelMutes: 0,
-      threadMutes: 0,
-    });
+  it.each([
+    ['leaves', false],
+    ['is removed from', true],
+  ])('keeps Saved when a member %s a Public channel', async (_how, removed) => {
+    // They can still read every Thread in it.
+    const { author, subject, channel } = await scene({ subjectIsMember: true, subjectSaved: true });
+    await leaveAndCleanUp(channel.id, subject.id, removed ? author.id : subject.id);
+    expect(await attentionOf(subject.id, channel.id)).toMatchObject({ saved: 1 });
   });
 
-  it('drops only the Channel mute of someone removed from a Public channel', async () => {
-    // They can still read every Thread in it; only the Channel mute needs membership.
-    const { author, subject, channel } = await scene({
-      subjectIsMember: true,
-      subject: everything,
-    });
-    await leaveAndCleanUp(channel.id, subject.id, author.id);
-    expect(await attentionOf(subject.id, channel.id)).toMatchObject({
-      saved: 1,
-      channelMutes: 0,
-      threadMutes: 1,
-    });
-  });
-
-  it('keeps a reader’s Thread mute in a Public channel when someone else leaves', async () => {
-    const { subject, channel } = await scene({
-      subjectIsMember: false,
-      subject: { threadMute: true },
-    });
+  it('keeps a reader’s Saved Thread in a Public channel when someone else leaves', async () => {
+    const { subject, channel } = await scene({ subjectIsMember: false, subjectSaved: true });
     const leaver = await createStaffMember();
     await addMember(channel.id, leaver.id);
     await leaveAndCleanUp(channel.id, leaver.id);
-    expect(await attentionOf(subject.id, channel.id)).toMatchObject({ threadMutes: 1 });
+    expect(await attentionOf(subject.id, channel.id)).toMatchObject({ saved: 1 });
   });
 
   it.each([
     ['leaves', false],
     ['is removed from', true],
-  ])('drops Saved and mutes when a member %s a Private channel', async (_how, removed) => {
+  ])('drops Saved when a member %s a Private channel', async (_how, removed) => {
     const { author, subject, channel } = await scene({
       visibility: 'private',
       subjectIsMember: true,
-      subject: everything,
+      subjectSaved: true,
     });
     await leaveAndCleanUp(channel.id, subject.id, removed ? author.id : subject.id);
     expect(await attentionOf(subject.id, channel.id)).toEqual({
       pingCount: 0,
       saved: 0,
-      channelMutes: 0,
-      threadMutes: 0,
     });
   });
 
-  it('keeps the Saved Threads and mutes of someone still in a Private channel', async () => {
+  it('keeps the Saved Threads of someone still in a Private channel', async () => {
     const { author, subject, channel } = await scene({
       visibility: 'private',
       subjectIsMember: true,
-      subject: everything,
+      subjectSaved: true,
     });
     const leaver = await createStaffMember();
     await addMember(channel.id, leaver.id);
@@ -309,8 +252,6 @@ describe('clean_up_lost_access', () => {
     expect(await attentionOf(subject.id, channel.id)).toEqual({
       pingCount: 0,
       saved: 1,
-      channelMutes: 1,
-      threadMutes: 1,
     });
   });
 
@@ -318,7 +259,7 @@ describe('clean_up_lost_access', () => {
     const { subject, channel } = await scene({
       visibility: 'private',
       subjectIsMember: true,
-      subject: everything,
+      subjectSaved: true,
     });
     await asOwnerActingAs(null, async (query) => {
       await query('delete from channel_member where channel_id = $1 and staff_id = $2', [
@@ -329,18 +270,16 @@ describe('clean_up_lost_access', () => {
     });
     expect(await attentionOf(subject.id, channel.id)).toMatchObject({
       saved: 1,
-      channelMutes: 1,
-      threadMutes: 1,
     });
   });
 });
 
 describe('deactivate_staff_member', () => {
-  it('drops the Deactivated Staff member’s Saved Threads and mutes', async () => {
+  it('drops the Deactivated Staff member’s Saved Threads', async () => {
     const admin = await createStaffMember({ role: 'admin' });
     const { subject, channel } = await scene({
       subjectIsMember: true,
-      subject: { saved: true, channelMute: true, threadMute: true },
+      subjectSaved: true,
     });
     await asOwnerActingAs(admin.id, async (query) => {
       await query(
@@ -352,8 +291,6 @@ describe('deactivate_staff_member', () => {
     expect(await attentionOf(subject.id, channel.id)).toEqual({
       pingCount: 0,
       saved: 0,
-      channelMutes: 0,
-      threadMutes: 0,
     });
   });
 });
