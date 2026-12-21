@@ -227,7 +227,7 @@ function Toolbar({ editor }: { editor: Editor }) {
   const [linking, setLinking] = useState(false);
 
   return (
-    <div className="border-b">
+    <div data-slot="rich-text-toolbar" className="border-b">
       <div
         role="toolbar"
         aria-label="Formatting"

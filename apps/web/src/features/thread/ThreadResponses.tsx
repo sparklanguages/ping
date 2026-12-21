@@ -256,6 +256,21 @@ function EditThreadResponseForm({
 }
 
 /**
+ * The resting composer on a phone: one line of the editor with Send beside it, plus any
+ * Attachments already picked. Hidden with CSS, never unmounted, so nothing written or
+ * attached is lost.
+ */
+const RESTING = [
+  'max-md:grid-cols-[minmax(0,1fr)_auto] max-md:[&>*]:col-span-2',
+  'max-md:[&>*:first-child]:col-span-1 max-md:[&>*:last-child]:col-span-1 max-md:[&>*:last-child]:col-start-2 max-md:[&>*:last-child]:row-start-1',
+  'max-md:[&_[data-slot=field-label]]:sr-only max-md:[&_[data-slot=rich-text-toolbar]]:hidden max-md:[&_[role=listbox]]:hidden',
+  'max-md:[&_.tiptap]:max-h-10 max-md:[&_.tiptap]:min-h-10 max-md:[&_.tiptap]:overflow-hidden',
+  // The hidden label's words, shown in the editor while it's empty.
+  "max-md:[&_.tiptap:has(>p:only-child>br.ProseMirror-trailingBreak:only-child)]:before:absolute max-md:[&_.tiptap:has(>p:only-child>br.ProseMirror-trailingBreak:only-child)]:before:text-muted-foreground max-md:[&_.tiptap:has(>p:only-child>br.ProseMirror-trailingBreak:only-child)]:before:content-['Thread_Response']",
+  'max-md:[&_[data-slot=attachment-actions]]:hidden max-md:[&>[data-slot=field]:has([data-slot=attachment-picker]):not(:has(li,[data-slot=field-error]))]:hidden',
+].join(' ');
+
+/**
  * The composer at the bottom of a Thread (screens.md › Composer). It keeps one unsent
  * draft per Thread in this browser until it's sent or emptied. After sending, it starts
  * again empty.
@@ -264,10 +279,15 @@ export function ThreadResponseComposer({
   channelId,
   threadId,
   staffMemberId,
+  resting,
+  onSent,
 }: {
   channelId: string;
   threadId: string;
   staffMemberId: string;
+  /** Not in use: on a phone it folds to one line. A laptop shows it in full either way. */
+  resting: boolean;
+  onSent(): void;
 }) {
   // The editor takes its document once, so a fresh one follows each send.
   const [round, setRound] = useState(0);
@@ -277,7 +297,11 @@ export function ThreadResponseComposer({
       channelId={channelId}
       threadId={threadId}
       draft={draftKey(staffMemberId, 'thread-response', threadId)}
-      onSent={() => setRound((n) => n + 1)}
+      resting={resting}
+      onSent={() => {
+        setRound((n) => n + 1);
+        onSent();
+      }}
     />
   );
 }
@@ -293,11 +317,13 @@ function ComposerForm({
   channelId,
   threadId,
   draft,
+  resting,
   onSent,
 }: {
   channelId: string;
   threadId: string;
   draft: string;
+  resting: boolean;
   onSent(): void;
 }) {
   const send = useSendThreadResponse(channelId, threadId);
@@ -343,7 +369,7 @@ function ComposerForm({
   });
   return (
     <form.AppForm>
-      <form.Form className="grid gap-2">
+      <form.Form className={cn('grid gap-2', resting && RESTING)}>
         <form.AppField name="body">
           {(field) => (
             <field.RichTextField label="Thread Response" mentionCandidates={mentionCandidates} />
