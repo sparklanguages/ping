@@ -12,12 +12,13 @@ import { Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
+import { lockThread } from '../../db/lock-thread';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import { requireCanAttach } from '../../permissions/attachment';
 import { requireCanMentionEach } from '../../permissions/mention';
-import { requireCanReadThreads } from '../../permissions/thread';
+import { requireCanAddInEdit, requireCanReadThreads } from '../../permissions/thread';
 import {
   requireCanDeleteThreadResponse,
   requireCanEditThreadResponse,
@@ -56,8 +57,8 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
         return c.json(list);
       })
 
-      // Send a Thread Response: Channel members only, not in an Archived channel. It
-      // moves the Thread's Latest activity forward.
+      // Send a Thread Response: Channel members only, not in an Archived channel or
+      // on a Resolved thread. It moves the Thread's Latest activity forward.
       .post(
         '/',
         signedIn(auth),
@@ -69,7 +70,9 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
           const sent = await withActorTx(c, async (ctx) => {
             const access = await findResponseChannel(ctx, channelId, threadId);
             if (!access) throw new NotFoundError();
-            requireCanSendThreadResponse(ctx.actor, access);
+            const state = await lockThread(ctx.tx, threadId);
+            if (!state) throw new NotFoundError();
+            requireCanSendThreadResponse(ctx.actor, access, state);
             const mentions = await planResponseMentions(ctx, channelId, undefined, body);
             requireCanMentionEach(ctx.actor, access, mentions);
             requireCanAttach(await planResponseAttachments(ctx, undefined, attachmentIds));
@@ -97,7 +100,8 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
       )
 
       // Edit a Thread Response: its author, or a company Admin in a Channel they can read.
-      // A deleted one is gone, so it answers 404.
+      // A deleted one is gone, so it answers 404. On a Resolved thread it adds no Mention or
+      // Attachment.
       .patch(
         '/:threadResponseId',
         signedIn(auth),
@@ -113,7 +117,13 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
             const response = await findLiveResponseAuthor(ctx, threadId, threadResponseId);
             if (!response) throw new NotFoundError();
             requireCanEditThreadResponse(ctx.actor, access, response);
+            const state = await lockThread(ctx.tx, threadId);
+            if (!state) throw new NotFoundError();
             const mentions = await planResponseMentions(ctx, channelId, threadResponseId, body);
+            requireCanAddInEdit(state, {
+              mentions: mentions.changes.added.length,
+              attachments: attachmentIds.length,
+            });
             requireCanMentionEach(ctx.actor, access, mentions);
             requireCanAttach(await planResponseAttachments(ctx, threadResponseId, attachmentIds));
             await editThreadResponse(ctx, threadResponseId, body);

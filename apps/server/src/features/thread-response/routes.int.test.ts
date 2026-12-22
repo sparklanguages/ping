@@ -1,12 +1,14 @@
 // The Thread Response routes through the real app: what they answer, beyond the
 // permission matrix's allow and deny statuses.
 import { randomUUID } from 'node:crypto';
-import type { ThreadResponseView } from '@ping/shared';
+import type { ThreadResponseView, ThreadView } from '@ping/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   asOwner,
   createStaffMember,
+  insertAttachment,
   insertChannel,
+  insertMention,
   insertThread,
   insertThreadResponse,
   type StaffFixture,
@@ -17,6 +19,29 @@ const doc = (text: string) => ({
   type: 'doc',
   content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
 });
+
+const mentionDoc = (staffId: string) => ({
+  type: 'doc',
+  content: [
+    {
+      type: 'paragraph',
+      content: [
+        { type: 'mention', attrs: { id: staffId, label: 'Someone', mentionSuggestionChar: '@' } },
+      ],
+    },
+  ],
+});
+
+/** The Thread's Thread Responses as plain text, oldest first. */
+const responseTexts = async (threadId: string) =>
+  (
+    await asOwner((query) =>
+      query<{ body_text: string }>(
+        'select body_text from thread_response where thread_id = $1 order by created_at, id',
+        [threadId],
+      ),
+    )
+  ).rows.map((row) => row.body_text);
 
 const latestActivity = async (threadId: string) =>
   (
@@ -99,34 +124,79 @@ describe('Thread Response routes', () => {
       expect(stored.rows[0]?.body_text).toBe('On my way');
     });
 
-    // From "Resolved Thread improvements" (#113).
-    it('leaves a Resolved thread Resolved', async () => {
-      const author = await createStaffMember();
-      const channel = await insertChannel({ members: [{ staffId: author.id }] });
-      const thread = await insertThread({
-        channelId: channel.id,
-        authorId: author.id,
-        resolved: true,
-      });
-      const resolvedState = async () =>
-        (
-          await asOwner((query) =>
-            query<{ resolved_at: Date | null; resolved_by: string | null }>(
-              'select resolved_at, resolved_by from thread where id = $1',
-              [thread.id],
-            ),
-          )
-        ).rows[0];
-      const before = await resolvedState();
-      expect(before?.resolved_at).toEqual(expect.any(Date));
+    // From "Lock Resolved threads" (#242).
+    it('refuses one on a Resolved thread until it’s reopened', async () => {
+      const { thread, base, request } = await threadInNewChannel();
+      const threadPath = base.replace('/responses', '');
+      await request(`${threadPath}/resolved`, { method: 'PUT', body: {} });
+      const locked = (await (await request(threadPath)).json()) as ThreadView;
+      expect(locked).toMatchObject({ canRespond: false, canRespondOnceReopened: true });
 
-      const res = await (await as(author))(
-        `/api/channels/${channel.id}/threads/${thread.id}/responses`,
-        { method: 'POST', body: { body: doc('One more thing') } },
-      );
-      expect(res.status).toBe(201);
-      expect(await resolvedState()).toEqual(before);
+      const send = () => request(base, { method: 'POST', body: { body: doc('One more thing') } });
+      const refused = await send();
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toMatchObject({
+        error: {
+          message:
+            'This Thread is Resolved, so nobody can send Thread Responses in it until it’s reopened.',
+        },
+      });
+      expect(await responseTexts(thread.id)).toEqual([expect.stringMatching(/^Resolved by /)]);
+
+      const reopened = await request(`${threadPath}/resolved`, { method: 'DELETE' });
+      expect(await reopened.json()).toMatchObject({
+        canRespond: true,
+        canRespondOnceReopened: false,
+      });
+      expect((await send()).status).toBe(201);
     });
+
+    it('refuses one on a Resolved System thread', async () => {
+      const { thread, base, request } = await threadInNewChannel();
+      await asOwner((query) =>
+        query(
+          `update thread set is_system = true, author_id = null, system_kind = 'channel_unarchived',
+                  system_payload = '{}', resolved_at = now(), resolved_by = author_id
+            where id = $1`,
+          [thread.id],
+        ),
+      );
+      const res = await request(base, { method: 'POST', body: { body: doc('Noted') } });
+      expect(res.status).toBe(403);
+    });
+
+    it.each(['sending', 'adding a Mention in an edit'] as const)(
+      'refuses %s when the Thread is being resolved at the same moment',
+      async (change) => {
+        const { author, channel, thread, base, request } = await threadInNewChannel();
+        const response = await insertThreadResponse({
+          threadId: thread.id,
+          channelId: channel.id,
+          authorId: author.id,
+        });
+        const before = await responseTexts(thread.id);
+        const pending = await asOwner(async (query) => {
+          await query('begin');
+          await query('update thread set resolved_at = now(), resolved_by = $2 where id = $1', [
+            thread.id,
+            author.id,
+          ]);
+          const started =
+            change === 'sending'
+              ? request(base, { method: 'POST', body: { body: doc('Too late') } })
+              : request(`${base}/${response.id}`, {
+                  method: 'PATCH',
+                  body: { body: mentionDoc(author.id) },
+                });
+          // Long enough for the request to have read the Thread, still open to it.
+          await new Promise((done) => setTimeout(done, 300));
+          await query('commit');
+          return { started };
+        });
+        expect((await pending.started).status).toBe(403);
+        expect(await responseTexts(thread.id)).toEqual(before);
+      },
+    );
 
     it('refuses an empty Thread Response, saying what to do', async () => {
       const { base, request } = await threadInNewChannel();
@@ -214,6 +284,33 @@ describe('Thread Response routes', () => {
       expect(res.status).toBe(200);
       expect(((await res.json()) as ThreadResponseView).edited?.by).toBeNull();
       expect(await auditFor(channel.id)).toEqual([]);
+    });
+
+    // From "Lock Resolved threads" (#242).
+    it('keeps the Mentions and Attachments already there on a Resolved thread', async () => {
+      const { author, channel, base, request } = await threadInNewChannel();
+      const resolvedThread = await insertThread({
+        channelId: channel.id,
+        authorId: author.id,
+        resolved: true,
+      });
+      const mentioned = await createStaffMember();
+      const response = await insertThreadResponse({
+        threadId: resolvedThread.id,
+        channelId: channel.id,
+        authorId: author.id,
+      });
+      const post = { channelId: channel.id, threadResponseId: response.id };
+      await insertMention({ ...post, staffId: mentioned.id });
+      const attachment = await insertAttachment({ ...post, uploaderId: author.id });
+      const res = await request(
+        `${base.replace(/threads.*/, `threads/${resolvedThread.id}/responses`)}/${response.id}`,
+        { method: 'PATCH', body: { body: mentionDoc(mentioned.id) } },
+      );
+      expect(res.status).toBe(200);
+      const edited = (await res.json()) as ThreadResponseView;
+      expect(edited.mentionNames).toEqual({ [mentioned.id]: mentioned.name });
+      expect(edited.attachments.map(({ id }) => id)).toEqual([attachment.id]);
     });
 
     it('answers 404 for a Thread Response in another Thread', async () => {

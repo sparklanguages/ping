@@ -36,6 +36,7 @@ import {
 import { DeleteThreadResponseDialog } from './DeleteDialogs';
 import { PostAttachments } from './PostAttachments';
 import { Reactions } from './Reactions';
+import { useEditAdditions } from './use-edit-additions';
 import type { WhatsNew } from './whats-new';
 
 /**
@@ -53,11 +54,14 @@ function scrollIntoView(element: HTMLElement | null) {
  */
 export function ThreadResponseList({
   channelId,
+  isResolved,
   responses,
   news,
   scrollToId,
 }: {
   channelId: string;
+  /** Whether the Thread is Resolved, so an edit adds no Mention or Attachment. */
+  isResolved: boolean;
   responses: ThreadResponseView[];
   /** What's new since the viewer's Ping began. */
   news: WhatsNew;
@@ -97,7 +101,11 @@ export function ThreadResponseList({
                 // A link's target is marked instead, on the whole item.
                 className={cn(isNew && !isTarget && '-mx-2 rounded-lg bg-ping/5 px-2 py-1.5')}
               >
-                <ThreadResponseItem channelId={channelId} response={response} />
+                <ThreadResponseItem
+                  channelId={channelId}
+                  isResolved={isResolved}
+                  response={response}
+                />
               </div>
             </li>
           );
@@ -111,9 +119,11 @@ type Mode = 'reading' | 'editing' | 'deleting';
 
 function ThreadResponseItem({
   channelId,
+  isResolved,
   response,
 }: {
   channelId: string;
+  isResolved: boolean;
   response: ThreadResponseView;
 }) {
   const [mode, setMode] = useState<Mode>('reading');
@@ -146,6 +156,7 @@ function ThreadResponseItem({
       {mode === 'editing' ? (
         <EditThreadResponseForm
           channelId={channelId}
+          isResolved={isResolved}
           response={response}
           body={response.body}
           onDone={() => setMode('reading')}
@@ -183,17 +194,19 @@ function ThreadResponseItem({
 /** Edit a Thread Response in place. Only the latest text is kept. */
 function EditThreadResponseForm({
   channelId,
+  isResolved,
   response,
   body,
   onDone,
 }: {
   channelId: string;
+  isResolved: boolean;
   response: ThreadResponseView;
   body: RichTextDoc;
   onDone(): void;
 }) {
   const edit = useEditThreadResponse(channelId, response.threadId, response.id);
-  const mentionCandidates = useMentionCandidates(channelId).data ?? [];
+  const additions = useEditAdditions(channelId, isResolved, response.mentionNames);
   const addAttachment = useAddAttachment(channelId);
   const attaching = useAttachingCount();
   const [formError, setFormError] = useState<string | null>(null);
@@ -230,19 +243,21 @@ function EditThreadResponseForm({
           {(field) => (
             <field.RichTextField
               label="Edit Thread Response"
-              mentionCandidates={mentionCandidates}
+              mentionCandidates={additions.mentionCandidates}
             />
           )}
         </form.AppField>
-        <form.AppField name="attachmentIds">
-          {(field) => (
-            <field.AttachmentsField
-              add={addAttachment}
-              onAddingChange={attaching.onAddingChange}
-              alreadyAttached={response.attachments.length}
-            />
-          )}
-        </form.AppField>
+        {additions.canAttach ? (
+          <form.AppField name="attachmentIds">
+            {(field) => (
+              <field.AttachmentsField
+                add={addAttachment}
+                onAddingChange={attaching.onAddingChange}
+                alreadyAttached={response.attachments.length}
+              />
+            )}
+          </form.AppField>
+        ) : null}
         {formError ? <FormError>{formError}</FormError> : null}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onDone}>
@@ -279,12 +294,15 @@ export function ThreadResponseComposer({
   channelId,
   threadId,
   staffMemberId,
+  locked,
   resting,
   onSent,
 }: {
   channelId: string;
   threadId: string;
   staffMemberId: string;
+  /** The Thread is Resolved: it's hidden, keeping what's written until it's reopened. */
+  locked: boolean;
   /** Not in use: on a phone it folds to one line. A laptop shows it in full either way. */
   resting: boolean;
   onSent(): void;
@@ -297,6 +315,7 @@ export function ThreadResponseComposer({
       channelId={channelId}
       threadId={threadId}
       draft={draftKey(staffMemberId, 'thread-response', threadId)}
+      locked={locked}
       resting={resting}
       onSent={() => {
         setRound((n) => n + 1);
@@ -317,12 +336,14 @@ function ComposerForm({
   channelId,
   threadId,
   draft,
+  locked,
   resting,
   onSent,
 }: {
   channelId: string;
   threadId: string;
   draft: string;
+  locked: boolean;
   resting: boolean;
   onSent(): void;
 }) {
@@ -332,6 +353,8 @@ function ComposerForm({
   // Attachments aren't kept in the draft.
   const attaching = useAttachingCount();
   const [formError, setFormError] = useState<string | null>(null);
+  // The notice says it now, and a refused send's message would be wrong after a reopen.
+  if (locked && formError) setFormError(null);
   // Restored once, when the composer opens.
   const [defaultValues] = useState<ThreadResponseBody>(() => ({ body: restoreDraft(draft) }));
   // Once sent, a late debounced save mustn't bring the draft back.

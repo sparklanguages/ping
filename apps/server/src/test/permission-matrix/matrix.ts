@@ -1212,6 +1212,113 @@ export const MATRIX: MatrixRow[] = [
     }),
   ),
 
+  // A Resolved thread is locked: nobody sends a Thread Response in it, and no edit adds a
+  // Mention or an Attachment, Admins included. Reacting, editing the text and deleting stay
+  // as they are on an open Thread. From "Lock Resolved threads" (#242).
+  ...CHANNEL_KINDS.flatMap((channel) => {
+    const where = `on a Resolved thread in a ${CHANNEL_KIND_NAME[channel]} channel`;
+    const nobody = membershipChange(channel, 201, () => false);
+    const editsText = contentChange(channel, 'edit', 200);
+    const responsePath = (ctx: RowContext) => `${threadPath(ctx)}/responses/${ctx.response?.id}`;
+    const onThread = { channel, thread: 'resolved' } as const;
+    const onResponse = { ...onThread, response: true } as const;
+    const edits = [
+      {
+        route: 'PATCH /api/channels/:channelId/threads/:threadId',
+        post: 'Thread',
+        fixtures: onThread,
+        path: threadPath,
+        title: { title: 'Rota' },
+      },
+      {
+        route: 'PATCH /api/channels/:channelId/threads/:threadId/responses/:threadResponseId',
+        post: 'Thread Response',
+        fixtures: onResponse,
+        path: responsePath,
+        title: {},
+      },
+    ] as const;
+    return [
+      ...rowsFor(
+        {
+          route: 'POST /api/channels/:channelId/threads/:threadId/responses',
+          action: `send a Thread Response ${where}`,
+          ...onThread,
+          request: (ctx) => ({
+            path: `${threadPath(ctx)}/responses`,
+            method: 'POST',
+            body: { body: doc('One more thing.') },
+          }),
+        },
+        nobody,
+      ),
+      ...edits.flatMap(({ route, post, fixtures, path, title }) => [
+        ...rowsFor(
+          {
+            route,
+            action: `edit the text of a ${post} ${where}`,
+            ...fixtures,
+            request: (ctx) => ({
+              path: path(ctx),
+              method: 'PATCH',
+              body: { ...title, body: doc('Fixed a typo.') },
+            }),
+          },
+          editsText,
+        ),
+        ...rowsFor(
+          {
+            route,
+            action: `edit a ${post} to add a Mention ${where}`,
+            ...fixtures,
+            target: 'member',
+            request: (ctx) => ({
+              path: path(ctx),
+              method: 'PATCH',
+              body: { ...title, body: mentionDoc(ctx.target?.id) },
+            }),
+          },
+          nobody,
+        ),
+        ...rowsFor(
+          {
+            route,
+            action: `edit a ${post} to add an Attachment ${where}`,
+            ...fixtures,
+            attachment: 'ownPending',
+            request: (ctx) => ({
+              path: path(ctx),
+              method: 'PATCH',
+              body: { ...title, body: doc('See this.'), attachmentIds: [ctx.attachment?.id] },
+            }),
+          },
+          nobody,
+        ),
+      ]),
+      ...rowsFor(
+        {
+          route: 'PUT /api/channels/:channelId/threads/:threadId/reactions/:emoji',
+          action: `react to the Thread ${where}`,
+          ...onThread,
+          request: (ctx) => ({
+            path: `${threadPath(ctx)}/reactions/${encodeURIComponent('🎉')}`,
+            method: 'PUT',
+          }),
+        },
+        membershipChange(channel, 200, (actor) => CHANNEL_ROLE[actor] !== null),
+      ),
+      ...rowsFor(
+        {
+          route: 'DELETE /api/channels/:channelId/threads/:threadId/responses/:threadResponseId',
+          action: `delete a Thread Response ${where}`,
+          ...onResponse,
+          request: (ctx) => ({ path: responsePath(ctx), method: 'DELETE' }),
+        },
+        contentChange(channel, 'delete', 204),
+      ),
+    ];
+  }),
+
   // Open the live-update stream: every active Staff member. What reaches it is decided
   // per event, in lib/sse/routes.int.test.ts.
   ...rowsFor(

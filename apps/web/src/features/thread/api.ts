@@ -20,7 +20,7 @@ import type {
 } from '@ping/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import { call, callNoContent, sendFormWithProgress } from '../../lib/api-client';
+import { ApiError, call, callNoContent, sendFormWithProgress } from '../../lib/api-client';
 
 const threads = api.api.channels[':channelId'].threads;
 const pings = api.api.pings;
@@ -334,11 +334,17 @@ function useRefreshResponses(channelId: string, threadId: string) {
 
 /** Sends a Thread Response. */
 export function useSendThreadResponse(channelId: string, threadId: string) {
+  const queryClient = useQueryClient();
   const refresh = useRefreshResponses(channelId, threadId);
   return useMutation({
     mutationFn: (body: ThreadResponseBody): Promise<ThreadResponseView> =>
       call(() => responses.$post({ param: { channelId, threadId }, json: body })),
     onSuccess: refresh,
+    // Refused, most likely because someone has just resolved the Thread: show it as it is now.
+    onError: (error) => {
+      if (!(error instanceof ApiError) || error.status !== 403) return;
+      void queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) });
+    },
   });
 }
 

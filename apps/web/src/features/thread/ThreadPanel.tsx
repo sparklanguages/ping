@@ -252,7 +252,12 @@ function ThreadContent({
           </p>
         )
       ) : (
-        <ThreadBody thread={thread.data} scrollToResponseId={scrollToResponseId} />
+        <ThreadBody
+          thread={thread.data}
+          scrollToResponseId={scrollToResponseId}
+          reopening={reopen.isPending}
+          onReopen={() => reopen.mutate()}
+        />
       )}
     </>
   );
@@ -302,14 +307,56 @@ function ResolvedStrip({
   );
 }
 
+/**
+ * Where the composer was, on a Resolved thread: nobody responds until it's reopened. Offers
+ * Reopen to whoever may, and tells anyone else who resolved it, so they know who to ask.
+ */
+function LockedNotice({
+  resolvedByName,
+  canReopen,
+  reopening,
+  onReopen,
+}: {
+  resolvedByName: string | null;
+  canReopen: boolean;
+  reopening: boolean;
+  onReopen(): void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <p className="text-sm text-muted-foreground">
+        {canReopen
+          ? 'This Thread is Resolved. Reopen it to respond.'
+          : `This Thread was resolved${resolvedByName ? ` by ${resolvedByName}` : ''}. Nobody can respond until it’s reopened.`}
+      </p>
+      {canReopen ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          disabled={reopening}
+          onClick={onReopen}
+        >
+          <RotateCcwIcon aria-hidden="true" />
+          Reopen
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 type OpenDialog = 'none' | 'edit' | 'delete';
 
 function ThreadBody({
   thread,
   scrollToResponseId,
+  reopening,
+  onReopen,
 }: {
   thread: ThreadView;
   scrollToResponseId: string | undefined;
+  reopening: boolean;
+  onReopen(): void;
 }) {
   const responses = useThreadResponses(thread.channelId, thread.id);
   // The same query ThreadPanel reads, watched here for when its refetch settles.
@@ -427,6 +474,7 @@ function ThreadBody({
           ) : (
             <ThreadResponseList
               channelId={thread.channelId}
+              isResolved={thread.resolvedAt !== null}
               responses={list}
               news={news}
               scrollToId={scrollToResponseId}
@@ -434,7 +482,7 @@ function ThreadBody({
           )}
         </div>
       </div>
-      {thread.canRespond && staffMemberId ? (
+      {(thread.canRespond || thread.canRespondOnceReopened) && staffMemberId ? (
         // biome-ignore lint/a11y/noStaticElementInteractions: hears focus arriving in the composer inside it; not a control itself
         <div
           ref={composer}
@@ -445,18 +493,26 @@ function ThreadBody({
           className="max-h-[50%] shrink-0 overflow-auto border-t px-4 py-3 md:px-5"
         >
           <div className="mx-auto max-w-(--reading-width)">
-            {thread.resolvedAt ? (
-              <p className="mb-2 text-small text-muted-foreground">
-                This Thread is Resolved. Your Thread Response won’t reopen it.
-              </p>
+            {thread.canRespondOnceReopened ? (
+              <LockedNotice
+                resolvedByName={thread.resolvedByName}
+                canReopen={thread.canResolve}
+                reopening={reopening}
+                onReopen={onReopen}
+              />
             ) : null}
-            <ThreadResponseComposer
-              channelId={thread.channelId}
-              threadId={thread.id}
-              staffMemberId={staffMemberId}
-              resting={!composing}
-              onSent={foldComposer}
-            />
+            {/* Hidden on a Resolved thread, never unmounted, so what was being written or
+                attached when it was resolved is there again once it's reopened. */}
+            <div hidden={thread.canRespondOnceReopened}>
+              <ThreadResponseComposer
+                channelId={thread.channelId}
+                threadId={thread.id}
+                staffMemberId={staffMemberId}
+                locked={thread.canRespondOnceReopened}
+                resting={!composing}
+                onSent={foldComposer}
+              />
+            </div>
           </div>
         </div>
       ) : null}
