@@ -1,4 +1,5 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
+import { linkFor } from './outbox';
 
 // Seeded by apps/server/src/db/seed.ts.
 export const PASSWORD = 'ping-local-dev-password';
@@ -53,6 +54,24 @@ export async function signedInAs(browser: Browser, email: string): Promise<Page>
   const page = await context.newPage();
   await signIn(page, email);
   return page;
+}
+
+/**
+ * Invites someone new from `admin`'s browser and joins as them on `page`, so no test has to
+ * change a seeded person.
+ */
+export async function joinAs(page: Page, admin: Page, name: string, email: string): Promise<void> {
+  await admin.goto('/staff');
+  await admin.getByRole('button', { name: 'Invite', exact: true }).click();
+  const invite = admin.getByRole('dialog', { name: 'Invite a Staff member' });
+  await invite.getByLabel('Name').fill(name);
+  await invite.getByLabel('Email').fill(email);
+  await invite.getByRole('button', { name: 'Send invite' }).click();
+  await expect(invite).toBeHidden();
+  await page.goto(await linkFor(email, '/accept-invite'));
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Set password and join' }).click();
+  await expect(page.getByRole('button', { name: `Account: ${name}` })).toBeVisible();
 }
 
 /**

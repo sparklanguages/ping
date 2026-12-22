@@ -6,66 +6,71 @@ import {
   STAFF_NAME_MAX,
 } from '@ping/shared';
 import { revalidateLogic } from '@tanstack/react-form';
-import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { ChevronLeftIcon } from 'lucide-react';
+import { type ReactNode, useId, useState } from 'react';
 import { showServerIssues, useAppForm } from '#/components/form';
-import { Button } from '#/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '#/components/ui/dialog';
-import { Separator } from '#/components/ui/separator';
 import { FormError } from '../../components/FormError';
-import { StaffAvatar } from '../../components/StaffAvatar';
 import { ApiError } from '../../lib/api-client';
+import { authClient } from '../../lib/auth-client';
 import { useChangeName, useRequestEmailChange } from './api';
 
 type Me = { id: string; name: string; email: string };
 
-type Props = {
-  me: Me;
-  /** Called after the name changes: the session holds the name too. */
-  onNameChanged(): void;
-  onClose(): void;
-};
-
 /**
- * Your profile, from the avatar menu (screens.md › Top bar): your display name and your
- * email. A new email takes effect only when you open the link sent to it.
+ * The User settings page, from the avatar menu (screens.md › User settings): your display
+ * name and your email. A new email takes effect only when you open the link sent to it.
  */
-export function ProfileDialog({ me, onNameChanged, onClose }: Props) {
+export function UserSettingsPage() {
+  const { data: session, refetch: refetchSession } = authClient.useSession();
   return (
-    <Dialog
-      defaultOpen
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            <StaffAvatar staff={me} size="lg" />
-            <div className="grid min-w-0">
-              <DialogTitle className="truncate">Your profile</DialogTitle>
-              <DialogDescription className="truncate">{me.email}</DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
-        <NameForm me={me} onNameChanged={onNameChanged} />
-        <Separator />
-        <EmailForm me={me} />
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>Done</DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <div className="sticky top-0 z-10 border-b bg-background px-4 py-2.5 md:px-5 md:py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {/* Phone only: the sidebar is the home screen, so this page needs a way back. */}
+          <Link
+            className="-ml-1 inline-flex shrink-0 items-center text-sm font-semibold text-primary md:hidden"
+            to="/"
+          >
+            <ChevronLeftIcon aria-hidden="true" className="size-4" />
+            Channels
+          </Link>
+          <h1 className="min-w-0 truncate text-lg font-bold">User settings</h1>
+        </div>
+      </div>
+      {session ? (
+        <div className="grid max-w-2xl gap-4 px-4 pt-4 pb-20 md:px-5">
+          <SettingsSection title="Profile">
+            <NameForm me={session.user} onNameChanged={() => void refetchSession()} />
+          </SettingsSection>
+          <SettingsSection title="Email">
+            <p className="[overflow-wrap:anywhere]">
+              Your email is <strong>{session.user.email}</strong>.
+            </p>
+            <EmailForm me={session.user} />
+          </SettingsSection>
+        </div>
+      ) : null}
+    </>
   );
 }
 
+function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
+  const headingId = useId();
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="grid min-w-0 gap-3 rounded-lg border bg-background p-4"
+    >
+      <h2 id={headingId} className="text-base font-bold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** `onNameChanged` is called after the name changes: the session holds the name too. */
 function NameForm({ me, onNameChanged }: { me: Me; onNameChanged(): void }) {
   const change = useChangeName(me.id);
   const [formError, setFormError] = useState<string | null>(null);

@@ -269,7 +269,7 @@ Soft, compact and plain.
 - **Sidebar rows:** 28px tall (40px on a phone), 8px corners, a 16px icon at 80% then the name, truncated. Hover is one navy step lighter. The current Channel is a solid Sidebar Active row with white text.
 - **Section labels:** 13px medium Sidebar Text, such as "Channels". Each Section after the first sits under a Sidebar Border hairline with 20px above it, and its Channels indent 18px under the chevron, so a label never reads as one more Channel row. Weight stays medium: bold means unread.
 - **Tabs (Channel bar):** 13px semibold, the current tab underlined 2px in Ink Indigo.
-- **Avatar menu:** the avatar opens a menu with the name and email, Edit profile (a dialog for the display name and email), the theme choice (System, Light, Dark) and Sign out. Arrow keys move through it.
+- **Avatar menu:** the avatar opens a menu with the name and email, User settings (a page for the display name and email), Staff members for Admins, the theme choice (System, Light, Dark) and Sign out. Arrow keys move through it.
 
 ### Toasts
 Short confirmations and failures ("Thread Saved", "Can't reach Ping. Try again.") use Base UI's Toast from the shadcn base registry, not Sonner. The first slice that needs one installs it.

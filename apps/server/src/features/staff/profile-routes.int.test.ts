@@ -167,7 +167,7 @@ describe('changing your email', () => {
       error: {
         code: 'not_found',
         message:
-          'This link doesn’t work any more. Change your email again from your profile to get a new one.',
+          'This link doesn’t work any more. Change your email again in User settings to get a new one.',
       },
     });
   });
@@ -222,7 +222,7 @@ describe('changing your email', () => {
       error: {
         code: 'conflict',
         message:
-          'This link has expired. Change your email again from your profile to get a new one.',
+          'This link has expired. Change your email again in User settings to get a new one.',
       },
     });
     expect((await userRow(staff.id))?.email).toBe(staff.email);

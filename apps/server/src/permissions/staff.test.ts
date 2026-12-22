@@ -199,12 +199,12 @@ describe('canChangeStaffEmail (an Admin changes a Member’s email, #147)', () =
     [
       'themself',
       { id: admin.staffId, role: 'admin', state: 'active' },
-      'Change your own email from your profile.',
+      'Change your own email in User settings.',
     ],
     [
       'another Admin',
       { ...activeMember, role: 'admin' },
-      'Admins change their own email from their profile.',
+      'Admins change their own email in User settings.',
     ],
     [
       'a Deactivated Staff member',

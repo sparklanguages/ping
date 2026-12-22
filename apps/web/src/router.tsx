@@ -20,6 +20,7 @@ import { BrowseChannelsPage } from './features/channel/BrowseChannelsPage';
 import { ChannelPage } from './features/channel/ChannelPage';
 import { SearchPage } from './features/search/SearchPage';
 import { StaffMembersPage } from './features/staff/StaffMembersPage';
+import { UserSettingsPage } from './features/staff/UserSettingsPage';
 import { HomePage } from './features/thread/HomePage';
 import { useThreadListView } from './features/thread/list-view';
 import { PingsPage } from './features/thread/PingsPage';
@@ -174,6 +175,13 @@ const staffRoute = createRoute({
   component: StaffMembersPage,
 });
 
+// The User settings page: the Staff member's own display name and email, from the avatar menu.
+const userSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: UserSettingsPage,
+});
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   browseRoute,
@@ -184,6 +192,7 @@ const routeTree = rootRoute.addChildren([
   channelRoute.addChildren([threadRoute]),
   channelMembersRoute,
   staffRoute,
+  userSettingsRoute,
 ]);
 
 /**
