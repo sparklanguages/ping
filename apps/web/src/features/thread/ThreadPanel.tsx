@@ -10,7 +10,15 @@ import {
   RotateCcwIcon,
   XIcon,
 } from 'lucide-react';
-import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { RichTextView } from '#/components/rich-text/RichTextView';
 import { SidePanel } from '#/components/SidePanel';
 import { ThreadNumber } from '#/components/ThreadNumber';
@@ -23,7 +31,7 @@ import { NotFound } from '../../components/NotFound';
 import { PostedAt } from '../../components/PostedAt';
 import { ApiError } from '../../lib/api-client';
 import { authClient } from '../../lib/auth-client';
-import { useMarkRead, useReopenThread, useThread, useThreadResponses } from './api';
+import { useAddMe, useMarkRead, useReopenThread, useThread, useThreadResponses } from './api';
 import { Byline } from './Byline';
 import {
   ContentMenu,
@@ -35,12 +43,13 @@ import {
 } from './ContentMenu';
 import { DeleteThreadDialog } from './DeleteDialogs';
 import { EditThreadDialog } from './EditThreadDialog';
+import { outsideMentions } from './OutsideMention';
 import { PostAttachments } from './PostAttachments';
 import { Reactions } from './Reactions';
 import { ResolveThreadDialog } from './ResolveThreadDialog';
 import { SaveButton } from './SaveButton';
 import { SharedWith } from './SharedWith';
-import { ThreadResponseComposer, ThreadResponseList } from './ThreadResponses';
+import { COMPOSER_ID, ThreadResponseComposer, ThreadResponseList } from './ThreadResponses';
 import { readThreadViewMode, saveThreadViewMode, type ThreadViewMode } from './view-mode';
 import { isAtBottom, openAtResponseId, whatsNew } from './whats-new';
 
@@ -166,6 +175,7 @@ function ThreadContent({
   const [resolving, setResolving] = useState(false);
   const viewer = authClient.useSession().data?.user;
   const header = useRef<HTMLElement>(null);
+  const shareTrigger = useRef<HTMLButtonElement>(null);
   return (
     <>
       {/* Wraps on a phone: the Thread's controls drop under the way back when they don't fit.
@@ -185,11 +195,11 @@ function ThreadContent({
         </Link>
         <ThreadChannel channel={channel} />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {thread.data?.share && viewer ? (
+          {thread.data && viewer ? (
             <SharedWith
               thread={thread.data}
-              share={thread.data.share}
-              viewer={viewer}
+              viewerId={viewer.id}
+              triggerRef={shareTrigger}
               focusAfter={header}
             />
           ) : null}
@@ -269,6 +279,8 @@ function ThreadContent({
       ) : (
         <ThreadBody
           thread={thread.data}
+          channelName={channel?.name}
+          shareTrigger={shareTrigger}
           scrollToResponseId={scrollToResponseId}
           reopening={reopen.isPending}
           onReopen={() => reopen.mutate()}
@@ -381,15 +393,78 @@ function LockedNotice({
   );
 }
 
+/**
+ * Where the composer goes, for someone who can read the Thread but isn't in its Channel or
+ * the Thread: adds them to it, which brings the composer. On a Resolved thread it's the
+ * Resolved note, and adding them brings Reopen.
+ */
+function AddMeNotice({
+  channelName,
+  resolvedByName,
+  isResolved,
+  adding,
+  onAdd,
+}: {
+  channelName: string | undefined;
+  resolvedByName: string | null;
+  isResolved: boolean;
+  adding: boolean;
+  onAdd(): void;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex flex-col items-center gap-3 rounded-lg p-4 text-center text-sm',
+        isResolved ? 'bg-muted' : 'border border-input',
+      )}
+    >
+      <div>
+        <p className="font-semibold text-balance">
+          {isResolved ? (
+            <>
+              <LockIcon
+                aria-hidden="true"
+                className="mr-1.5 inline size-4 align-[-0.1875em] text-muted-foreground"
+              />
+              {resolvedByName ? `Resolved by ${resolvedByName}` : 'This Thread is Resolved'}
+            </>
+          ) : (
+            'Want to respond?'
+          )}
+        </p>
+        <p className="mt-0.5 text-pretty text-muted-foreground">
+          {isResolved
+            ? 'Nobody can respond until it’s reopened.'
+            : `You’ll get this Thread’s Pings without joining ${channelName ?? 'the Channel'}.`}
+        </p>
+      </div>
+      <Button
+        variant={isResolved ? 'outline' : 'default'}
+        className={cn('max-md:h-10 max-md:w-full', isResolved && 'border-input bg-background')}
+        disabled={adding}
+        onClick={onAdd}
+      >
+        {adding ? 'Adding…' : 'Add me to this Thread'}
+      </Button>
+    </div>
+  );
+}
+
 type OpenDialog = 'none' | 'edit' | 'delete';
 
 function ThreadBody({
   thread,
+  channelName,
+  shareTrigger,
   scrollToResponseId,
   reopening,
   onReopen,
 }: {
   thread: ThreadView;
+  /** Undefined until the Channel has loaded. */
+  channelName: string | undefined;
+  /** The header's Shared with control. */
+  shareTrigger: RefObject<HTMLButtonElement | null>;
   scrollToResponseId: string | undefined;
   reopening: boolean;
   onReopen(): void;
@@ -444,6 +519,18 @@ function ThreadBody({
   useLayoutEffect(() => {
     if (locked && composer.current?.contains(document.activeElement)) note.current?.focus();
   }, [locked]);
+  const addMe = useAddMe(thread.channelId, thread.id);
+  // Set when the viewer adds themself, until the composer, or the note, has taken focus.
+  const addingMe = useRef(false);
+  const { canAddSelf } = thread;
+  // eslint-disable-next-line no-restricted-syntax -- moves the DOM's focus, outside React: from Add me to this Thread, which has gone, to the composer in its place, or on a Resolved thread to the note.
+  useEffect(() => {
+    if (canAddSelf || !addingMe.current) return;
+    addingMe.current = false;
+    if (locked) note.current?.focus();
+    else document.getElementById(COMPOSER_ID)?.focus();
+  }, [canAddSelf, locked]);
+  const renderMention = outsideMentions(thread, shareTrigger);
   const laptop = useLaptop();
   /**
    * Back to the Thread: folds the composer, and puts a phone's keyboard away with it. At
@@ -498,7 +585,12 @@ function ThreadBody({
               <ThreadNumber number={thread.number} size="view" />
               {thread.title}
             </h2>
-            <RichTextView doc={thread.body} mentionNames={thread.mentionNames} className="mt-2" />
+            <RichTextView
+              doc={thread.body}
+              mentionNames={thread.mentionNames}
+              renderMention={renderMention}
+              className="mt-2"
+            />
             <PostAttachments
               channelId={thread.channelId}
               threadId={thread.id}
@@ -518,9 +610,9 @@ function ThreadBody({
             </p>
           ) : (
             <ThreadResponseList
-              channelId={thread.channelId}
-              isResolved={thread.resolvedAt !== null}
-              canAttachInEdit={thread.canAttachInEdit}
+              thread={thread}
+              channelName={channelName}
+              renderMention={renderMention}
               responses={list}
               news={news}
               scrollToId={scrollToResponseId}
@@ -528,7 +620,28 @@ function ThreadBody({
           )}
         </div>
       </div>
-      {(thread.canRespond || locked) && staffMemberId ? (
+      {canAddSelf ? (
+        <div className="shrink-0 border-t px-4 py-3 md:px-5">
+          <div className="mx-auto max-w-(--reading-width)">
+            <AddMeNotice
+              channelName={channelName}
+              resolvedByName={thread.resolvedByName}
+              isResolved={thread.resolvedAt !== null}
+              // Until the Thread has refetched, so it can't be pressed twice.
+              adding={addMe.isPending}
+              onAdd={() => {
+                addingMe.current = true;
+                addMe.mutate(undefined, {
+                  onError: () => {
+                    addingMe.current = false;
+                  },
+                });
+              }}
+            />
+            {addMe.isError ? <FormError className="mt-2">{addMe.error.message}</FormError> : null}
+          </div>
+        </div>
+      ) : (thread.canRespond || locked) && staffMemberId ? (
         // biome-ignore lint/a11y/noStaticElementInteractions: hears focus arriving in the composer inside it; not a control itself
         <div
           ref={composer}
@@ -562,6 +675,7 @@ function ThreadBody({
             <div hidden={locked}>
               <ThreadResponseComposer
                 channelId={thread.channelId}
+                channelName={channelName}
                 threadId={thread.id}
                 staffMemberId={staffMemberId}
                 locked={locked}
@@ -574,7 +688,11 @@ function ThreadBody({
         </div>
       ) : null}
       {dialog === 'edit' ? (
-        <EditThreadDialog thread={thread} onClose={() => setDialog('none')} />
+        <EditThreadDialog
+          thread={thread}
+          channelName={channelName}
+          onClose={() => setDialog('none')}
+        />
       ) : dialog === 'delete' ? (
         <DeleteThreadDialog
           thread={thread}

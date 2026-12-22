@@ -4,6 +4,7 @@ import {
   type RichTextDoc,
   type ThreadResponseBody,
   type ThreadResponseView,
+  type ThreadView,
   threadResponseBody,
   threadResponseCount,
   withCurrentMentionNames,
@@ -18,6 +19,7 @@ import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { draftKey, readDraft, saveDraft } from '../../lib/drafts';
+import { controlId } from '../../lib/form-issues';
 import {
   useAddAttachment,
   useEditThreadResponse,
@@ -34,6 +36,8 @@ import {
   EditedMark,
 } from './ContentMenu';
 import { DeleteThreadResponseDialog } from './DeleteDialogs';
+import { useMentionDialog } from './MentionDialog';
+import type { outsideMentions } from './OutsideMention';
 import { PostAttachments } from './PostAttachments';
 import { Reactions } from './Reactions';
 import { useEditAdditions } from './use-edit-additions';
@@ -47,23 +51,27 @@ function scrollIntoView(element: HTMLElement | null) {
   element?.scrollIntoView({ block: 'center' });
 }
 
+/** What each Thread Response needs from its Thread. */
+type InThread = {
+  thread: ThreadView;
+  channelName: string | undefined;
+  /** How the Thread shows its Mentions (OutsideMention.tsx). */
+  renderMention: ReturnType<typeof outsideMentions>;
+};
+
 /**
  * A Thread's Thread Responses, oldest first, with deleted ones as placeholders. Those new
  * since the viewer's Ping began sit under a "N new" divider and carry a Ping tint until
  * the Thread is Acknowledged; the divider and its count say it without colour.
  */
 export function ThreadResponseList({
-  channelId,
-  isResolved,
-  canAttachInEdit,
+  thread,
+  channelName,
+  renderMention,
   responses,
   news,
   scrollToId,
-}: {
-  channelId: string;
-  /** Whether the Thread is Resolved, so an edit adds no Mention or Attachment. */
-  isResolved: boolean;
-  canAttachInEdit: boolean;
+}: InThread & {
   responses: ThreadResponseView[];
   /** What's new since the viewer's Ping began. */
   news: WhatsNew;
@@ -104,9 +112,9 @@ export function ThreadResponseList({
                 className={cn(isNew && !isTarget && '-mx-2 rounded-lg bg-ping/5 px-2 py-1.5')}
               >
                 <ThreadResponseItem
-                  channelId={channelId}
-                  isResolved={isResolved}
-                  canAttachInEdit={canAttachInEdit}
+                  thread={thread}
+                  channelName={channelName}
+                  renderMention={renderMention}
                   response={response}
                 />
               </div>
@@ -121,16 +129,12 @@ export function ThreadResponseList({
 type Mode = 'reading' | 'editing' | 'deleting';
 
 function ThreadResponseItem({
-  channelId,
-  isResolved,
-  canAttachInEdit,
+  thread,
+  channelName,
+  renderMention,
   response,
-}: {
-  channelId: string;
-  isResolved: boolean;
-  canAttachInEdit: boolean;
-  response: ThreadResponseView;
-}) {
+}: InThread & { response: ThreadResponseView }) {
+  const { channelId } = thread;
   const [mode, setMode] = useState<Mode>('reading');
   if (response.isDeleted || !response.body) {
     return <p className="text-sm text-muted-foreground italic">Thread Response deleted</p>;
@@ -160,16 +164,20 @@ function ThreadResponseItem({
       </div>
       {mode === 'editing' ? (
         <EditThreadResponseForm
-          channelId={channelId}
-          isResolved={isResolved}
-          canAttachInEdit={canAttachInEdit}
+          thread={thread}
+          channelName={channelName}
           response={response}
           body={response.body}
           onDone={() => setMode('reading')}
         />
       ) : (
         <>
-          <RichTextView doc={response.body} mentionNames={response.mentionNames} className="mt-1" />
+          <RichTextView
+            doc={response.body}
+            mentionNames={response.mentionNames}
+            renderMention={renderMention}
+            className="mt-1"
+          />
           <PostAttachments
             channelId={channelId}
             threadId={response.threadId}
@@ -199,26 +207,19 @@ function ThreadResponseItem({
 
 /** Edit a Thread Response in place. Only the latest text is kept. */
 function EditThreadResponseForm({
-  channelId,
-  isResolved,
-  canAttachInEdit,
+  thread,
+  channelName,
   response,
   body,
   onDone,
-}: {
-  channelId: string;
-  isResolved: boolean;
-  canAttachInEdit: boolean;
+}: Pick<InThread, 'thread' | 'channelName'> & {
   response: ThreadResponseView;
   body: RichTextDoc;
   onDone(): void;
 }) {
+  const { channelId } = thread;
   const edit = useEditThreadResponse(channelId, response.threadId, response.id);
-  const additions = useEditAdditions(
-    channelId,
-    { isResolved, canAttachInEdit },
-    response.mentionNames,
-  );
+  const additions = useEditAdditions(thread, response.mentionNames);
   const addAttachment = useAddAttachment(channelId);
   const attaching = useAttachingCount();
   const [formError, setFormError] = useState<string | null>(null);
@@ -228,8 +229,14 @@ function EditThreadResponseForm({
     body: withCurrentMentionNames(body, response.mentionNames),
     attachmentIds: [],
   }));
+  const formId = `edit-thread-response-${response.id}`;
+  const mentionDialog = useMentionDialog({
+    channelName,
+    verb: 'save',
+    editorId: controlId(formId, 'body'),
+  });
   const form = useAppForm({
-    formId: `edit-thread-response-${response.id}`,
+    formId,
     defaultValues,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: threadResponseBody },
@@ -240,8 +247,11 @@ function EditThreadResponseForm({
         return;
       }
       try {
-        await edit.mutateAsync(threadResponseBody.parse(value));
-        onDone();
+        const input = threadResponseBody.parse(value);
+        const saved = await mentionDialog.save((mentionChoices) =>
+          edit.mutateAsync({ ...input, mentionChoices }),
+        );
+        if (saved) onDone();
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
         if (!showServerIssues(formApi, error.issues)) setFormError(error.message);
@@ -278,9 +288,14 @@ function EditThreadResponseForm({
           <form.SubmitButton pending="Saving…">Save</form.SubmitButton>
         </div>
       </form.Form>
+      {mentionDialog.dialog}
     </form.AppForm>
   );
 }
+
+const COMPOSER_FORM_ID = 'send-thread-response';
+/** The composer's editor, for putting focus in it. */
+export const COMPOSER_ID = controlId(COMPOSER_FORM_ID, 'body');
 
 /**
  * The resting composer on a phone: one line of the editor with Send beside it, plus any
@@ -304,6 +319,7 @@ const RESTING = [
  */
 export function ThreadResponseComposer({
   channelId,
+  channelName,
   threadId,
   staffMemberId,
   locked,
@@ -312,6 +328,7 @@ export function ThreadResponseComposer({
   onSent,
 }: {
   channelId: string;
+  channelName: string | undefined;
   threadId: string;
   staffMemberId: string;
   /** The Thread is Resolved: it's hidden, keeping what's written until it's reopened. */
@@ -328,6 +345,7 @@ export function ThreadResponseComposer({
     <ComposerForm
       key={round}
       channelId={channelId}
+      channelName={channelName}
       threadId={threadId}
       draft={draftKey(staffMemberId, 'thread-response', threadId)}
       locked={locked}
@@ -350,6 +368,7 @@ function restoreDraft(key: string): RichTextDoc {
 
 function ComposerForm({
   channelId,
+  channelName,
   threadId,
   draft,
   locked,
@@ -358,6 +377,7 @@ function ComposerForm({
   onSent,
 }: {
   channelId: string;
+  channelName: string | undefined;
   threadId: string;
   draft: string;
   locked: boolean;
@@ -378,8 +398,13 @@ function ComposerForm({
   const [defaultValues] = useState<ThreadResponseBody>(() => ({ body: restoreDraft(draft) }));
   // Once sent, a late debounced save mustn't bring the draft back.
   const sent = useRef(false);
+  const mentionDialog = useMentionDialog({
+    channelName,
+    verb: 'send',
+    editorId: COMPOSER_ID,
+  });
   const form = useAppForm({
-    formId: 'send-thread-response',
+    formId: COMPOSER_FORM_ID,
     defaultValues,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: threadResponseBody },
@@ -399,7 +424,11 @@ function ComposerForm({
         return;
       }
       try {
-        await send.mutateAsync(threadResponseBody.parse(value));
+        const input = threadResponseBody.parse(value);
+        const response = await mentionDialog.save((mentionChoices) =>
+          send.mutateAsync({ ...input, mentionChoices }),
+        );
+        if (!response) return;
         sent.current = true;
         saveDraft(draft, null);
         onSent();
@@ -431,6 +460,7 @@ function ComposerForm({
           <form.SubmitButton pending="Sending…">Send</form.SubmitButton>
         </div>
       </form.Form>
+      {mentionDialog.dialog}
     </form.AppForm>
   );
 }

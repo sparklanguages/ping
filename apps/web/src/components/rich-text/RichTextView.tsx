@@ -11,22 +11,32 @@ import {
   type RichTextMark,
 } from '@ping/shared';
 import { useRouter } from '@tanstack/react-router';
-import type { MouseEvent, ReactNode } from 'react';
+import { Fragment, type MouseEvent, type ReactNode } from 'react';
 import { cn } from '#/lib/utils';
 import { appOrigins, inAppPath, isAppPath } from './in-app-link';
 import { PROSE } from './prose';
 
+/** How a body shows its Mentions. */
+type Mentions = {
+  names: MentionNames;
+  render: ((person: { staffId: string; name: string }) => ReactNode) | undefined;
+};
+
 export function RichTextView({
   doc,
   mentionNames,
+  renderMention,
   className,
 }: {
   doc: RichTextDoc;
   /** The current name of everyone Mentioned, so a rename shows everywhere. */
   mentionNames: MentionNames;
+  /** Shows a Mention its own way, or returns null to leave it as an ordinary one. */
+  renderMention?: Mentions['render'];
   className?: string;
 }) {
-  return <div className={cn(PROSE, className)}>{blocks(doc.content, mentionNames)}</div>;
+  const mentions = { names: mentionNames, render: renderMention };
+  return <div className={cn(PROSE, className)}>{blocks(doc.content, mentions)}</div>;
 }
 
 // Headings render two levels down: the page and the Thread title sit above them.
@@ -34,67 +44,68 @@ const HEADING = { 1: 'h3', 2: 'h4', 3: 'h5' } as const;
 
 function blocks(
   nodes: readonly (RichTextBlock | RichTextListItem)[] | undefined,
-  names: MentionNames,
+  mentions: Mentions,
 ): ReactNode[] {
-  return (nodes ?? []).map((node, index) => block(node, `${node.type}-${index}`, names));
+  return (nodes ?? []).map((node, index) => block(node, `${node.type}-${index}`, mentions));
 }
 
-function block(
-  node: RichTextBlock | RichTextListItem,
-  key: string,
-  names: MentionNames,
-): ReactNode {
+function block(node: RichTextBlock | RichTextListItem, key: string, mentions: Mentions): ReactNode {
   switch (node.type) {
     case 'paragraph':
       // An empty paragraph keeps its line, as it did in the editor.
-      return <p key={key}>{node.content?.length ? inlines(node.content, names) : <br />}</p>;
+      return <p key={key}>{node.content?.length ? inlines(node.content, mentions) : <br />}</p>;
     case 'heading': {
       const Tag = HEADING[node.attrs.level];
       return (
         <Tag key={key} data-level={node.attrs.level} className="font-bold">
-          {inlines(node.content, names)}
+          {inlines(node.content, mentions)}
         </Tag>
       );
     }
     case 'codeBlock':
       return (
         <pre key={key}>
-          <code>{inlines(node.content, names)}</code>
+          <code>{inlines(node.content, mentions)}</code>
         </pre>
       );
     case 'blockquote':
-      return <blockquote key={key}>{blocks(node.content, names)}</blockquote>;
+      return <blockquote key={key}>{blocks(node.content, mentions)}</blockquote>;
     case 'bulletList':
-      return <ul key={key}>{blocks(node.content, names)}</ul>;
+      return <ul key={key}>{blocks(node.content, mentions)}</ul>;
     case 'orderedList':
       return (
         <ol key={key} start={node.attrs?.start ?? undefined}>
-          {blocks(node.content, names)}
+          {blocks(node.content, mentions)}
         </ol>
       );
     case 'listItem':
-      return <li key={key}>{blocks(node.content, names)}</li>;
+      return <li key={key}>{blocks(node.content, mentions)}</li>;
   }
 }
 
-function inlines(nodes: readonly RichTextInline[] | undefined, names: MentionNames): ReactNode[] {
-  return (nodes ?? []).map((node, index) => inline(node, `${node.type}-${index}`, names));
+function inlines(nodes: readonly RichTextInline[] | undefined, mentions: Mentions): ReactNode[] {
+  return (nodes ?? []).map((node, index) => inline(node, `${node.type}-${index}`, mentions));
 }
 
-function inline(node: RichTextInline, key: string, names: MentionNames): ReactNode {
+function inline(node: RichTextInline, key: string, mentions: Mentions): ReactNode {
   switch (node.type) {
     case 'text':
       return <MarkedText key={key} text={node.text} marks={node.marks ?? []} />;
     case 'hardBreak':
       return <br key={key} />;
-    case 'mention':
+    case 'mention': {
       // The Mention stores the ID: show the person's current name, or the name it was made
       // with if the server didn't send one.
+      const staffId = node.attrs.id.toLowerCase();
+      const name = mentions.names[staffId] ?? node.attrs.label ?? 'someone';
       return (
-        <span key={key} className="font-semibold text-primary">
-          @{names[node.attrs.id.toLowerCase()] ?? node.attrs.label ?? 'someone'}
-        </span>
+        <Fragment key={key}>
+          {mentions.render?.({ staffId, name }) ?? (
+            <span className="font-semibold text-primary">@{name}</span>
+          )}
+        </Fragment>
       );
+    }
   }
 }
 

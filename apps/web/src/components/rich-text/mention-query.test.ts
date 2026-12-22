@@ -4,6 +4,7 @@ import { matchMentionCandidates } from './mention-query';
 const person = (name: string, n: number) => ({
   staffId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
   name,
+  isMember: true,
 });
 
 const jordi = person('Jordi Puig', 1);

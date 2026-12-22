@@ -27,6 +27,7 @@ describe('liveInvalidations', () => {
       ['threads', 'list', channelId],
       ['threads', 'detail', channelId],
       ['threads', 'responses', channelId],
+      ['threads', 'mention-candidates', channelId],
     ]);
   });
 
