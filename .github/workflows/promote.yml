@@ -32,7 +32,7 @@ jobs:
       name: production
       url: https://ping.sparklanguages.com
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: master
           fetch-depth: 0
@@ -63,8 +63,8 @@ jobs:
           echo "Staging passed on $SHA."
 
       - run: git checkout --detach "${{ steps.commit.outputs.sha }}"
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -76,7 +76,7 @@ jobs:
           NODE_ENV: production
           MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
 
-      - uses: superfly/flyctl-actions/setup-flyctl@1.6
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
 
       # With the Sentry token set in this environment, the image build uploads the source maps
       # for this commit (ADR 0011, docs/deploy-runbook.md › Sentry source maps). Without it,
