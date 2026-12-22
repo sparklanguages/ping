@@ -3,6 +3,7 @@
 import type { SearchRouteSearch, SearchTab } from '@ping/shared';
 import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { XIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from '#/components/ui/button';
 import { LoadingRegion, SkeletonLine } from '#/components/ViewSkeletons';
 import { FormError } from '../../components/FormError';
@@ -82,7 +83,9 @@ export function SearchPage() {
         <div className="mx-auto my-12 max-w-md text-center">
           <p className="font-semibold">Search Ping</p>
           <p className="text-muted-foreground">
-            Type to find Channels and Threads in Public channels and the Private channels you’re in.
+            {search.scope === 'my_channels'
+              ? 'Type to find Channels you’re in, their Threads and Threads shared with you.'
+              : 'Type to find Channels and Threads in Public channels and the Private channels you’re in.'}
           </p>
         </div>
       ) : (
@@ -111,7 +114,7 @@ function Results({ search }: { search: SearchRouteSearch }) {
  */
 function ChannelResults({ search }: { search: SearchRouteSearch }) {
   const onAllTab = search.tab === 'all';
-  const channels = useChannelSearch(search.q);
+  const channels = useChannelSearch(search);
   if (channels.isPending) {
     return (
       <LoadingRegion label="Loading Channels">
@@ -134,7 +137,11 @@ function ChannelResults({ search }: { search: SearchRouteSearch }) {
   const all = channels.data.channels;
   // The All tab skips an empty Channels list: the Threads below say if nothing matched.
   if (all.length === 0) {
-    return onAllTab ? null : <Empty title="No Channels match" />;
+    return onAllTab ? null : (
+      <Empty title="No Channels match">
+        {search.scope === 'my_channels' ? <SearchWider search={search} /> : null}
+      </Empty>
+    );
   }
   const shown = onAllTab ? all.slice(0, ALL_TAB_CHANNELS) : all;
   return (
@@ -170,6 +177,8 @@ function ThreadResults({ search }: { search: SearchRouteSearch }) {
     in: search.in,
     from: search.from,
     status: search.status,
+    scope: search.scope,
+    sort: search.sort,
   });
   if (threads.isPending) {
     return (
@@ -205,7 +214,10 @@ function ThreadResults({ search }: { search: SearchRouteSearch }) {
               ? 'Try removing a filter.'
               : 'Every word must match. Try fewer or different words.'
           }
-        />
+        >
+          {/* In already looks in its Channel, whatever the Scope. */}
+          {search.scope === 'my_channels' && !search.in ? <SearchWider search={search} /> : null}
+        </Empty>
         {failure}
       </>
     );
@@ -238,6 +250,22 @@ function ThreadResults({ search }: { search: SearchRouteSearch }) {
   );
 }
 
+/** Offers the wider scope when nothing in My Channels matches. */
+function SearchWider({ search }: { search: SearchRouteSearch }) {
+  const navigate = useNavigate({ from: '/search' });
+  return (
+    <Button
+      variant="outline"
+      className="mt-3"
+      onClick={() =>
+        void navigate({ search: { ...search, scope: 'my_channels_and_public' }, replace: true })
+      }
+    >
+      Search Public channels too
+    </Button>
+  );
+}
+
 /** Whether a chip narrows the Threads. */
 function isFiltered(search: SearchRouteSearch) {
   return search.in !== undefined || search.from !== undefined || search.status !== 'all';
@@ -251,11 +279,12 @@ function Failure({ message }: { message: string }) {
   );
 }
 
-function Empty({ title, note }: { title: string; note?: string }) {
+function Empty({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {
   return (
     <div className="mx-auto my-8 max-w-md text-center">
       <p className="font-semibold">{title}</p>
       {note ? <p className="text-muted-foreground">{note}</p> : null}
+      {children}
     </div>
   );
 }

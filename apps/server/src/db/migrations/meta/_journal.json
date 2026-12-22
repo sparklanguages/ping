@@ -211,6 +211,13 @@
       "when": 1797967099319,
       "tag": "0029_share_with_others",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797976286686,
+      "tag": "0030_search_weights",
+      "breakpoints": true
     }
   ]
 }

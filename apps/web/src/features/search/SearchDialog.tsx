@@ -1,13 +1,14 @@
 // The search dialog (screens.md › Search): opens over the current Channel or Thread, which
 // stays mounted beneath it, and never changes the route while open. It lists a few quick
 // results as you type and hands off to the search screen on Enter. Opened from a Channel,
-// it also offers to search only that Channel's Threads.
+// it also offers to search only that Channel's Threads. It looks in My Channels, best match
+// first, and offers to search every Public channel too on the search screen.
 //
 // An input with role combobox drives a listbox: the highlighted row is the input's
 // aria-activedescendant, so focus never leaves the input.
 import { SEARCH_TEXT_MAX, searchRouteSearch } from '@ping/shared';
 import { useNavigate } from '@tanstack/react-router';
-import { HashIcon, Loader2Icon, LockIcon, SearchIcon } from 'lucide-react';
+import { GlobeIcon, HashIcon, Loader2Icon, LockIcon, SearchIcon } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 import { ThreadNumber } from '#/components/ThreadNumber';
 import { Button } from '#/components/ui/button';
@@ -18,6 +19,8 @@ import { useChipChannel, useQuickChannelSearch, useQuickThreadSearch } from './a
 import {
   FRESH_HIGHLIGHT,
   type Highlight,
+  highlightedIndex,
+  highlightRow,
   isActionRow,
   markTitle,
   moveHighlight,
@@ -113,7 +116,7 @@ function SearchBox({
     channels: channels.data?.channels ?? [],
     threads: threads.data?.threads ?? [],
   });
-  const active = Math.min(highlight.index, rows.length - 1);
+  const active = highlightedIndex(highlight, rows);
   const fetching = channels.isFetching || threads.isFetching;
   const settled = channels.data !== undefined && threads.data !== undefined && !fetching;
   const nothingMatches = settled && rows.every(isActionRow);
@@ -136,6 +139,15 @@ function SearchBox({
             status: 'all',
           }),
         });
+      case 'wider':
+        return void navigate({
+          to: '/search',
+          search: searchRouteSearch.parse({
+            q,
+            scope: 'my_channels_and_public',
+            ...(channelId ? { near: channelId } : {}),
+          }),
+        });
       case 'channel':
         return void navigate({
           to: '/channels/$channelId',
@@ -155,7 +167,7 @@ function SearchBox({
       event.preventDefault();
       if (q === '') return;
       const delta = event.key === 'ArrowDown' ? 1 : -1;
-      setHighlight((current) => moveHighlight({ ...current, index: active }, rows, delta));
+      setHighlight((current) => moveHighlight(current, rows, delta));
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (q === '') return;
@@ -174,16 +186,15 @@ function SearchBox({
       id={optionId(index)}
       selected={index === active}
       onHover={() =>
-        index === active
-          ? undefined
-          : setHighlight((current) => moveHighlight({ ...current, index }, rows, 0))
+        index === active ? undefined : setHighlight((current) => highlightRow(current, row))
       }
       onChoose={() => choose(row)}
     >
       <RowContent row={row} q={q} />
     </QuickOption>
   );
-  const actions = indexed.filter(({ row }) => isActionRow(row));
+  const actions = indexed.filter(({ row }) => row.kind === 'all' || row.kind === 'only');
+  const wider = indexed.filter(({ row }) => row.kind === 'wider');
   const channelRows = indexed.filter(({ row }) => row.kind === 'channel');
   const threadRows = indexed.filter(({ row }) => row.kind === 'thread');
 
@@ -240,6 +251,9 @@ function SearchBox({
               No Channels or Threads match
             </p>
           ) : null}
+          <div role="presentation" className="mt-2 border-t pt-1.5">
+            {wider.map(option)}
+          </div>
         </div>
       ) : null}
 
@@ -321,6 +335,13 @@ function RowContent({ row, q }: { row: QuickRow; q: string }) {
             Only in <span className="font-semibold">#{row.channelName}</span>
           </span>
           <Kbd className="max-md:hidden">⇧↵</Kbd>
+        </>
+      );
+    case 'wider':
+      return (
+        <>
+          <GlobeIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">Search Public channels too</span>
         </>
       );
     case 'channel':

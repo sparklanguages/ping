@@ -18,11 +18,32 @@ const searchStatus = z.enum(['all', 'open', 'resolved'], {
 });
 export type SearchStatus = z.infer<typeof searchStatus>;
 
+/**
+ * Where search looks. My Channels: the Channels they're a member of, and the Threads shared
+ * with them. The wider scope adds every Public channel.
+ */
+const searchScope = z.enum(['my_channels', 'my_channels_and_public'], {
+  error: 'Choose My Channels or My Channels + Public.',
+});
+export type SearchScope = z.infer<typeof searchScope>;
+
+/** How results are ordered: by how well they match, or by Latest activity. */
+const searchSort = z.enum(['best_match', 'newest_first'], {
+  error: 'Choose Best match or Newest first.',
+});
+export type SearchSort = z.infer<typeof searchSort>;
+
 const channelId = z.uuid({ error: 'That isn’t a Channel.' });
 const staffId = z.uuid({ error: 'That isn’t a Staff member.' });
 
 /** GET /api/search/channels: Channels whose name or description match. */
-export const searchChannelsQuery = z.object({ q: searchText });
+export const searchChannelsQuery = z.object({
+  q: searchText,
+  scope: searchScope.default('my_channels'),
+  sort: searchSort.default('best_match'),
+});
+
+export type SearchChannelsQuery = z.infer<typeof searchChannelsQuery>;
 
 const pageSizeMessage = `Ask for 1 to ${THREAD_PAGE_SIZE} Threads.`;
 
@@ -34,9 +55,29 @@ const searchPageSize = z.coerce
   .max(THREAD_PAGE_SIZE, pageSizeMessage)
   .default(THREAD_PAGE_SIZE);
 
+/** A Thread ID, then maybe a rank and a time, both within what Postgres can read back. */
+const CURSOR =
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(_[0-9](\.[0-9]{1,20})?(e-[0-3]?[0-9])?_[0-9]{1,17})?$/i;
+
+/**
+ * Where the page before ended: its last Thread's ID. Under Best match it also carries that
+ * Thread's place (its rank, and its Latest activity in microseconds), so the next page is
+ * right even when the Thread has since been edited or deleted.
+ */
+const searchCursor = z
+  .string()
+  .regex(CURSOR, 'That isn’t a Thread.')
+  .transform((cursor) => {
+    const [threadId = '', rank, latestActivityMicros] = cursor.split('_');
+    return {
+      threadId,
+      ...(rank && latestActivityMicros ? { place: { rank, latestActivityMicros } } : {}),
+    };
+  });
+
 /**
  * GET /api/search/threads: Threads whose title, description or a Thread Response match,
- * narrowed by the chips. `after` is the last Thread of the page before, for Load more;
+ * narrowed by the chips. In overrides Scope. `after` is the `nextCursor` of the page before, for Load more;
  * `limit` is the page's size.
  */
 export const searchThreadsQuery = z.object({
@@ -44,7 +85,9 @@ export const searchThreadsQuery = z.object({
   in: channelId.optional(),
   from: staffId.optional(),
   status: searchStatus.default('all'),
-  after: z.uuid({ error: 'That isn’t a Thread.' }).optional(),
+  scope: searchScope.default('my_channels'),
+  sort: searchSort.default('best_match'),
+  after: searchCursor.optional(),
   limit: searchPageSize,
 });
 
@@ -64,6 +107,8 @@ export const searchRouteSearch = z.object({
   in: channelId.optional().catch(undefined),
   from: staffId.optional().catch(undefined),
   status: searchStatus.catch('all'),
+  scope: searchScope.catch('my_channels'),
+  sort: searchSort.catch('best_match'),
   near: channelId.optional().catch(undefined),
 });
 export type SearchRouteSearch = z.infer<typeof searchRouteSearch>;
@@ -106,7 +151,7 @@ export type ThreadSearchResult = {
   snippet: SnippetPart[];
 };
 
-/** A page of Thread results, by latest activity, newest first. */
+/** A page of Thread results, in the order the search asked for. */
 export type ThreadSearchPage = {
   threads: ThreadSearchResult[];
   /** Pass as `after` to load the next page; null when this is the last. */

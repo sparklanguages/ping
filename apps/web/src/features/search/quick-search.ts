@@ -13,15 +13,18 @@ export type QuickRow =
   | { kind: 'all' }
   | ({ kind: 'only' } & QuickScope)
   | { kind: 'channel'; channel: ChannelSearchResult }
-  | { kind: 'thread'; thread: ThreadSearchResult };
+  | { kind: 'thread'; thread: ThreadSearchResult }
+  | { kind: 'wider' };
 
-/** All results or Only in: the rows that hand off to the search screen. */
-export const isActionRow = (row: QuickRow) => row.kind === 'all' || row.kind === 'only';
+/** All results, Only in or Search Public channels too: the rows that open the search screen. */
+export const isActionRow = (row: QuickRow) =>
+  row.kind === 'all' || row.kind === 'only' || row.kind === 'wider';
 
 /**
  * The rows, in order: All results, Only in (when opened from a Channel), then the top
- * Channels and Threads. While Only in is chosen, `threads` are that Channel's and the
- * Channels are left out.
+ * Channels and Threads, then Search Public channels too, last so it's never between Only in
+ * and its Threads. While Only in is chosen, `threads` are that Channel's and the Channels
+ * are left out.
  */
 export function quickRows({
   scope,
@@ -42,24 +45,52 @@ export function quickRows({
       channel,
     })),
     ...threads.slice(0, QUICK_THREADS).map((thread) => ({ kind: 'thread' as const, thread })),
+    { kind: 'wider' },
   ];
 }
 
-/**
- * The highlighted row, and whether the list shows only the Channel's Threads. Reaching
- * Only in scopes the list and reaching All results unscopes it; the rows between keep
- * whichever was last, so arrowing past Only in doesn't swap the list under the cursor.
- */
-export type Highlight = { index: number; scoped: boolean };
+/** What tells a row apart from the others, whatever its place in the list. */
+const rowKey = (row: QuickRow) => {
+  switch (row.kind) {
+    case 'channel':
+      return `channel:${row.channel.id}`;
+    case 'thread':
+      return `thread:${row.thread.id}`;
+    case 'all':
+    case 'only':
+    case 'wider':
+      return row.kind;
+  }
+};
 
-export const FRESH_HIGHLIGHT: Highlight = { index: 0, scoped: false };
+/**
+ * The highlighted row, by key so it stays put as results arrive, and whether the list shows
+ * only the Channel's Threads. Reaching Only in scopes the list and reaching All results
+ * unscopes it; the rows between keep whichever was last, so arrowing past Only in doesn't
+ * swap the list under the cursor.
+ */
+export type Highlight = { key: string; scoped: boolean };
+
+export const FRESH_HIGHLIGHT: Highlight = { key: 'all', scoped: false };
+
+/** Where the highlighted row is now: All results, the first row, once it's gone. */
+export const highlightedIndex = ({ key }: Highlight, rows: QuickRow[]) =>
+  Math.max(
+    rows.findIndex((row) => rowKey(row) === key),
+    0,
+  );
+
+/** Highlights `row`. */
+export const highlightRow = (current: Highlight, row: QuickRow): Highlight => ({
+  key: rowKey(row),
+  scoped: row.kind === 'only' ? true : row.kind === 'all' ? false : current.scoped,
+});
 
 /** Moves the highlight by `delta` rows, wrapping at either end. */
 export function moveHighlight(current: Highlight, rows: QuickRow[], delta: number): Highlight {
-  if (rows.length === 0) return FRESH_HIGHLIGHT;
-  const index = (((current.index + delta) % rows.length) + rows.length) % rows.length;
-  const kind = rows[index]?.kind;
-  return { index, scoped: kind === 'only' ? true : kind === 'all' ? false : current.scoped };
+  const from = highlightedIndex(current, rows);
+  const row = rows[(((from + delta) % rows.length) + rows.length) % rows.length];
+  return row ? highlightRow(current, row) : FRESH_HIGHLIGHT;
 }
 
 const WORD = /[\p{L}\p{N}]+/gu;

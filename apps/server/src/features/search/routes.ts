@@ -22,18 +22,19 @@ export function searchRoutes({ auth, database }: Options) {
 
   return (
     new Hono()
-      // Channels whose name or description match. The chips narrow Threads only.
+      // Channels whose name or description match. Scope and Sort apply; the other chips narrow
+      // Threads only.
       .get('/channels', signedIn(auth), validate('query', searchChannelsQuery), async (c) => {
-        const { q } = c.req.valid('query');
+        const { q, ...options } = c.req.valid('query');
         const query = toSearchTerms(q);
         const channels = await withActorTx(c, async (ctx) => {
           requireCanSearch(ctx.actor);
-          return query ? searchChannels(ctx, query) : [];
+          return query ? searchChannels(ctx, { query, ...options }) : [];
         });
         return c.json({ channels });
       })
 
-      // Threads that match, one result each, narrowed by In, From and Status.
+      // Threads that match, one result each, narrowed by Scope, In, From and Status.
       .get('/threads', signedIn(auth), validate('query', searchThreadsQuery), async (c) => {
         const { q, ...chips } = c.req.valid('query');
         const query = toSearchTerms(q);
