@@ -52,9 +52,11 @@ export function BarSideBySide({ channel, startThread }: Props) {
       </span>
       <div className="flex shrink-0 items-center gap-2 max-md:w-full max-md:[&>:first-child]:flex-1">
         {startThread}
-        <Button variant="outline" {...join}>
-          Join
-        </Button>
+        {channel.isMember ? null : (
+          <Button variant="outline" {...join}>
+            Join
+          </Button>
+        )}
         <Settings />
       </div>
     </>

@@ -1,3 +1,4 @@
+import { BarExplained, BarJoinByName, BarSideBySide } from '#/design-round/ChannelBarVariants';
 import type { ChannelView } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
 import { ArchiveIcon, ChevronLeftIcon, LockIcon, SettingsIcon } from 'lucide-react';
@@ -160,51 +161,7 @@ function ChannelBar({
     >
       {/* Wraps when an open Thread's panel leaves the bar narrow. */}
       <div className="channel-bar-top flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        {/* Phone only: the sidebar is the home screen, so the Channel view needs a way back. */}
-        <Link
-          className="-ml-1 inline-flex shrink-0 items-center text-sm font-semibold text-primary md:hidden"
-          to="/"
-        >
-          <ChevronLeftIcon aria-hidden="true" className="size-4" />
-          Channels
-        </Link>
-        {/* The name stays the page's heading and opens Channel settings, a shortcut for the
-            Settings button. A plain button, not Button, so it keeps the heading's type at
-            rest; block and truncate on it keep the ellipsis, and the focus ring is inset
-            so the truncation doesn't clip it. */}
-        <h1 className="min-w-0 text-lg font-bold">
-          <button
-            type="button"
-            className="block max-w-full cursor-pointer truncate rounded-md text-left outline-none hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset"
-            aria-label={`${channel.name}, Channel settings`}
-            title="Channel settings"
-            onClick={openSettings}
-          >
-            {channel.name}
-          </button>
-        </h1>
-        {isPrivate ? (
-          <Badge variant="tag">
-            <LockIcon aria-hidden="true" />
-            Private
-          </Badge>
-        ) : null}
-        {channel.isArchived ? (
-          <Badge variant="tag">
-            <ArchiveIcon aria-hidden="true" />
-            Archived
-          </Badge>
-        ) : null}
-        <span className="ml-auto shrink-0 text-small text-muted-foreground">
-          {channel.memberCount} {channel.memberCount === 1 ? 'member' : 'members'}
-        </span>
-        {channel.isArchived ? null : channel.isMember ? (
-          startThread
-        ) : (
-          <JoinAction channel={channel} />
-        )}
-        {/* Everyone who can read the Channel; Archive, Unarchive and Leave live inside. */}
-        <SettingsAction onOpen={openSettings} />
+        <BarSideBySide channel={channel} startThread={startThread} />
       </div>
       {settingsOpen ? (
         <ChannelSettingsDialog channel={channel} onClose={() => setSettingsOpen(false)} />
