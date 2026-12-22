@@ -55,6 +55,7 @@ function scrollIntoView(element: HTMLElement | null) {
 export function ThreadResponseList({
   channelId,
   isResolved,
+  canAttachInEdit,
   responses,
   news,
   scrollToId,
@@ -62,6 +63,7 @@ export function ThreadResponseList({
   channelId: string;
   /** Whether the Thread is Resolved, so an edit adds no Mention or Attachment. */
   isResolved: boolean;
+  canAttachInEdit: boolean;
   responses: ThreadResponseView[];
   /** What's new since the viewer's Ping began. */
   news: WhatsNew;
@@ -104,6 +106,7 @@ export function ThreadResponseList({
                 <ThreadResponseItem
                   channelId={channelId}
                   isResolved={isResolved}
+                  canAttachInEdit={canAttachInEdit}
                   response={response}
                 />
               </div>
@@ -120,10 +123,12 @@ type Mode = 'reading' | 'editing' | 'deleting';
 function ThreadResponseItem({
   channelId,
   isResolved,
+  canAttachInEdit,
   response,
 }: {
   channelId: string;
   isResolved: boolean;
+  canAttachInEdit: boolean;
   response: ThreadResponseView;
 }) {
   const [mode, setMode] = useState<Mode>('reading');
@@ -157,6 +162,7 @@ function ThreadResponseItem({
         <EditThreadResponseForm
           channelId={channelId}
           isResolved={isResolved}
+          canAttachInEdit={canAttachInEdit}
           response={response}
           body={response.body}
           onDone={() => setMode('reading')}
@@ -195,18 +201,24 @@ function ThreadResponseItem({
 function EditThreadResponseForm({
   channelId,
   isResolved,
+  canAttachInEdit,
   response,
   body,
   onDone,
 }: {
   channelId: string;
   isResolved: boolean;
+  canAttachInEdit: boolean;
   response: ThreadResponseView;
   body: RichTextDoc;
   onDone(): void;
 }) {
   const edit = useEditThreadResponse(channelId, response.threadId, response.id);
-  const additions = useEditAdditions(channelId, isResolved, response.mentionNames);
+  const additions = useEditAdditions(
+    channelId,
+    { isResolved, canAttachInEdit },
+    response.mentionNames,
+  );
   const addAttachment = useAddAttachment(channelId);
   const attaching = useAttachingCount();
   const [formError, setFormError] = useState<string | null>(null);

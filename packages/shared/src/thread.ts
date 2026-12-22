@@ -111,7 +111,10 @@ export type ThreadRow = {
   responseCount: number;
   /** Who reacted to the Thread, by emoji, in the order each emoji first appeared. */
   reactions: ReactionSummary[];
-  /** Whether the viewer may react: Channel members, outside an Archived channel. */
+  /**
+   * Whether the viewer may react: Channel members and anyone the Thread is shared with,
+   * outside an Archived channel.
+   */
   canReact: boolean;
   /** What's new for the viewer in the Thread: its open Ping's count, 0 with none. */
   pingCount: number;
@@ -164,6 +167,11 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
    * would let them. False while it's open.
    */
   canRespondOnceReopened: boolean;
+  /**
+   * Whether the viewer may add Attachments when they edit something here. The lock on a
+   * Resolved thread comes on top.
+   */
+  canAttachInEdit: boolean;
   /** The viewer's open Ping on the Thread, or null. */
   ping: ThreadPing | null;
   /**
@@ -171,4 +179,15 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
    * Channel's "Who can resolve threads?" setting decides both.
    */
   canResolve: boolean;
+  /**
+   * The viewer's own share, when the Thread is shared with them and it counts; null for
+   * everyone else, members included.
+   */
+  share: ThreadShare | null;
 } & ContentActions;
+
+/** Who shared a Thread with someone, and when. The viewer's own ID when they started it. */
+export type ThreadShare = {
+  sharedBy: { staffId: string; name: string };
+  sharedAt: string;
+};

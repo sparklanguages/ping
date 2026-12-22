@@ -39,6 +39,7 @@ import { PostAttachments } from './PostAttachments';
 import { Reactions } from './Reactions';
 import { ResolveThreadDialog } from './ResolveThreadDialog';
 import { SaveButton } from './SaveButton';
+import { SharedWith } from './SharedWith';
 import { ThreadResponseComposer, ThreadResponseList } from './ThreadResponses';
 import { readThreadViewMode, saveThreadViewMode, type ThreadViewMode } from './view-mode';
 import { isAtBottom, openAtResponseId, whatsNew } from './whats-new';
@@ -49,7 +50,8 @@ type ThreadChannelHeading = Pick<ChannelView, 'name' | 'visibility'>;
 /**
  * The Thread view: a side panel on the right of the Channel view on a laptop, or expanded
  * into a modal over the whole app, and full screen on a phone (screens.md › Thread view).
- * The Thread, its Thread Responses, and the composer at the bottom for members. Its "N
+ * The Thread, its Thread Responses, and the composer at the bottom for members and
+ * anyone it's shared with. Its "N
  * new" divider marks what's new since the viewer's Ping began. The mode is kept in this
  * browser; the router keys this by Thread, so each Thread opened reads it afresh.
  */
@@ -162,11 +164,16 @@ function ThreadContent({
   const markRead = useMarkRead();
   const reopen = useReopenThread(channelId, threadId);
   const [resolving, setResolving] = useState(false);
+  const viewer = authClient.useSession().data?.user;
+  const header = useRef<HTMLElement>(null);
   return (
     <>
       {/* Wraps on a phone: the Thread's controls drop under the way back when they don't fit.
           A container, so a narrow panel shows Save as an icon. */}
-      <header className="@container flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-5">
+      <header
+        ref={header}
+        className="@container flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-5"
+      >
         {/* Phone: the panel covers the Channel, so the way back says where it goes. */}
         <Link
           to="/channels/$channelId"
@@ -178,6 +185,14 @@ function ThreadContent({
         </Link>
         <ThreadChannel channel={channel} />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {thread.data?.share && viewer ? (
+            <SharedWith
+              thread={thread.data}
+              share={thread.data.share}
+              viewer={viewer}
+              focusAfter={header}
+            />
+          ) : null}
           {thread.data ? (
             // On a phone, or in a panel under 32rem, only its icon shows, so the header fits.
             <SaveButton
@@ -263,19 +278,10 @@ function ThreadContent({
   );
 }
 
-/** Reopens the Thread, at the end of the Resolved strip and of the locked composer's note. */
-function ReopenButton({ reopening, onReopen }: { reopening: boolean; onReopen(): void }) {
-  return (
-    <Button variant="outline" size="sm" className="ml-auto" disabled={reopening} onClick={onReopen}>
-      <RotateCcwIcon aria-hidden="true" />
-      Reopen
-    </Button>
-  );
-}
-
 /**
  * Says a Thread is Resolved, by whom and when, under the panel's header. Reopen sits in
- * it for whoever the Channel's "Who can resolve threads?" setting allows.
+ * it for whoever the Channel's "Who can resolve threads?" setting allows, and anyone the
+ * Thread is shared with.
  */
 function ResolvedStrip({
   resolvedAt,
@@ -301,14 +307,26 @@ function ResolvedStrip({
           <PostedAt at={resolvedAt} format="long" />
         </span>
       </p>
-      {canReopen ? <ReopenButton reopening={reopening} onReopen={onReopen} /> : null}
+      {canReopen ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          disabled={reopening}
+          onClick={onReopen}
+        >
+          <RotateCcwIcon aria-hidden="true" />
+          Reopen
+        </Button>
+      ) : null}
     </div>
   );
 }
 
 /**
- * Where the composer was, on a Resolved thread: nobody responds until it's reopened. Offers
- * Reopen to whoever may, and tells anyone else who resolved it, so they know who to ask.
+ * Where the composer was, on a Resolved thread, and the composer's shape: nobody responds
+ * until it's reopened. Offers Reopen to whoever may, and tells anyone else who resolved it,
+ * so they know who to ask.
  */
 function LockedNotice({
   ref,
@@ -318,28 +336,47 @@ function LockedNotice({
   onReopen,
 }: {
   /** The note itself, which takes focus from the composer it replaces. */
-  ref: Ref<HTMLParagraphElement>;
+  ref: Ref<HTMLDivElement>;
   resolvedByName: string | null;
   canReopen: boolean;
   reopening: boolean;
   onReopen(): void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <div className="flex flex-col items-center gap-3 rounded-lg bg-muted p-4 text-center text-sm">
       {/* Takes no / as the search shortcut: it may still be part of what was being typed. */}
-      <p
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: not a control; it holds focus for the composer it replaces, and only keeps a key from the app's shortcuts */}
+      <div
         ref={ref}
         tabIndex={-1}
         onKeyDown={(event) => {
           if (event.key === '/') event.stopPropagation();
         }}
-        className="text-sm text-muted-foreground outline-none"
+        className="outline-none"
       >
-        {canReopen
-          ? 'This Thread is Resolved. Reopen it to respond.'
-          : `This Thread was resolved${resolvedByName ? ` by ${resolvedByName}` : ''}. Nobody can respond until it’s reopened.`}
-      </p>
-      {canReopen ? <ReopenButton reopening={reopening} onReopen={onReopen} /> : null}
+        <p className="font-semibold text-balance">
+          <LockIcon
+            aria-hidden="true"
+            className="mr-1.5 inline size-4 align-[-0.1875em] text-muted-foreground"
+          />
+          {canReopen || !resolvedByName
+            ? 'This Thread is Resolved'
+            : `Resolved by ${resolvedByName}`}
+        </p>
+        <p className="mt-0.5 text-pretty text-muted-foreground">
+          {canReopen ? 'Reopen it to respond.' : 'Nobody can respond until it’s reopened.'}
+        </p>
+      </div>
+      {canReopen ? (
+        <Button
+          variant="outline"
+          className="border-input bg-background max-md:w-full"
+          disabled={reopening}
+          onClick={onReopen}
+        >
+          Reopen
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -401,7 +438,7 @@ function ThreadBody({
     const element = scroller.current;
     if (composing && atBottom.current) element?.scrollTo({ top: element.scrollHeight });
   }, [composing]);
-  const note = useRef<HTMLParagraphElement>(null);
+  const note = useRef<HTMLDivElement>(null);
   const locked = thread.canRespondOnceReopened;
   // eslint-disable-next-line no-restricted-syntax -- moves the DOM's focus, outside React, before the browser drops it: from the composer being hidden to the note in its place, so typing on isn't taken as shortcuts.
   useLayoutEffect(() => {
@@ -483,6 +520,7 @@ function ThreadBody({
             <ThreadResponseList
               channelId={thread.channelId}
               isResolved={thread.resolvedAt !== null}
+              canAttachInEdit={thread.canAttachInEdit}
               responses={list}
               news={news}
               scrollToId={scrollToResponseId}

@@ -54,7 +54,7 @@ apps/server/src/
   db/              schema, migrations, withStaffTx() (the only owner of the ping_app pool)
   permissions/     the single permissions module (ADR 0002)
   system-actions/  the only owner of the ping_system pool and the only caller of system functions (ADR 0004)
-  features/<channel|thread|thread-response|mention|ping|saved|search|attachment|staff|section>/
+  features/<channel|thread|thread-response|mention|ping|saved|shared-thread|search|attachment|staff|section>/
                    routes.ts, queries.ts, colocated tests
   lib/             errors, validation, email, storage/ (the S3 client for Attachments), sse/ (live updates: the hub, publish() and GET /api/live), monitoring/ (heartbeats, the Neon API reader and the quota thresholds)
   test/            permission-matrix/, rls/, the catalog guard, route coverage

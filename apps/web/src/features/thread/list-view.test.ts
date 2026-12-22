@@ -1,6 +1,13 @@
-import { DEFAULT_THREAD_LIST_VIEW } from '@ping/shared';
+import { DEFAULT_SHARED_THREADS_VIEW, DEFAULT_THREAD_LIST_VIEW } from '@ping/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readThreadListView, saveThreadListView, threadListViewKey } from './list-view';
+import {
+  readSharedThreadsView,
+  readThreadListView,
+  SHARED_THREADS_VIEW_KEY,
+  saveSharedThreadsView,
+  saveThreadListView,
+  threadListViewKey,
+} from './list-view';
 
 /** A Map-backed localStorage: the unit tests run in Node, which has none. */
 function fakeStorage() {
@@ -55,5 +62,33 @@ describe('the Thread list view kept in the browser', () => {
     });
     expect(readThreadListView(frontDesk)).toEqual(DEFAULT_THREAD_LIST_VIEW);
     expect(() => saveThreadListView(frontDesk, DEFAULT_THREAD_LIST_VIEW)).not.toThrow();
+  });
+});
+
+describe('the Shared Threads view kept in the browser', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', fakeStorage());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('starts from Open, every Channel and Latest activity', () => {
+    expect(readSharedThreadsView()).toEqual({
+      status: 'open',
+      channelId: null,
+      sort: 'latest_activity',
+    });
+  });
+
+  it('keeps the last choices', () => {
+    const view = { status: 'resolved', channelId: teaching, sort: 'date_started' } as const;
+    saveSharedThreadsView(view);
+    expect(readSharedThreadsView()).toEqual(view);
+  });
+
+  it('falls back to the defaults for a kept value it can’t read', () => {
+    localStorage.setItem(SHARED_THREADS_VIEW_KEY, '{not json');
+    expect(readSharedThreadsView()).toEqual(DEFAULT_SHARED_THREADS_VIEW);
   });
 });

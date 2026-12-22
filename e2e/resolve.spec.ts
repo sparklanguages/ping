@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import {
   SEED,
   sendThreadResponse,
@@ -9,6 +9,10 @@ import {
 } from './support';
 
 useOwnClientIp();
+
+/** The box in the composer's place on a Resolved thread, apart from the strip's own Reopen. */
+const lockedNote = (panel: Locator) =>
+  panel.getByRole('status').filter({ hasText: 'This Thread is ResolvedReopen it to respond.' });
 
 // From "Resolved Thread improvements" (#113) and "Require a reason when resolving a
 // Thread" (#119), and "Lock Resolved threads" (#242).
@@ -31,7 +35,7 @@ test('a member resolves a Thread with a reason, can’t respond until it’s reo
     .getByRole('listitem')
     .filter({ has: page.getByRole('heading', { name: title }) });
   const strip = panel.getByText(/^Resolved by Jordi Puig · /);
-  const note = panel.getByText('This Thread is Resolved. Reopen it to respond.');
+  const note = lockedNote(panel);
 
   const responses = panel.getByRole('region', { name: 'Thread Responses' });
 
@@ -64,7 +68,7 @@ test('a member resolves a Thread with a reason, can’t respond until it’s reo
 
   // Reopen, from the note: no dialog. The strip and the note go, Resolve returns, the reopen
   // is posted, and the row is listed again.
-  await panel.getByRole('button', { name: 'Reopen' }).last().click();
+  await lockedNote(panel).getByRole('button', { name: 'Reopen' }).click();
   await expect(responses.getByText('Reopened by Jordi Puig')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Resolve' })).toBeVisible();
   await expect(strip).toHaveCount(0);
@@ -82,7 +86,7 @@ test('what someone is writing survives the Thread being resolved and reopened', 
   const panel = await startThread(page, title);
   const composer = panel.getByRole('textbox', { name: 'Thread Response' });
   await expect(composer).toBeVisible();
-  const note = panel.getByText('This Thread is Resolved. Reopen it to respond.');
+  const note = lockedNote(panel);
 
   const other = await signedInAs(browser, 'laura.gomez@example.com');
   await other.goto(page.url());
@@ -102,11 +106,12 @@ test('what someone is writing survives the Thread being resolved and reopened', 
   await expect(note).toBeVisible();
   await expect(composer).toBeHidden();
   // Focus moves to the note, so the rest of what Jordi types isn't taken as a shortcut.
-  await expect(note).toBeFocused();
+  const noteText = note.locator('[tabindex="-1"]');
+  await expect(noteText).toBeFocused();
   await page.keyboard.type(' 12/01');
   await expect(page.getByRole('dialog', { name: 'Search' })).toHaveCount(0);
-  await expect(note).toBeFocused();
-  await otherPanel.getByRole('button', { name: 'Reopen' }).last().click();
+  await expect(noteText).toBeFocused();
+  await lockedNote(otherPanel).getByRole('button', { name: 'Reopen' }).click();
   await expect(note).toHaveCount(0);
   await expect(composer).toHaveText('Nearly finished');
 
@@ -115,7 +120,7 @@ test('what someone is writing survives the Thread being resolved and reopened', 
   await expect(note).toBeVisible();
   await page.reload();
   await expect(note).toBeVisible();
-  await panel.getByRole('button', { name: 'Reopen' }).last().click();
+  await lockedNote(panel).getByRole('button', { name: 'Reopen' }).click();
   await expect(composer).toHaveText('Nearly finished');
 
   // A send that loses the race: this page hasn't heard yet, so the server refuses it.
@@ -127,7 +132,7 @@ test('what someone is writing survives the Thread being resolved and reopened', 
   await expect(panel.getByRole('alert')).toContainText('Your Thread Response wasn’t sent');
   await expect(note).toBeVisible();
   await page.unroute('**/responses');
-  await panel.getByRole('button', { name: 'Reopen' }).last().click();
+  await lockedNote(panel).getByRole('button', { name: 'Reopen' }).click();
   await expect(composer).toHaveText('Nearly finished');
   await expect(panel.getByRole('alert')).toHaveCount(0);
   await panel.getByRole('button', { name: 'Send' }).click();
@@ -160,7 +165,7 @@ test('a file that waited more than a day on a Resolved thread says to attach it 
   await expect(confirm).toBeHidden();
   // The server deletes a file that waits more than a day to be sent.
   await page.clock.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
-  await panel.getByRole('button', { name: 'Reopen' }).last().click();
+  await lockedNote(panel).getByRole('button', { name: 'Reopen' }).click();
   await expect(picked).toContainText('This file waited too long to be sent. Attach it again.');
 
   // It isn't sent with the rest, and a fresh one is.

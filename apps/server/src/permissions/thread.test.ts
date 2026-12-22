@@ -9,6 +9,7 @@ import {
   canReadThreads,
   canResolveThread,
   canStartThread,
+  type ResolveAccess,
 } from './thread';
 
 const member: Actor = { staffId: '00000000-0000-4000-8000-0000000000a1', role: 'member' };
@@ -25,17 +26,10 @@ describe('canStartThread', () => {
     ['a member of a Public channel', member, channel('public', true)],
     ['a member of a Private channel', member, channel('private', true)],
     ['a company Admin who is a member', admin, channel('public', true)],
+    ['a Member who hasn’t joined a Public channel', member, channel('public', false)],
+    ['a company Admin who hasn’t joined a Public channel', admin, channel('public', false)],
   ])('allows %s', (_name, actor, target) => {
     expect(canStartThread(actor, target)).toEqual(allow());
-  });
-
-  it.each([
-    ['a Member', member],
-    ['a company Admin: there is no Admin exception', admin],
-  ])('refuses %s who has not joined a Public channel, saying to join', (_name, actor) => {
-    expect(canStartThread(actor, channel('public', false))).toEqual(
-      deny({ kind: 'refused', message: 'Join this Channel to start a Thread in it.' }),
-    );
   });
 
   it.each([
@@ -130,6 +124,8 @@ describe('canEditThread', () => {
 });
 
 describe('canResolveThread', () => {
+  /** The Thread, shared with the actor or not. */
+  const unshared = (thread: { authorId: string | null }) => ({ ...thread, isShared: false });
   const access = (
     resolvePolicy: ResolvePolicy,
     place: 'channelAdmin' | 'member' | 'none',
@@ -155,7 +151,9 @@ describe('canResolveThread', () => {
       ['a company Admin who is a member', admin, bySomeoneElse, 'member'],
       ['a member, a System thread', member, { authorId: null }, 'member'],
     ] as const)('allows %s', (_name, actor, thread, place) => {
-      expect(canResolveThread(actor, access('any_member', place), thread)).toEqual(allow());
+      expect(canResolveThread(actor, access('any_member', place), unshared(thread))).toEqual(
+        allow(),
+      );
     });
   });
 
@@ -165,9 +163,9 @@ describe('canResolveThread', () => {
       ['a Channel admin, someone else’s', member, bySomeoneElse, 'channelAdmin'],
       ['a Channel admin, a System thread', member, { authorId: null }, 'channelAdmin'],
     ] as const)('allows %s', (_name, actor, thread, place) => {
-      expect(canResolveThread(actor, access('author_and_channel_admins', place), thread)).toEqual(
-        allow(),
-      );
+      expect(
+        canResolveThread(actor, access('author_and_channel_admins', place), unshared(thread)),
+      ).toEqual(allow());
     });
 
     it.each([
@@ -176,7 +174,7 @@ describe('canResolveThread', () => {
       ['a member, a System thread: it has no author', member, { authorId: null }],
     ] as const)('refuses %s', (_name, actor, thread) => {
       expect(
-        canResolveThread(actor, access('author_and_channel_admins', 'member'), thread),
+        canResolveThread(actor, access('author_and_channel_admins', 'member'), unshared(thread)),
       ).toEqual(authorOnly);
     });
   });
@@ -185,26 +183,30 @@ describe('canResolveThread', () => {
     // A Deactivated author can't sign in, so the decision sees an ordinary Thread by
     // someone else; nothing about the author's state stops those allowed to resolve.
     expect(
-      canResolveThread(member, access('author_and_channel_admins', 'channelAdmin'), bySomeoneElse),
+      canResolveThread(
+        member,
+        access('author_and_channel_admins', 'channelAdmin'),
+        unshared(bySomeoneElse),
+      ),
     ).toEqual(allow());
-    expect(canResolveThread(member, access('any_member', 'member'), bySomeoneElse)).toEqual(
-      allow(),
-    );
+    expect(
+      canResolveThread(member, access('any_member', 'member'), unshared(bySomeoneElse)),
+    ).toEqual(allow());
   });
 
   it.each([
     ['a Member', member],
     ['a company Admin: there is no Admin exception', admin],
   ])('refuses %s who has not joined a Public channel, saying to join', (_name, actor) => {
-    expect(canResolveThread(actor, access('any_member', 'none'), bySomeoneElse)).toEqual(
+    expect(canResolveThread(actor, access('any_member', 'none'), unshared(bySomeoneElse))).toEqual(
       deny({ kind: 'refused', message: 'Join this Channel to resolve or reopen its Threads.' }),
     );
   });
 
   it('hides a Private channel from a company Admin who is not a member', () => {
-    expect(canResolveThread(admin, access('any_member', 'none', 'private'), bySomeoneElse)).toEqual(
-      deny({ kind: 'hidden' }),
-    );
+    expect(
+      canResolveThread(admin, access('any_member', 'none', 'private'), unshared(bySomeoneElse)),
+    ).toEqual(deny({ kind: 'hidden' }));
   });
 
   it('refuses everyone in an Archived channel, the author and Channel admins included', () => {
@@ -213,11 +215,56 @@ describe('canResolveThread', () => {
       message: 'This Channel is archived, so nobody can resolve or reopen its Threads.',
     });
     expect(
-      canResolveThread(member, access('any_member', 'member', 'public', true), byMember),
+      canResolveThread(member, access('any_member', 'member', 'public', true), unshared(byMember)),
     ).toEqual(refusal);
     expect(
-      canResolveThread(member, access('any_member', 'channelAdmin', 'public', true), byMember),
+      canResolveThread(
+        member,
+        access('any_member', 'channelAdmin', 'public', true),
+        unshared(byMember),
+      ),
     ).toEqual(refusal);
+  });
+});
+
+describe('canResolveThread on a Shared Thread', () => {
+  const access = (overrides: Partial<ResolveAccess> = {}): ResolveAccess => ({
+    visibility: 'public',
+    isArchived: false,
+    isMember: false,
+    isChannelAdmin: false,
+    resolvePolicy: 'author_and_channel_admins',
+    ...overrides,
+  });
+  const sharedThread = { ...bySomeoneElse, isShared: true };
+
+  it.each(['any_member', 'author_and_channel_admins'] as const)(
+    'allows someone it’s shared with, whatever the setting (%s)',
+    (resolvePolicy) => {
+      expect(canResolveThread(member, access({ resolvePolicy }), sharedThread)).toEqual(allow());
+    },
+  );
+
+  it('refuses its author once they removed themself: authors get no rule of their own', () => {
+    expect(canResolveThread(member, access(), { ...byMember, isShared: false })).toEqual(
+      deny({ kind: 'refused', message: 'Join this Channel to resolve or reopen its Threads.' }),
+    );
+  });
+
+  it('holds a member to the Channel’s setting, even with a share from before they joined', () => {
+    expect(canResolveThread(member, access({ isMember: true }), sharedThread)).toMatchObject({
+      allow: false,
+    });
+  });
+
+  it('gives nothing in an Archived channel or a Private one they aren’t in', () => {
+    expect(canResolveThread(member, access({ isArchived: true }), sharedThread)).toMatchObject({
+      allow: false,
+      reason: { kind: 'refused' },
+    });
+    expect(canResolveThread(member, access({ visibility: 'private' }), sharedThread)).toEqual(
+      deny({ kind: 'hidden' }),
+    );
   });
 });
 

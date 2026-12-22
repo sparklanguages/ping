@@ -28,12 +28,14 @@ import {
 import { acknowledgeOwnPing, postThreadResponse } from '../../db/post-thread-response';
 import { reactionSummarySql } from '../../db/reaction-summary';
 import type { AuditEventKind } from '../../db/schema';
+import { isSharedSql } from '../../db/thread-share';
 import {
   type AttachRequest,
   type RemovalChannelAccess,
   withRemoveActions,
 } from '../../permissions/attachment';
 import { canReact } from '../../permissions/reaction';
+import type { ThreadShareState } from '../../permissions/thread';
 import { canDeleteThreadResponse, canEditThreadResponse } from '../../permissions/thread-response';
 
 const {
@@ -49,8 +51,11 @@ const {
   user,
 } = schema;
 
+/** The Thread's Channel, and whether the Thread is shared with the actor. */
+type ResponseAccess = RemovalChannelAccess & ThreadShareState;
+
 /**
- * The Thread's Channel, as the permissions module needs it, when the Thread is in that
+ * The Thread's Channel and share, as the permissions module needs them, when the Thread is in that
  * Channel. Undefined when either is missing or hidden. (The Thread feature has its own;
  * features don't share code.)
  */
@@ -58,13 +63,14 @@ export async function findResponseChannel(
   { tx, actor }: ActorTx,
   channelId: string,
   threadId: string,
-): Promise<RemovalChannelAccess | undefined> {
+): Promise<ResponseAccess | undefined> {
   const [row] = await tx
     .select({
       visibility: channel.visibility,
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
       isChannelAdmin: sql<boolean>`coalesce(${channelMember.isChannelAdmin}, false)`,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
+      isShared: isSharedSql(actor.staffId),
     })
     .from(thread)
     .innerJoin(channel, eq(channel.id, thread.channelId))
@@ -224,7 +230,7 @@ const editor = alias(user, 'editor');
  */
 export async function listThreadResponses(
   { tx, actor }: ActorTx,
-  access: RemovalChannelAccess,
+  access: ResponseAccess,
   threadId: string,
   threadResponseId?: string,
 ): Promise<ThreadResponseView[]> {
@@ -274,7 +280,7 @@ export async function listThreadResponses(
       // A deleted Thread Response's Attachments go with its content.
       attachments: isDeleted ? [] : withRemoveActions(actor, access, row.attachments),
       removedAttachments: isDeleted ? [] : row.removedAttachments,
-      canReact: !isDeleted && canReact(actor, access).allow,
+      canReact: !isDeleted && canReact(actor, access, access).allow,
       canEdit: !isDeleted && canEditThreadResponse(actor, access, response).allow,
       canDelete: !isDeleted && canDeleteThreadResponse(actor, access, response).allow,
     };

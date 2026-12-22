@@ -24,6 +24,7 @@ import {
   threadResponse,
   user,
 } from './schema';
+import { isSharedSql } from './thread-share';
 
 export const threadRowColumns = (actorId: string) => ({
   id: thread.id,
@@ -61,6 +62,8 @@ export const threadRowColumns = (actorId: string) => ({
   isSaved: sql<boolean>`exists (
     select 1 from ${savedThread}
      where ${savedThread.threadId} = ${thread.id} and ${savedThread.staffId} = ${actorId}::uuid)`,
+  // Whether it's shared with the viewer, for what they may do in it. Not in the answer.
+  isShared: isSharedSql(actorId),
 });
 
 /** How much of the description a Thread row previews. */
@@ -90,6 +93,7 @@ export type ThreadRowColumns = {
   pingCount: number;
   mentionsYou: boolean;
   isSaved: boolean;
+  isShared: boolean;
   attachments: AttachmentView[];
   attachmentCount: number;
 };
@@ -104,6 +108,7 @@ export function toThreadRow(
     systemStaffId,
     systemStaffName,
     isEdited,
+    isShared: _isShared,
     ...row
   }: ThreadRowColumns,
   canReactHere: boolean,

@@ -3,7 +3,8 @@
 // withActorTx with a require… helper inside it, then publish() after a change commits.
 //
 // PUT adds the actor's reaction and DELETE removes it. Both are idempotent and answer
-// with the target's reactions now. Members only, outside an Archived channel.
+// with the target's reactions now. Members, and anyone the
+// Thread is shared with, outside an Archived channel.
 import {
   type ReactionList,
   threadReactionParams,
@@ -43,7 +44,7 @@ export function reactionRoutes({ auth, database }: { auth: Auth; database: Datab
           const list = await withActorTx(c, async (ctx): Promise<ReactionList> => {
             const access = await findReactionChannel(ctx, channelId, threadId);
             if (!access) throw new NotFoundError();
-            requireCanReact(ctx.actor, access);
+            requireCanReact(ctx.actor, access, access);
             const target: ReactionTarget = { kind: 'thread', channelId, threadId };
             const added = await addReaction(ctx, target, emoji);
             // A new reaction Pings the author of what it's on.
@@ -68,7 +69,7 @@ export function reactionRoutes({ auth, database }: { auth: Auth; database: Datab
           const list = await withActorTx(c, async (ctx): Promise<ReactionList> => {
             const access = await findReactionChannel(ctx, channelId, threadId);
             if (!access) throw new NotFoundError();
-            requireCanReact(ctx.actor, access);
+            requireCanReact(ctx.actor, access, access);
             const target: ReactionTarget = { kind: 'thread', channelId, threadId };
             await removeReaction(ctx, target, emoji);
             return { reactions: await reactionsOf(ctx, target) };
@@ -88,7 +89,7 @@ export function reactionRoutes({ auth, database }: { auth: Auth; database: Datab
           const list = await withActorTx(c, async (ctx): Promise<ReactionList> => {
             const access = await findReactionChannel(ctx, channelId, threadId);
             if (!access) throw new NotFoundError();
-            requireCanReact(ctx.actor, access);
+            requireCanReact(ctx.actor, access, access);
             if (!(await liveResponseExists(ctx, threadId, threadResponseId))) {
               throw new NotFoundError();
             }
@@ -116,7 +117,7 @@ export function reactionRoutes({ auth, database }: { auth: Auth; database: Datab
           const list = await withActorTx(c, async (ctx): Promise<ReactionList> => {
             const access = await findReactionChannel(ctx, channelId, threadId);
             if (!access) throw new NotFoundError();
-            requireCanReact(ctx.actor, access);
+            requireCanReact(ctx.actor, access, access);
             if (!(await liveResponseExists(ctx, threadId, threadResponseId))) {
               throw new NotFoundError();
             }

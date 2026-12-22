@@ -15,6 +15,7 @@ import { reactionRoutes } from './features/reaction/routes';
 import { savedRoutes, saveRoutes } from './features/saved/routes';
 import { searchRoutes } from './features/search/routes';
 import { placementRoutes, sectionRoutes } from './features/section/routes';
+import { sharedThreadRoutes, shareRoutes } from './features/shared-thread/routes';
 import { acceptInviteRoutes } from './features/staff/accept-routes';
 import { emailChangeRoutes } from './features/staff/email-change-routes';
 import { staffRoutes } from './features/staff/routes';
@@ -143,6 +144,8 @@ export function createApp(options: AppOptions) {
     .route('/api/channels/:channelId/threads/:threadId/saved', saveRoutes(options))
     .route('/api/pings', pingRoutes(options))
     .route('/api/saved', savedRoutes(options))
+    .route('/api/channels/:channelId/threads/:threadId/share', shareRoutes(options))
+    .route('/api/shared-threads', sharedThreadRoutes(options))
     .route('/api/search', searchRoutes(options))
     .route('/api/sections', sectionRoutes(options))
     .route('/api/channels/:channelId/section', placementRoutes(options))

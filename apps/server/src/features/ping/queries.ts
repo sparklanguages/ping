@@ -81,7 +81,7 @@ export async function listPings(
   return {
     threads: page.map(
       ({ preview, channelName, pingLastAt, visibility, isMember, isArchived, ...row }) => ({
-        ...toThreadRow(row, canReact(actor, { visibility, isMember, isArchived }).allow),
+        ...toThreadRow(row, canReact(actor, { visibility, isMember, isArchived }, row).allow),
         preview,
         channelName,
         pingLastAt: pingLastAt.toISOString(),

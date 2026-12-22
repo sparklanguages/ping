@@ -1,8 +1,9 @@
-// RLS suite: how Saved Threads change the system functions (product.md › Who gets a Ping,
-// › Losing access; data-model.md › The clean-up routine).
+// RLS suite: how Saved Threads meet the system functions (product.md › Who gets a Ping,
+// › Losing access; data-model.md › The clean-up routine). Saving never causes a Ping
+// (ADR 0014); losing access drops what was Saved.
 //
-// Who gets a Ping lives in fan_out_pings, because it reads other people's Saved rows,
-// which ping_app can't. So the who-gets-a-Ping rules are tested here, one case per
+// Who gets a Ping lives in fan_out_pings, because it reads other people's rows, which
+// ping_app can't. So the who-gets-a-Ping rules are tested here, one case per
 // rule, rather than through a TypeScript copy that could drift from the SQL.
 import { describe, expect, it } from 'vitest';
 import {
@@ -159,23 +160,13 @@ describe('fan_out_pings for a new Thread Response', () => {
   it.each<[string, SceneOptions, number]>([
     ['Pings a member', { subjectIsMember: true }, 1],
     ['Pings a member who Saved the Thread, once', { subjectIsMember: true, subjectSaved: true }, 1],
+    // Saving is only a bookmark (#214): it Pings no one.
     [
-      'Pings someone who Saved the Thread in a Public channel they aren’t in',
+      'skips someone who Saved a Thread in a Public channel they aren’t in',
       { subjectIsMember: false, subjectSaved: true },
-      1,
+      0,
     ],
     ['skips a non-member who hasn’t Saved it', { subjectIsMember: false }, 0],
-    [
-      'skips a Deactivated Staff member who Saved it',
-      { subjectIsMember: false, subjectDeactivated: true, subjectSaved: true },
-      0,
-    ],
-    [
-      // clean_up_lost_access removes such a row; the fan-out never relies on that.
-      'skips someone who Saved a Thread in a Private channel they aren’t in',
-      { visibility: 'private', subjectIsMember: false, subjectSaved: true },
-      0,
-    ],
   ])('%s', async (_name, options, expected) => {
     expect(await pingAfterResponse(await scene(options))).toBe(expected);
   });

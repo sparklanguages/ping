@@ -4,6 +4,7 @@ import type { Actor } from './actor';
 import {
   canAddAttachment,
   canAttach,
+  canAttachInEdit,
   canDownloadAttachment,
   canRemoveAttachment,
   type RemoveAccess,
@@ -32,10 +33,8 @@ describe('canAddAttachment', () => {
     expect(canAddAttachment(admin, channel({ isMember: false }))).toEqual(allow());
   });
 
-  it('refuses a non-member Member of a Public channel', () => {
-    expect(canAddAttachment(member, channel({ isMember: false }))).toEqual(
-      deny({ kind: 'refused', message: 'Join this Channel to attach files in it.' }),
-    );
+  it('allows a Member who hasn’t joined a Public channel: they can start a Thread there', () => {
+    expect(canAddAttachment(member, channel({ isMember: false }))).toEqual(allow());
   });
 
   it('hides a Private channel the actor isn’t in, Admins included', () => {
@@ -111,6 +110,29 @@ describe('canAttach', () => {
     expect(canAttach({ requested: 3, available: 3, alreadyAttached: 3 })).toEqual(
       deny({ kind: 'refused', message: ATTACHMENT_MESSAGES.tooMany }),
     );
+  });
+});
+
+describe('canAttachInEdit', () => {
+  const shared = { isShared: true };
+  const notShared = { isShared: false };
+
+  it('allows a member, and a company Admin who isn’t one', () => {
+    expect(canAttachInEdit(member, channel(), notShared)).toEqual(allow());
+    expect(canAttachInEdit(admin, channel({ isMember: false }), notShared)).toEqual(allow());
+  });
+
+  it('allows a non-member only while the Thread is shared with them', () => {
+    expect(canAttachInEdit(member, channel({ isMember: false }), shared)).toEqual(allow());
+    expect(canAttachInEdit(member, channel({ isMember: false }), notShared)).toEqual(
+      deny({ kind: 'refused', message: 'Join this Channel to attach files in it.' }),
+    );
+  });
+
+  it('refuses everyone in an Archived channel', () => {
+    for (const actor of [member, admin]) {
+      expect(canAttachInEdit(actor, channel({ isArchived: true }), shared).allow).toBe(false);
+    }
   });
 });
 

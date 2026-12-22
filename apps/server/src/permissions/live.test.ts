@@ -70,6 +70,12 @@ describe('canReceiveLiveEvent', () => {
     expect(canReceiveLiveEvent(admin, mine, undefined)).toEqual(deny({ kind: 'hidden' }));
   });
 
+  it('tells a Staff member a Thread was shared with them or unshared, and nobody else', () => {
+    const mine: LiveEvent = { kind: 'share.changed', staffId: member.staffId };
+    expect(canReceiveLiveEvent(member, mine, undefined)).toEqual(allow());
+    expect(canReceiveLiveEvent(admin, mine, undefined)).toEqual(deny({ kind: 'hidden' }));
+  });
+
   it('tells everyone a Channel turned Private, so non-members drop it at once', () => {
     // It was Public a moment ago, so its ID is no secret.
     const madePrivate: LiveEvent = { kind: 'channel.made_private', channelId };

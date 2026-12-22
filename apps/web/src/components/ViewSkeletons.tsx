@@ -181,6 +181,24 @@ export function PingRowsSkeleton({ label }: { label: string }) {
   );
 }
 
+/** The Shared Threads screen's rows: the title over the Channel name and details. */
+export function SharedThreadRowsSkeleton({ label }: { label: string }) {
+  return (
+    <LoadingRegion label={label} className="grid gap-1.5">
+      {THREAD_CARD_WIDTHS.map((widths) => (
+        <div
+          key={widths.title}
+          className="rounded-lg border border-transparent bg-card px-4 py-2.25"
+        >
+          <SkeletonLine className="text-base" width={widths.title} />
+          <SkeletonLine className="mt-0.5 text-xs md:hidden" width="w-20" />
+          <SkeletonLine className="text-xs md:mt-0.5" width="w-48" />
+        </div>
+      ))}
+    </LoadingRegion>
+  );
+}
+
 const RESPONSE_WIDTHS = [
   { byline: 'w-28', lines: ['w-11/12', 'w-2/3'] },
   { byline: 'w-36', lines: ['w-3/4'] },

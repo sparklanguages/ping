@@ -29,7 +29,7 @@ import { draftKey, readDraft, saveDraft } from '../../lib/drafts';
 import { useAddAttachment, useMentionCandidates, useStartThread } from './api';
 
 /**
- * + New Thread in the Channel bar. Only shown to Channel members, outside Archived
+ * + New Thread in the Channel bar, for everyone who can read the Channel, outside Archived
  * channels; the server decides either way.
  */
 export function StartThreadButton({ channelId }: { channelId: string }) {

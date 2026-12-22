@@ -1,26 +1,27 @@
 // Thread Responses (permissions.md › Threads, Thread Responses and Attachments). Reading
-// follows the Thread's Channel. Sending takes membership, outside an Archived channel and
-// on an open Thread.
+// follows the Thread's Channel. Sending takes membership or the Thread shared with you,
+// outside an Archived channel and on an open Thread.
 // Editing and deleting follow the content rules in content.ts.
 import type { Actor } from './actor';
 import { canReadChannel } from './channel';
 import { canDeleteContent, canEditContent } from './content';
 import { allow, type Decision, deny, requireAllowed } from './decision';
-import type { ThreadChannelAccess, ThreadState } from './thread';
+import type { ThreadChannelAccess, ThreadShareState, ThreadState } from './thread';
+import { isSharedWithActor } from './thread-share';
 
 /** Who sent the Thread Response. */
 export type ThreadResponseAuthorship = { authorId: string };
 
 /**
- * Only Channel members send Thread Responses, company Admins included; a Staff member
- * reading a Public channel must join first. Nobody sends one in an Archived channel, or on
+ * Channel members, and anyone the Thread is shared with, send Thread Responses; company
+ * Admins get no exception. Nobody sends one in an Archived channel, or on
  * a Resolved thread until it's reopened. (Resolving and reopening post theirs under
  * canResolveThread.)
  */
 export function canSendThreadResponse(
   actor: Actor,
   channel: ThreadChannelAccess,
-  thread: ThreadState,
+  thread: ThreadState & ThreadShareState,
 ): Decision {
   const read = canReadChannel(actor, channel);
   if (!read.allow) return read;
@@ -30,7 +31,7 @@ export function canSendThreadResponse(
       message: 'This Channel is archived, so nobody can send Thread Responses in it.',
     });
   }
-  if (!channel.isMember) {
+  if (!channel.isMember && !isSharedWithActor(channel, thread)) {
     return deny({ kind: 'refused', message: 'Join this Channel to send a Thread Response.' });
   }
   if (thread.isResolved) {
@@ -62,7 +63,7 @@ export function canDeleteThreadResponse(
 export function requireCanSendThreadResponse(
   actor: Actor,
   channel: ThreadChannelAccess,
-  thread: ThreadState,
+  thread: ThreadState & ThreadShareState,
 ): void {
   requireAllowed(canSendThreadResponse(actor, channel, thread));
 }

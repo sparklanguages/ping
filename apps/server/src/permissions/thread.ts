@@ -1,10 +1,11 @@
 // Threads (permissions.md › Threads, Thread Responses and Attachments). Reading follows the
-// Channel: anyone who can read it reads its Threads. Starting one takes membership.
+// Channel: anyone who can read it reads its Threads, and starts one.
 import type { ChannelVisibility, ResolvePolicy } from '@ping/shared';
 import type { Actor } from './actor';
 import { canReadChannel } from './channel';
 import { canDeleteContent, canEditContent } from './content';
 import { allow, type Decision, deny, requireAllowed } from './decision';
+import { isSharedWithActor } from './thread-share';
 
 /** What the decisions need to know about the Thread's Channel and the actor's place in it. */
 export type ThreadChannelAccess = {
@@ -19,8 +20,8 @@ export function canReadThreads(actor: Actor, channel: ThreadChannelAccess): Deci
 }
 
 /**
- * Only Channel members start Threads, company Admins included; a Staff member reading a
- * Public channel must join first. Nobody starts one in an Archived channel.
+ * Anyone who can read the Channel: its members, and in a Public channel anyone, without
+ * joining (the Thread is then shared with them). Nobody starts one in an Archived channel.
  */
 export function canStartThread(actor: Actor, channel: ThreadChannelAccess): Decision {
   const read = canReadChannel(actor, channel);
@@ -31,14 +32,17 @@ export function canStartThread(actor: Actor, channel: ThreadChannelAccess): Deci
       message: 'This Channel is archived, so nobody can start Threads in it.',
     });
   }
-  if (!channel.isMember) {
-    return deny({ kind: 'refused', message: 'Join this Channel to start a Thread in it.' });
-  }
   return allow();
 }
 
 /** Whether the Thread is Resolved: locked until someone reopens it. */
 export type ThreadState = { isResolved: boolean };
+
+/**
+ * Whether the Thread is shared with the actor, as stored. thread-share.ts says when that
+ * counts.
+ */
+export type ThreadShareState = { isShared: boolean };
 
 /** Who started the Thread: null for a System thread, which Ping started. */
 export type ThreadAuthorship = { authorId: string | null };
@@ -102,13 +106,15 @@ export type ResolveAccess = ThreadChannelAccess & {
 
 /**
  * Resolve, and reopen, by the Channel's "Who can resolve threads?" setting: any member, or
- * only the Thread's author and Channel admins. Company Admins get no exception, and nobody
- * does it in an Archived channel. A Deactivated author's Threads are like anyone else's.
+ * only the Thread's author and Channel admins. Anyone the Thread is shared with may too,
+ * whatever the setting; an author who isn't a member gets nothing beyond that. Company Admins
+ * get no exception, and nobody does it in an Archived channel. A Deactivated author's Threads
+ * are like anyone else's.
  */
 export function canResolveThread(
   actor: Actor,
   channel: ResolveAccess,
-  thread: ThreadAuthorship,
+  thread: ThreadAuthorship & ThreadShareState,
 ): Decision {
   const read = canReadChannel(actor, channel);
   if (!read.allow) return read;
@@ -118,6 +124,7 @@ export function canResolveThread(
       message: 'This Channel is archived, so nobody can resolve or reopen its Threads.',
     });
   }
+  if (isSharedWithActor(channel, thread)) return allow();
   if (!channel.isMember) {
     return deny({
       kind: 'refused',
@@ -141,7 +148,7 @@ export function canResolveThread(
 export function requireCanResolveThread(
   actor: Actor,
   channel: ResolveAccess,
-  thread: ThreadAuthorship,
+  thread: ThreadAuthorship & ThreadShareState,
 ): void {
   requireAllowed(canResolveThread(actor, channel, thread));
 }

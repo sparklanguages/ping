@@ -113,20 +113,6 @@ export async function joinChannel({ tx, actor }: ActorTx, channelId: string): Pr
     .onConflictDoNothing();
 }
 
-/**
- * Takes the Channel's membership lock for the rest of the transaction. Every change that
- * could leave a Channel without an active Channel admin (leaving now; removing members
- * and Channel admin roles later) takes it before reading who is Channel admin, so two such
- * changes at once can't both see the other's Channel admin still there.
- * Joining, adding a member and turning a Channel Private take it too, so nobody joins a
- * Channel that is turning Private at that moment.
- */
-export async function lockChannelMembership({ tx }: ActorTx, channelId: string): Promise<void> {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtext('ping.channel_membership'), hashtext(${channelId}))`,
-  );
-}
-
 /** Who else is in the Channel: its other active members and active Channel admins. */
 export async function countOthersInChannel(
   { tx, actor }: ActorTx,

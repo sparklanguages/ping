@@ -100,7 +100,7 @@ export async function listSaved(
   const page = rows.slice(0, THREAD_PAGE_SIZE);
   return {
     threads: page.map(({ preview, channelName, visibility, isMember, isArchived, ...row }) => ({
-      ...toThreadRow(row, canReact(actor, { visibility, isMember, isArchived }).allow),
+      ...toThreadRow(row, canReact(actor, { visibility, isMember, isArchived }, row).allow),
       preview,
       channelName,
     })),

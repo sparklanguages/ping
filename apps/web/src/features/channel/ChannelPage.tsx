@@ -11,6 +11,7 @@ import {
   THREAD_CARD_WIDTHS,
   ThreadCardSkeleton,
 } from '#/components/ViewSkeletons';
+import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { NotFound } from '../../components/NotFound';
 import { ApiError } from '../../lib/api-client';
@@ -198,15 +199,11 @@ function ChannelBar({
         <span className="ml-auto shrink-0 text-small text-muted-foreground">
           {channel.memberCount} {channel.memberCount === 1 ? 'member' : 'members'}
         </span>
-        {/* Members start Threads, except in an Archived channel. Join sits in + New
-            Thread's place for a Public channel you haven't joined. */}
-        {channel.isArchived ? null : channel.isMember ? (
-          startThread
-        ) : (
-          <JoinAction channel={channel} />
-        )}
-        {/* Everyone who can read the Channel; Archive, Unarchive and Leave live inside. */}
-        <SettingsAction onOpen={openSettings} />
+        <ChannelActions
+          channel={channel}
+          startThread={channel.isArchived ? null : startThread}
+          onOpenSettings={openSettings}
+        />
       </div>
       {settingsOpen ? (
         <ChannelSettingsDialog channel={channel} onClose={() => setSettingsOpen(false)} />
@@ -248,19 +245,50 @@ function ChannelBar({
   );
 }
 
-/** Join a Public channel you're reading. It then shows in your sidebar. */
-function JoinAction({ channel }: { channel: ChannelView }) {
+/**
+ * The Channel bar's buttons: + New Thread, which needs no joining; Join, in a Public channel
+ * you're reading but aren't in, after which the Channel shows in your sidebar; and Settings,
+ * for everyone who can read the Channel (Archive, Unarchive and Leave live inside).
+ *
+ * Members and non-members share one element tree, so an open New Thread dialog, with what's
+ * written and attached in it, survives its writer being added to the Channel or removed.
+ */
+function ChannelActions({
+  channel,
+  startThread,
+  onOpenSettings,
+}: {
+  channel: ChannelView;
+  startThread: ReactNode;
+  onOpenSettings(): void;
+}) {
   const join = useJoinChannel();
+  const canJoin = !channel.isArchived && !channel.isMember;
   return (
     <>
-      <Button
-        className="shrink-0"
-        disabled={join.isPending}
-        onClick={() => join.mutate(channel.id)}
+      {/* With Join, the buttons take a row of their own on a phone, which + New Thread fills.
+          The Members tab has none, so nothing grows. */}
+      <div
+        className={cn(
+          canJoin ? 'flex shrink-0 items-center gap-2 max-md:w-full' : 'contents',
+          canJoin && startThread && 'max-md:[&>:first-child]:flex-1',
+        )}
       >
-        {join.isPending ? 'Joining…' : 'Join'}
-      </Button>
-      {join.isError ? <FormError className="basis-full">{join.error.message}</FormError> : null}
+        {startThread}
+        {canJoin ? (
+          <Button
+            variant="outline"
+            disabled={join.isPending}
+            onClick={() => join.mutate(channel.id)}
+          >
+            {join.isPending ? 'Joining…' : 'Join'}
+          </Button>
+        ) : null}
+        <SettingsAction onOpen={onOpenSettings} />
+      </div>
+      {canJoin && join.isError ? (
+        <FormError className="basis-full">{join.error.message}</FormError>
+      ) : null}
     </>
   );
 }

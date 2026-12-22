@@ -5,7 +5,8 @@ import type { Tx } from '../db';
  * Calls the fan_out_pings system function in the request's transaction, after the post and
  * its Mention rows, or the reaction, are saved. For a new post (the acting Staff member's
  * own, written in this very transaction) it creates or bumps a Ping for every other active
- * member of the Channel and everyone newly Mentioned; for an edit (made by the actor in
+ * member of the Channel, everyone newly Mentioned and, for a Thread Response, everyone the
+ * Thread is shared with (ADR 0014); for an edit (made by the actor in
  * this transaction) it Pings only the newly Mentioned; for a reaction (added by the actor
  * in this transaction) it Pings only the author of what it's on and, for a Thread Response,
  * whoever started the Thread. The server has already authorised the save. Pass

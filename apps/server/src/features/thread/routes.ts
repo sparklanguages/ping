@@ -16,11 +16,12 @@ import { Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
+import { lockChannelMembership } from '../../db/lock-channel-membership';
 import { lockThread } from '../../db/lock-thread';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
-import { requireCanAttach } from '../../permissions/attachment';
+import { requireCanAttach, requireCanAttachInEdit } from '../../permissions/attachment';
 import { requireCanMentionEach } from '../../permissions/mention';
 import {
   requireCanAddInEdit,
@@ -46,6 +47,7 @@ import {
   postResolveChangeResponse,
   saveThreadMentions,
   setThreadResolved,
+  shareWithStarter,
   startThread,
 } from './queries';
 
@@ -119,8 +121,9 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
         },
       )
 
-      // Start a Thread: Channel members only, not in an Archived channel. The body
-      // schema has already held the description to the allowlist.
+      // Start a Thread: anyone who can read the Channel, not in an Archived channel. Someone
+      // who isn't a member doesn't join: the Thread is shared with them. The body schema has
+      // already held the description to the allowlist.
       .post(
         '/',
         signedIn(auth),
@@ -130,24 +133,34 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
           const { channelId } = c.req.valid('param');
           const input = c.req.valid('json');
           const started = await withActorTx(c, async (ctx) => {
-            const found = await findThreadChannel(ctx, channelId);
+            let found = await findThreadChannel(ctx, channelId);
+            if (found && !found.isMember) {
+              // Read again under the lock, so the Thread isn't shared with them while the
+              // Channel turns Private.
+              await lockChannelMembership(ctx.tx, channelId);
+              found = await findThreadChannel(ctx, channelId);
+            }
             if (!found) throw new NotFoundError();
             requireCanStartThread(ctx.actor, found);
             const mentions = await planThreadMentions(ctx, channelId, undefined, input.body);
             requireCanMentionEach(ctx.actor, found, mentions);
             requireCanAttach(await planThreadAttachments(ctx, undefined, input.attachmentIds));
             const id = await startThread(ctx, channelId, input);
+            if (!found.isMember) await shareWithStarter(ctx, channelId, id);
             await saveThreadMentions(ctx, channelId, id, mentions);
             await attachToThread(ctx, channelId, id, input.attachmentIds);
             // Every other member, and everyone Mentioned.
             await fanOutPings(ctx.tx, { threadId: id });
-            return findThread(ctx, found, channelId, id);
+            const view = await findThread(ctx, found, channelId, id);
+            return view && { view, sharedWith: found.isMember ? null : ctx.actor.staffId };
           });
-          // Just started, in the same transaction, by a member: it can't be hidden.
+          // Just started, in the same transaction, by someone who can read it: it can't be hidden.
           if (!started) throw new Error('A started Thread did not read back');
-          publish({ kind: 'thread.created', channelId, threadId: started.id });
-          publish({ kind: 'ping.changed', channelId, threadId: started.id });
-          return c.json(started, 201);
+          const { view, sharedWith } = started;
+          publish({ kind: 'thread.created', channelId, threadId: view.id });
+          publish({ kind: 'ping.changed', channelId, threadId: view.id });
+          if (sharedWith) publish({ kind: 'share.changed', staffId: sharedWith });
+          return c.json(view, 201);
         },
       )
 
@@ -191,6 +204,9 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
               attachments: input.attachmentIds.length,
             });
             requireCanMentionEach(ctx.actor, channel, mentions);
+            if (input.attachmentIds.length > 0) {
+              requireCanAttachInEdit(ctx.actor, channel, authorship);
+            }
             requireCanAttach(await planThreadAttachments(ctx, threadId, input.attachmentIds));
             await editThread(ctx, threadId, input);
             await saveThreadMentions(ctx, channelId, threadId, mentions);
@@ -212,7 +228,7 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
       )
 
       // Resolve a Thread (PUT, with an optional reason) or reopen it (DELETE), as the
-      // Channel's "Who can resolve threads?" setting allows. Each posts a Thread Response
+      // Channel's "Who can resolve threads?" setting allows, or as someone it's shared with. Each posts a Thread Response
       // saying who did it, which Pings and moves Latest activity as any Thread Response does.
       .put(
         '/:threadId/resolved',

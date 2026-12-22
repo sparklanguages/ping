@@ -67,7 +67,7 @@ These were raised with Patrick while this spec was being written ([Write Ping's 
 - **Attachment removal.** The uploader, company Admins and Channel admins can remove an Attachment. This is the one moderation power Channel admins have, so that wrongly shared personal data can come down fast.
 - **Archived channels** are read-only for content, but personal actions still work. See [Archive](product.md#archive).
 - **To Do is renamed Saved.** It's a personal list of Threads to come back to: to read later, to respond to, or to act on. Saving a Thread Acknowledges its Ping, as marking it To Do did.
-- **Non-members of a Public channel** can read and Acknowledge, but must join before they start a Thread, send a Thread Response or react.
+- **Non-members of a Public channel** can read and Acknowledge, but must join before they start a Thread, send a Thread Response or react. Changed since: anyone can start a Thread there without joining, and take part in it ([Shared Threads](product.md#shared-threads)).
 - **Profiles.** Every Staff member can change their own display name. (Profile photos and Admin email changes were dropped in the plan review, below.)
 - **Ping fan-out needs more than `ping_app`.** `ping_app` can only touch a Staff member's own Ping and Saved rows, so creating and bumping other people's Pings runs through the system-actions module after the server has authorised the post. First recorded as running under `ping_system`; the plan review moved it to a system function (below).
 - **`docs/testing.md`** is written by the foundation slice [Database, RLS backbone and sign-in](https://github.com/sparklanguages/ping/issues/29), once test commands exist. The strategy it will hold is in [testing.md](testing.md).

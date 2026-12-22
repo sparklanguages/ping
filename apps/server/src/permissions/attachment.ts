@@ -6,11 +6,13 @@ import { ATTACHMENT_MESSAGES, ATTACHMENTS_PER_POST_MAX } from '@ping/shared';
 import type { Actor } from './actor';
 import { canReadChannel } from './channel';
 import { allow, type Decision, deny, requireAllowed } from './decision';
-import type { ThreadChannelAccess } from './thread';
+import type { ThreadChannelAccess, ThreadShareState } from './thread';
+import { isSharedWithActor } from './thread-share';
 
 /**
- * "Whoever is posting": members start Threads and send Thread Responses, and company
- * Admins edit in any Channel they can read. Nobody posts or edits in an Archived channel.
+ * "Whoever is posting": anyone who can read the Channel, because they may start a Thread
+ * there. The file is pending, seen by nobody else, until a post is saved, and saving it
+ * checks the Thread. Nobody posts or edits in an Archived channel.
  */
 export function canAddAttachment(actor: Actor, channel: ThreadChannelAccess): Decision {
   const read = canReadChannel(actor, channel);
@@ -20,9 +22,6 @@ export function canAddAttachment(actor: Actor, channel: ThreadChannelAccess): De
       kind: 'refused',
       message: 'This Channel is archived, so nobody can attach files in it.',
     });
-  }
-  if (!channel.isMember && actor.role !== 'admin') {
-    return deny({ kind: 'refused', message: 'Join this Channel to attach files in it.' });
   }
   return allow();
 }
@@ -57,6 +56,24 @@ export function canAttach(request: AttachRequest): Decision {
     return deny({ kind: 'refused', message: ATTACHMENT_MESSAGES.tooMany });
   }
   return allow();
+}
+
+/**
+ * Adding Attachments while editing a Thread or one of its Thread Responses, once the actor
+ * may edit it: a member, anyone the Thread is shared with, and company Admins. An author who
+ * is none of these, having left or removed themself, only edits the text.
+ */
+export function canAttachInEdit(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): Decision {
+  const add = canAddAttachment(actor, channel);
+  if (!add.allow) return add;
+  if (channel.isMember || actor.role === 'admin' || isSharedWithActor(channel, thread)) {
+    return allow();
+  }
+  return deny({ kind: 'refused', message: 'Join this Channel to attach files in it.' });
 }
 
 /**
@@ -111,6 +128,14 @@ export function requireCanAddAttachment(actor: Actor, channel: ThreadChannelAcce
 
 export function requireCanDownloadAttachment(actor: Actor, attachment: DownloadAccess): void {
   requireAllowed(canDownloadAttachment(actor, attachment));
+}
+
+export function requireCanAttachInEdit(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): void {
+  requireAllowed(canAttachInEdit(actor, channel, thread));
 }
 
 export function requireCanAttach(request: AttachRequest): void {

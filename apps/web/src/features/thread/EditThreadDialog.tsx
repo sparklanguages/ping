@@ -28,7 +28,7 @@ export function EditThreadDialog({ thread, onClose }: { thread: ThreadView; onCl
   const edit = useEditThread(thread.channelId, thread.id);
   const additions = useEditAdditions(
     thread.channelId,
-    thread.resolvedAt !== null,
+    { isResolved: thread.resolvedAt !== null, canAttachInEdit: thread.canAttachInEdit },
     thread.mentionNames,
   );
   const addAttachment = useAddAttachment(thread.channelId);

@@ -6,8 +6,8 @@ import type { Tx } from '../db';
  * Public channel Private, starts its System thread and Pings every other active member for
  * it. The server has already authorised the request. Returns the System
  * thread's ID, or null when nothing changed (the Channel was already Private). Call
- * cleanUpLostAccess after it, in the same transaction, so non-members lose their Pings
- * and Saved Threads.
+ * cleanUpLostAccess after it, in the same transaction, so non-members lose their Pings,
+ * Saved Threads and shares.
  */
 export async function makeChannelPrivate(tx: Tx, channelId: string): Promise<string | null> {
   const result = await tx.execute<{ threadId: string | null }>(

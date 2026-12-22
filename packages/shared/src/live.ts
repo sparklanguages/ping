@@ -48,6 +48,8 @@ export const liveEvent = z.discriminatedUnion('kind', [
   // A Staff member Saved a Thread or removed it from Saved. Only they see their Saved list,
   // so only their own sessions hear it.
   z.object({ kind: z.literal('attention.changed'), staffId: id }),
+  // A Thread was shared with the Staff member, or stopped being: only they hear it.
+  z.object({ kind: z.literal('share.changed'), staffId: id }),
 ]);
 
 export type LiveEvent = z.infer<typeof liveEvent>;
