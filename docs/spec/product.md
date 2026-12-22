@@ -160,6 +160,12 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 
 - Typing @ in a Thread or Thread Response picks a Staff member to Mention. A Mention always Pings them.
 - Only Staff members who can read the Thread can be Mentioned. In a Public channel that's any active Staff member, and Mentioning a non-member doesn't make them join. In a Private channel the picker lists only Channel members.
+- **Mentioning someone who isn't in the Channel or the Thread** asks, before anything is posted, whether to add each of them to the Thread. It asks when starting a Thread, sending a Thread Response, and saving an edit that newly Mentions them.
+  - **Add** [shares the Thread](#shared-threads) with them, so they can respond and get Pings for what follows.
+  - **Don't add** gives them one Ping, for this Mention, and nothing after.
+  - **Cancel** posts nothing and leaves the text as it was.
+- A Mention of someone who is in neither the Channel nor the Thread says so to everyone who reads it, old Mentions included. It goes by who is in them now, and leaves out Deactivated Staff members. Whoever can add people to the Thread can add them from there.
+- An author who can no longer respond in a Thread can still edit their text, but can't add a Mention. Company Admins can.
 - Mentions store the Staff member's ID, so renaming someone never breaks one.
 - A Mention added in an edit Pings only the newly Mentioned people.
 
@@ -198,7 +204,7 @@ A **Ping** tells one Staff member about other people's new activity in one Threa
 ### The core rule
 
 - Each Staff member has at most one open Ping per Thread.
-- While a Ping is open, new activity raises its count. The count covers new Threads, Thread Responses, Mentions, and reactions to your own Thread Responses or anything in a Thread you started, since the last Acknowledge.
+- While a Ping is open, new activity raises its count. The count covers new Threads, Thread Responses, Mentions, being added to a Thread, and reactions to your own Thread Responses or anything in a Thread you started, since the last Acknowledge.
 - Acknowledging clears the Ping. The next new activity starts a fresh Ping at 1.
 - Viewing a Thread never clears its Ping.
 
@@ -210,6 +216,7 @@ A **Ping** tells one Staff member about other people's new activity in one Threa
   - plus everyone the Thread is [shared with](#shared-threads);
   - plus anyone Mentioned in it.
 - **A Mention:** the Mentioned person, always.
+- **Being added to a Thread** by someone else: the person added, once. Added through a Mention, they get one Ping for both. Adding yourself Pings nobody.
 - **A reaction:** the author of the Thread or Thread Response it's on. A reaction to a Thread Response also Pings whoever started the Thread, and someone who wrote both gets one Ping. Nobody else, and only authors who can still read the Thread. Every emoji counts the same. The reaction on a Thread row is to the Thread itself, so it Pings whoever started the Thread. A System thread has no author, so reacting to it Pings nobody, and reacting to a Thread Response in one Pings only that Thread Response's author.
 - Never the person who acted. Nothing you do yourself ever Pings you, including starting a Thread.
 - Never for edits (except a newly added Mention), taking back a reaction or deleting. Resolving and reopening Ping only through the Thread Response each posts.
@@ -248,16 +255,20 @@ Sources: [Exactly when does a Ping appear, update and clear?](https://github.com
 A Thread in a Public channel can be shared with a Staff member who isn't in that Channel ([#214](https://github.com/sparklanguages/ping/issues/214), [ADR 0014](../adr/0014-shared-threads.md)).
 
 - **Starting one.** Anyone starts a Thread in a Public channel without joining it. The Thread is shared with them automatically, and the Channel's members are Pinged as for any new Thread.
-- **What it allows.** In that Thread they can send Thread Responses, react, attach files, and resolve and reopen it whatever the Channel's "Who can resolve threads?" setting says. It gives them nothing in the Channel's other Threads.
+- **Adding yourself.** Anyone reading a Thread in a Public channel they aren't in can add themself to it, without asking, even after being unshared.
+- **Adding other people.** Anyone who can take part in the Thread, so Channel members and anyone it's shared with, can add any active Staff member who isn't in the Channel. They do it from the Thread's header, from a Mention, or when posting a [Mention](#mentions). A company Admin who takes no part in it can add only the people they Mention in an edit.
+- **What it allows.** In that Thread they can send Thread Responses, react, attach files, add other people, and resolve and reopen it whatever the Channel's "Who can resolve threads?" setting says. It gives them nothing in the Channel's other Threads.
 - **Pings.** Each new Thread Response in it Pings them, including "Resolved by" and "Reopened by". Nothing else in the Channel does.
-- **Remove me.** They can stop a Thread being shared with them at any time, on a Resolved thread too, but not in an Archived channel. It happens at once. They can still read the Thread, and still edit and delete what they wrote, but an edit can't add an Attachment. They stop getting its Pings, apart from Mentions and reactions to what they wrote. A Ping already open stays until it's Acknowledged. Someone who started the Thread and removes themself can no longer resolve it.
+- **Unsharing.** These people can stop a Thread being shared with someone: whoever added them, whoever started the Thread, the Channel's admins, and a company Admin. It happens at once and nobody is told.
+- **Remove me.** They can stop a Thread being shared with them at any time, on a Resolved thread too, but not in an Archived channel. As with being unshared, it happens at once. They can still read the Thread, and still edit and delete what they wrote, but an edit can't add an Attachment or a Mention. They stop getting its Pings, apart from Mentions and reactions to what they wrote. A Ping already open stays until it's Acknowledged. Someone who started the Thread and removes themself can no longer resolve it.
 - **Joining the Channel** makes the share do nothing while they're a member, and leaving brings it back. A member who starts a Thread and then leaves isn't added to it.
+- **On a Resolved thread** people can still be added, add themselves and be unshared. In an Archived channel none of that is possible.
 - **Archiving** the Channel, or Deactivating the person, hides the share and stops new Pings through it. The share comes back when that's undone.
 - **The Channel turning Private** ends every share in it.
 - **The Shared Threads screen** lists the Threads shared with you. **Status** is Open (default), Resolved or All; **Channel** is All or one of them; **Sort** is Latest activity (default) or Date started, newest first. The choices are remembered in this browser. The sidebar counts the Open ones.
 - Sharing isn't recorded in the audit log.
 
-Source: [#120](https://github.com/sparklanguages/ping/issues/120).
+Sources: [#120](https://github.com/sparklanguages/ping/issues/120), [#133](https://github.com/sparklanguages/ping/issues/133).
 
 ## Saved
 
