@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { Byline } from '#/features/thread/Byline';
 import { ThreadResponseComposer } from '#/features/thread/ThreadResponses';
-import { SpaceLine, type SpaceState } from './ComposerSpaceVariants';
+import { SpaceBox, type SpaceLine, type SpaceState } from './ComposerSpaceVariants';
 import { EMMA, JORDI, LAURA, MONTSE, NURIA, type Person, TOM, VIEWER } from './fake-data';
 import { MentionAsk } from './MentionDialogVariants';
 import { type MentionIcon, MentionPill } from './OutsideIconVariants';
@@ -162,7 +162,7 @@ export function ComposerSpacePage() {
   return (
     <Stage title="Where the composer goes, when you can’t respond">
       <section id="composer-space-stage" className="composer-space-stage">
-        <SpaceStage Space={SpaceLine} />
+        <SpaceStage Space={SpaceBox} />
       </section>
     </Stage>
   );

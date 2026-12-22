@@ -62,7 +62,9 @@ export function MentionAsk({ people, channelName, onCancel, onSend }: MentionDia
           <Button variant="outline" onClick={() => onSend?.([])}>
             Send without adding
           </Button>
-          <Button onClick={() => onSend?.([only])}>Add and send</Button>
+          <Button data-main onClick={() => onSend?.([only])}>
+            Add and send
+          </Button>
         </div>
       </div>
     );
@@ -74,7 +76,7 @@ export function MentionAsk({ people, channelName, onCancel, onSend }: MentionDia
         These people aren’t in {channelName}. Tick who can respond here and get Pings for what
         follows. Anyone else gets one Ping, for this Mention.
       </Heading>
-      <ul className="-mx-2 max-h-72 overflow-y-auto">
+      <ul className="-mx-2 max-h-[18.75rem] overflow-y-auto">
         {people.map((p) => (
           <li key={p.staffId}>
             {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control */}
@@ -93,7 +95,7 @@ export function MentionAsk({ people, channelName, onCancel, onSend }: MentionDia
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={() => onSend?.(choices.adding)}>
+        <Button data-main onClick={() => onSend?.(choices.adding)}>
           {count === 0 ? 'Send without adding' : `Add ${count} and send`}
         </Button>
       </div>

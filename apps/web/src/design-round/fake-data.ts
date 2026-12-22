@@ -28,7 +28,7 @@ const ORIOL = person(16, 'Oriol Vila');
 const CLARA = person(17, 'Clara Soler');
 const DANI = person(18, 'Dani Roca');
 export const MONTSE = person(19, 'Montserrat Casadevall-Fontanals');
-const EVERYONE = [VIEWER, NURIA, TOM, AINA, SERGI, EMMA, ORIOL, CLARA, DANI, MONTSE, MARTA];
+export const EVERYONE = [VIEWER, NURIA, TOM, AINA, SERGI, EMMA, ORIOL, CLARA, DANI, MONTSE, MARTA];
 
 const channel = (n: number, name: string, more: Partial<ChannelView> = {}): ChannelView => ({
   id: uuid(n),
@@ -58,12 +58,37 @@ const text = (value: string): RichTextDoc => ({
 });
 const author = (p: Person): ThreadAuthor => ({ ...p, isDeactivated: false });
 
+/** The body, with each @n as a Mention. */
+const bodyOf = (s: Seed): RichTextDoc =>
+  s.mentions
+    ? {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: s.body
+              .split(/(@\d)/)
+              .filter(Boolean)
+              .map((part) => {
+                const who = /^@\d$/.test(part) ? s.mentions?.[Number(part[1]) - 1] : undefined;
+                return who
+                  ? { type: 'mention', attrs: { id: who.staffId, label: who.name } }
+                  : { type: 'text', text: part };
+              }),
+          },
+        ],
+      }
+    : text(s.body);
+
 type Seed = {
   id: number;
   channel: number;
   number: number;
   title: string;
   body: string;
+  /** Mentions in the body, each written there as @1, @2… */
+  mentions?: Person[];
+  cannotResolve?: boolean;
   by: Person;
   started: number;
   latest: number;
@@ -127,7 +152,8 @@ const SEEDS: Seed[] = [
     channel: 103,
     number: 36,
     title: 'Cover for Tuesday’s A1 class',
-    body: 'I am at the dentist until 11:00. Pablo offered to take the first hour.',
+    body: 'I am at the dentist until 11:00. @1 offered to take the first hour. @2 or @3, could one of you do the second? @4 has the room keys.',
+    mentions: [VIEWER, NURIA, TOM, MONTSE],
     by: LAURA,
     started: 120,
     latest: 46,
@@ -189,6 +215,34 @@ const SEEDS: Seed[] = [
     shared: [],
   },
   {
+    id: 210,
+    channel: 101,
+    number: 58,
+    title: 'New phone for the front desk',
+    body: 'It has arrived. The old one is in the cupboard.',
+    by: LAURA,
+    started: 90,
+    latest: 30,
+    responses: 3,
+    resolved: 30,
+    cannotResolve: true,
+    shared: [],
+  },
+  {
+    id: 211,
+    channel: 103,
+    number: 33,
+    title: 'Books for the C1 group',
+    body: 'Ordered and paid. They come on Monday.',
+    by: LAURA,
+    started: 140,
+    latest: 60,
+    responses: 3,
+    resolved: 60,
+    cannotResolve: true,
+    shared: [],
+  },
+  {
     id: 209,
     channel: 103,
     number: 40,
@@ -198,6 +252,7 @@ const SEEDS: Seed[] = [
     started: 40,
     latest: 26,
     responses: 2,
+    cannotResolve: true,
     shared: [],
   },
 ];
@@ -212,7 +267,7 @@ function row(s: Seed): ThreadRow {
     channelId: uuid(s.channel),
     number: s.number,
     title: s.title,
-    preview: s.body,
+    preview: s.body.replace(/@(\d)/g, (_, n) => `@${s.mentions?.[n - 1]?.name ?? ''}`),
     author: author(s.by),
     isSystem: false,
     system: null,
@@ -250,14 +305,14 @@ export function threadView(threadId: string): ThreadView | undefined {
     ...rest,
     attachments: [],
     removedAttachments: [],
-    body: text(s.body),
+    body: bodyOf(s),
     mentionNames: {},
     edited: null,
     resolvedByName: s.resolved === undefined ? null : JORDI.name,
     canRespond: s.resolved === undefined,
     canRespondOnceReopened: s.resolved !== undefined,
     ping: count > 0 ? { count, firstAt: ago(s.latest + 0.3) } : null,
-    canResolve: true,
+    canResolve: !s.cannotResolve,
     canEdit: s.by === VIEWER,
     canDelete: s.by === VIEWER,
   };

@@ -10,12 +10,13 @@ import {
   RotateCcwIcon,
   XIcon,
 } from 'lucide-react';
-import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RichTextView } from '#/components/rich-text/RichTextView';
 import { SidePanel } from '#/components/SidePanel';
 import { ThreadNumber } from '#/components/ThreadNumber';
 import { Button, buttonVariants } from '#/components/ui/button';
 import { ButtonSkeleton, SkeletonLine, ThreadPanelSkeleton } from '#/components/ViewSkeletons';
+import { AskDialog, MentionThread, Space, useOutside } from '#/design-round/InThread';
 import { ShareAvatars } from '#/design-round/ThreadHeaderVariants';
 import { useLaptop } from '#/lib/use-laptop';
 import { cn } from '#/lib/utils';
@@ -162,6 +163,7 @@ function ThreadContent({
 }) {
   const markRead = useMarkRead();
   const reopen = useReopenThread(channelId, threadId);
+  const outside = useOutside(channelId, threadId);
   const [resolving, setResolving] = useState(false);
   return (
     <>
@@ -179,7 +181,7 @@ function ThreadContent({
         </Link>
         <ThreadChannel channel={channel} />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <ShareAvatars threadId={threadId} />
+          {outside ? null : <ShareAvatars threadId={threadId} />}
           {thread.data ? (
             // On a phone, or in a panel under 32rem, only its icon shows, so the header fits.
             <SaveButton
@@ -254,12 +256,7 @@ function ThreadContent({
           </p>
         )
       ) : (
-        <ThreadBody
-          thread={thread.data}
-          scrollToResponseId={scrollToResponseId}
-          reopening={reopen.isPending}
-          onReopen={() => reopen.mutate()}
-        />
+        <ThreadBody thread={thread.data} scrollToResponseId={scrollToResponseId} />
       )}
     </>
   );
@@ -308,56 +305,14 @@ function ResolvedStrip({
   );
 }
 
-/**
- * Where the composer was, on a Resolved thread: nobody responds until it's reopened. Offers
- * Reopen to whoever may, and tells anyone else who resolved it, so they know who to ask.
- */
-function LockedNotice({
-  ref,
-  resolvedByName,
-  canReopen,
-  reopening,
-  onReopen,
-}: {
-  /** The note itself, which takes focus from the composer it replaces. */
-  ref: Ref<HTMLParagraphElement>;
-  resolvedByName: string | null;
-  canReopen: boolean;
-  reopening: boolean;
-  onReopen(): void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      {/* Takes no / as the search shortcut: it may still be part of what was being typed. */}
-      <p
-        ref={ref}
-        tabIndex={-1}
-        onKeyDown={(event) => {
-          if (event.key === '/') event.stopPropagation();
-        }}
-        className="text-sm text-muted-foreground outline-none"
-      >
-        {canReopen
-          ? 'This Thread is Resolved. Reopen it to respond.'
-          : `This Thread was resolved${resolvedByName ? ` by ${resolvedByName}` : ''}. Nobody can respond until it’s reopened.`}
-      </p>
-      {canReopen ? <ReopenButton reopening={reopening} onReopen={onReopen} /> : null}
-    </div>
-  );
-}
-
 type OpenDialog = 'none' | 'edit' | 'delete';
 
 function ThreadBody({
   thread,
   scrollToResponseId,
-  reopening,
-  onReopen,
 }: {
   thread: ThreadView;
   scrollToResponseId: string | undefined;
-  reopening: boolean;
-  onReopen(): void;
 }) {
   const responses = useThreadResponses(thread.channelId, thread.id);
   // The same query ThreadPanel reads, watched here for when its refetch settles.
@@ -403,7 +358,7 @@ function ThreadBody({
     const element = scroller.current;
     if (composing && atBottom.current) element?.scrollTo({ top: element.scrollHeight });
   }, [composing]);
-  const note = useRef<HTMLParagraphElement>(null);
+  const note = useRef<HTMLDivElement>(null);
   const locked = thread.canRespondOnceReopened;
   // eslint-disable-next-line no-restricted-syntax -- moves the DOM's focus, outside React, before the browser drops it: from the composer being hidden to the note in its place, so typing on isn't taken as shortcuts.
   useLayoutEffect(() => {
@@ -463,7 +418,10 @@ function ThreadBody({
               <ThreadNumber number={thread.number} size="view" />
               {thread.title}
             </h2>
-            <RichTextView doc={thread.body} mentionNames={thread.mentionNames} className="mt-2" />
+            <MentionThread.Provider value={thread.id}>
+              <RichTextView doc={thread.body} mentionNames={thread.mentionNames} className="mt-2" />
+            </MentionThread.Provider>
+            <AskDialog channelId={thread.channelId} />
             <PostAttachments
               channelId={thread.channelId}
               threadId={thread.id}
@@ -509,29 +467,23 @@ function ThreadBody({
                 wrote is kept for when it’s reopened.
               </FormError>
             ) : null}
-            {/* Always there, so the note is announced when it arrives. */}
-            <div role="status">
-              {locked ? (
-                <LockedNotice
-                  ref={note}
-                  resolvedByName={thread.resolvedByName}
-                  canReopen={thread.canResolve}
-                  reopening={reopening}
-                  onReopen={onReopen}
-                />
-              ) : null}
-            </div>
-            {/* Hidden on a Resolved thread, never unmounted, so what was being written or
-                attached when it was resolved is there again once it's reopened. */}
-            <div hidden={locked}>
-              <ThreadResponseComposer
+            <div ref={note} tabIndex={-1} className="outline-none">
+              <Space
                 channelId={thread.channelId}
                 threadId={thread.id}
-                staffMemberId={staffMemberId}
-                locked={locked}
-                resting={!composing}
-                onLocked={setRefusedAt}
-                onSent={foldComposer}
+                resolvedBy={locked ? (thread.resolvedByName ?? '') : null}
+                canReopen={thread.canResolve}
+                composer={
+                  <ThreadResponseComposer
+                    channelId={thread.channelId}
+                    threadId={thread.id}
+                    staffMemberId={staffMemberId}
+                    locked={locked}
+                    resting={!composing}
+                    onLocked={setRefusedAt}
+                    onSent={foldComposer}
+                  />
+                }
               />
             </div>
           </div>

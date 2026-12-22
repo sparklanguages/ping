@@ -12,6 +12,7 @@ import {
 } from '@ping/shared';
 import { useRouter } from '@tanstack/react-router';
 import type { MouseEvent, ReactNode } from 'react';
+import { BodyMention } from '#/design-round/InThread';
 import { cn } from '#/lib/utils';
 import { appOrigins, inAppPath, isAppPath } from './in-app-link';
 import { PROSE } from './prose';
@@ -91,9 +92,11 @@ function inline(node: RichTextInline, key: string, names: MentionNames): ReactNo
       // The Mention stores the ID: show the person's current name, or the name it was made
       // with if the server didn't send one.
       return (
-        <span key={key} className="font-semibold text-primary">
-          @{names[node.attrs.id.toLowerCase()] ?? node.attrs.label ?? 'someone'}
-        </span>
+        <BodyMention
+          key={key}
+          staffId={node.attrs.id}
+          name={names[node.attrs.id.toLowerCase()] ?? node.attrs.label ?? 'someone'}
+        />
       );
   }
 }

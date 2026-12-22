@@ -10,16 +10,22 @@ export type SpaceState = {
   outside: boolean;
   resolvedBy: string | null;
   canReopen: boolean;
+  onAddMe?(): void;
 };
 type SpaceProps = SpaceState & { composer: ReactNode };
 
-function useSpace({ outside, resolvedBy }: SpaceState) {
+function useSpace({ outside, resolvedBy, canReopen, onAddMe }: SpaceState) {
   const [added, setAdded] = useState(false);
   const [reopened, setReopened] = useState(false);
   return {
     outside: outside && !added,
     resolved: resolvedBy !== null && !reopened,
-    addMe: () => setAdded(true),
+    // Anyone the Thread is shared with can reopen it.
+    canReopen: canReopen || added,
+    addMe: () => {
+      setAdded(true);
+      onAddMe?.();
+    },
     reopen: () => setReopened(true),
   };
 }
@@ -33,7 +39,7 @@ export function SpaceLine({ composer, ...state }: SpaceProps) {
       <p className="min-w-52 flex-1 text-sm text-muted-foreground">
         {!space.resolved
           ? `You’re not in ${state.channelName}. Add yourself to respond here and get this Thread’s Pings.`
-          : state.canReopen
+          : space.canReopen
             ? 'This Thread is Resolved. Reopen it to respond.'
             : `${state.resolvedBy} resolved this Thread. Nobody can respond until it’s reopened.`}
       </p>
@@ -46,7 +52,7 @@ export function SpaceLine({ composer, ...state }: SpaceProps) {
         >
           Add me to this Thread
         </Button>
-      ) : state.canReopen ? (
+      ) : space.canReopen ? (
         <Button variant="outline" size="sm" className="max-md:h-10" onClick={space.reopen}>
           Reopen
         </Button>
@@ -74,7 +80,7 @@ export function SpaceBox({ composer, ...state }: SpaceProps) {
                 aria-hidden="true"
                 className="mr-1.5 inline size-4 align-[-0.1875em] text-muted-foreground"
               />
-              {state.canReopen ? 'This Thread is Resolved' : `Resolved by ${state.resolvedBy}`}
+              {space.canReopen ? 'This Thread is Resolved' : `Resolved by ${state.resolvedBy}`}
             </>
           ) : (
             'Want to respond?'
@@ -83,7 +89,7 @@ export function SpaceBox({ composer, ...state }: SpaceProps) {
         <p className="mt-0.5 text-pretty text-muted-foreground">
           {!space.resolved
             ? `You’ll get this Thread’s Pings without joining ${state.channelName}.`
-            : state.canReopen
+            : space.canReopen
               ? 'Reopen it to respond.'
               : 'Nobody can respond until it’s reopened.'}
         </p>
@@ -99,7 +105,7 @@ export function SpaceBox({ composer, ...state }: SpaceProps) {
         >
           Add me to this Thread
         </Button>
-      ) : state.canReopen ? (
+      ) : space.canReopen ? (
         <Button
           variant="outline"
           className="border-input bg-background max-md:h-10 max-md:w-full"
