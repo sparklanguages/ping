@@ -186,6 +186,63 @@ test('a Staff member is added from the header, unshared, and adds themself back'
   await sendThreadResponse(pablo, pabloPanel, 'It works in room 2.');
 });
 
+test('an edit that Mentions someone outside asks too, and an author who was removed can’t add a Mention', async ({
+  page,
+}) => {
+  const title = `Blinds ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'pablo.serra@example.com');
+  const panel = await startThread(page, title, { channelId: SEED.teaching });
+  await sendThreadResponse(page, panel, 'In room 4.');
+  const ask = page.getByRole('dialog', { name: 'Add Marta Ruiz to this Thread?' });
+
+  // Editing the Thread: Cancel keeps the edit open, and Add and save shares it.
+  await panel.getByRole('button', { name: 'Thread actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit Thread' });
+  const description = edit.getByRole('textbox', { name: 'Description' });
+  await description.click();
+  await mention(page, 'Marta Ruiz');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(description).toBeFocused();
+  await expect(description).toHaveText(/@Marta Ruiz/);
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await ask.getByRole('button', { name: 'Add and save' }).click();
+  await expect(edit).toHaveCount(0);
+  const shared = page.getByRole('dialog', { name: 'Shared with' });
+  await panel.getByRole('button', { name: 'Shared with 2: You, Marta Ruiz' }).click();
+  await shared.getByRole('button', { name: 'Remove Marta Ruiz' }).click();
+  await expect(shared.getByText('Marta Ruiz')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Editing a Thread Response asks the same.
+  const responses = panel.getByRole('region', { name: 'Thread Responses' });
+  await responses.getByRole('button', { name: 'Thread Response actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const editor = responses.getByRole('textbox');
+  await editor.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' ');
+  await mention(page, 'Marta Ruiz');
+  await responses.getByRole('button', { name: 'Save' }).click();
+  await ask.getByRole('button', { name: 'Save without adding' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(
+    responses.getByRole('button', { name: 'Marta Ruiz: Not in this Channel or Thread' }),
+  ).toBeVisible();
+
+  // Out of the Thread, its author still edits it, with only the people already Mentioned.
+  await panel.getByRole('button', { name: 'Shared with 1: You' }).click();
+  await shared.getByRole('button', { name: 'Remove me' }).click();
+  await expect(panel.getByRole('button', { name: 'Add me to this Thread' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Thread actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await description.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('@');
+  await expect(page.getByRole('option')).toHaveText(['Marta Ruiz']);
+});
+
 test('being added to the Channel keeps an open New Thread dialog, with its text and files', async ({
   page,
   browser,

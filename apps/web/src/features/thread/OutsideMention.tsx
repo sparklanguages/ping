@@ -22,7 +22,7 @@ export function outsideMentions(
   focusAfter: RefObject<HTMLElement | null>,
 ): (person: Person) => ReactNode {
   return (person) => {
-    if (!thread.outsideMentions.includes(person.staffId)) return null;
+    if (!thread.outsideMentions?.includes(person.staffId)) return null;
     return thread.canShare ? (
       <AddablePill thread={thread} person={person} focusAfter={focusAfter} />
     ) : (

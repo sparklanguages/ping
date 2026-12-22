@@ -461,7 +461,7 @@ describe('Mentions', () => {
       });
       expect(res.status).toBe(201);
       const { sharedWith } = (await res.json()) as ThreadView;
-      expect(sharedWith.map((s) => s.staffId)).toEqual([starter.id, other.id]);
+      expect(sharedWith?.map((s) => s.staffId)).toEqual([starter.id, other.id]);
     });
 
     it('lets a company Admin outside the Thread add people from an edit', async () => {
@@ -515,7 +515,7 @@ describe('Mentions', () => {
       const [outsider, gone] = [await createStaffMember(), await createStaffMember()];
       const { channel, request, thread, view } = await posts();
       await request(`${thread}/responses`, { method: 'POST', body: pingingOnly(outsider, gone) });
-      expect((await view()).outsideMentions.toSorted()).toEqual([outsider.id, gone.id].toSorted());
+      expect((await view()).outsideMentions?.toSorted()).toEqual([outsider.id, gone.id].toSorted());
 
       await asOwner((query) =>
         query('update staff_member set deactivated_at = now(), deactivated_by = $1 where id = $1', [

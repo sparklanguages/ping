@@ -189,8 +189,10 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
    * Everyone the Thread is shared with now: the viewer first, then in the order they were
    * added. Channel members and Deactivated people are left out, and nobody is listed in an
    * Archived channel, where a share does nothing.
+   * Optional because an open tab can outlive its server: the release before this field
+   * doesn't send it, after a rollback or during a deploy.
    */
-  sharedWith: ThreadShare[];
+  sharedWith?: ThreadShare[];
   /** Whether the viewer may add other people to the Thread. */
   canShare: boolean;
   /** Whether the viewer can read the Thread but not take part, and may add themself. */
@@ -198,8 +200,9 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
   /**
    * The active Staff members Mentioned in the Thread or its Thread Responses who are in
    * neither the Channel nor the Thread now. Always empty in a Private channel.
+   * Optional as `sharedWith` is.
    */
-  outsideMentions: string[];
+  outsideMentions?: string[];
 } & ContentActions;
 
 /** Someone a Thread is shared with, who added them (themself, perhaps) and when. */

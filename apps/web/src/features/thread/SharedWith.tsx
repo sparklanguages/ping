@@ -33,7 +33,7 @@ export function SharedWith({
   /** Its first control takes focus when this goes, or the viewer has removed themself. */
   focusAfter: RefObject<HTMLElement | null>;
 }) {
-  const { sharedWith, canShare } = thread;
+  const { sharedWith = [], canShare } = thread;
   const [open, setOpen] = useState(false);
   const leaving = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -198,7 +198,7 @@ function AddPeople({ thread }: { thread: ThreadView }) {
       input.current?.focus();
     },
   });
-  const present = new Set(thread.sharedWith.map((share) => share.staffId));
+  const present = new Set(thread.sharedWith?.map((share) => share.staffId));
   const outside = (candidates.data ?? []).filter(
     ({ staffId, isMember }) => !isMember && !present.has(staffId),
   );

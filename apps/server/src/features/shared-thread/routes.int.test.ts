@@ -269,7 +269,7 @@ describe('Shared Threads', () => {
       await asAdmin(`${thread}/share/${other.id}`, { method: 'PUT' });
       expect((await asStarter(`${thread}/share`, { method: 'DELETE' })).status).toBe(204);
       const { sharedWith } = await read<ThreadView>(asAdmin, thread);
-      expect(sharedWith.map((s) => s.staffId)).toEqual([other.id]);
+      expect(sharedWith?.map((s) => s.staffId)).toEqual([other.id]);
     });
 
     it('works on a Resolved thread', async () => {
@@ -339,7 +339,7 @@ describe('Shared Threads', () => {
       expect((await pingsOf(view.id))[other.id]).toBe(1);
 
       const people = async (request: Request) =>
-        (await read<ThreadView>(request, thread)).sharedWith.map((s) => [s.staffId, s.canUnshare]);
+        (await read<ThreadView>(request, thread)).sharedWith?.map((s) => [s.staffId, s.canUnshare]);
       // The viewer first, then in the order they were added.
       expect(await people(asGuest)).toEqual([
         [guest.id, true],
@@ -379,7 +379,7 @@ describe('Shared Threads', () => {
       const company = await as(await createStaffMember({ role: 'admin' }));
       await company(`/api/staff/${leaving.id}/deactivate`, { method: 'POST' });
       const { sharedWith } = await read<ThreadView>(asAdmin, thread);
-      expect(sharedWith.map((s) => s.staffId)).toEqual([guest.id]);
+      expect(sharedWith?.map((s) => s.staffId)).toEqual([guest.id]);
     });
 
     it('refuses someone who doesn’t exist', async () => {
