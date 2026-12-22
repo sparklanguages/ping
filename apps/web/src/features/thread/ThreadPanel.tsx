@@ -382,6 +382,9 @@ function ThreadBody({
   // On a phone the composer rests as one line until it's used, so it doesn't cover the Thread.
   const [composing, setComposing] = useState(false);
   const composer = useRef<HTMLDivElement>(null);
+  // When the Thread was resolved, if that beat a Thread Response being sent. Compared with
+  // the Thread's own time, so the message goes on reopening and a later resolve isn't blamed.
+  const [refusedAt, setRefusedAt] = useState<string | null>(null);
   // eslint-disable-next-line no-restricted-syntax -- moves the DOM's scroll position, outside React: the unfolded composer takes room from the Thread, so a viewer at its end stays there.
   useEffect(() => {
     const element = scroller.current;
@@ -482,12 +485,20 @@ function ThreadBody({
         >
           <div className="mx-auto max-w-(--reading-width)">
             {thread.canRespondOnceReopened ? (
-              <LockedNotice
-                resolvedByName={thread.resolvedByName}
-                canReopen={thread.canResolve}
-                reopening={reopening}
-                onReopen={onReopen}
-              />
+              <>
+                {refusedAt === thread.resolvedAt ? (
+                  <FormError className="mb-2">
+                    Your Thread Response wasn’t sent, because the Thread was resolved first. What
+                    you wrote is kept for when it’s reopened.
+                  </FormError>
+                ) : null}
+                <LockedNotice
+                  resolvedByName={thread.resolvedByName}
+                  canReopen={thread.canResolve}
+                  reopening={reopening}
+                  onReopen={onReopen}
+                />
+              </>
             ) : null}
             {/* Hidden on a Resolved thread, never unmounted, so what was being written or
                 attached when it was resolved is there again once it's reopened. */}
@@ -498,6 +509,7 @@ function ThreadBody({
                 staffMemberId={staffMemberId}
                 locked={thread.canRespondOnceReopened}
                 resting={!composing}
+                onLocked={setRefusedAt}
                 onSent={foldComposer}
               />
             </div>

@@ -14,7 +14,6 @@ import { STILL_ATTACHING, useAttachingCount } from '#/components/attachments/Att
 import { showServerIssues, useAppForm } from '#/components/form';
 import { RichTextView } from '#/components/rich-text/RichTextView';
 import { Button } from '#/components/ui/button';
-import { toast } from '#/components/ui/toast';
 import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
@@ -297,6 +296,7 @@ export function ThreadResponseComposer({
   staffMemberId,
   locked,
   resting,
+  onLocked,
   onSent,
 }: {
   channelId: string;
@@ -306,6 +306,8 @@ export function ThreadResponseComposer({
   locked: boolean;
   /** Not in use: on a phone it folds to one line. A laptop shows it in full either way. */
   resting: boolean;
+  /** A send was refused because the Thread was resolved first, at `resolvedAt`. */
+  onLocked(resolvedAt: string): void;
   onSent(): void;
 }) {
   // The editor takes its document once, so a fresh one follows each send.
@@ -318,6 +320,7 @@ export function ThreadResponseComposer({
       draft={draftKey(staffMemberId, 'thread-response', threadId)}
       locked={locked}
       resting={resting}
+      onLocked={onLocked}
       onSent={() => {
         setRound((n) => n + 1);
         onSent();
@@ -339,6 +342,7 @@ function ComposerForm({
   draft,
   locked,
   resting,
+  onLocked,
   onSent,
 }: {
   channelId: string;
@@ -346,19 +350,17 @@ function ComposerForm({
   draft: string;
   locked: boolean;
   resting: boolean;
+  /** A send was refused because the Thread was resolved first, at `resolvedAt`. */
+  onLocked(resolvedAt: string): void;
   onSent(): void;
 }) {
-  const send = useSendThreadResponse(channelId, threadId, {
-    // The composer is hidden by now, so a message in it wouldn't be seen.
-    onLocked: (message) =>
-      toast.add({ title: 'Thread Response not sent', description: message, type: 'error' }),
-  });
+  const send = useSendThreadResponse(channelId, threadId, { onLocked });
   const mentionCandidates = useMentionCandidates(channelId).data ?? [];
   const addAttachment = useAddAttachment(channelId);
   // Attachments aren't kept in the draft.
   const attaching = useAttachingCount();
   const [formError, setFormError] = useState<string | null>(null);
-  // A refused send's message would be wrong after a reopen; a toast has said it.
+  // A refused send's message would be wrong after a reopen; the Thread says it meanwhile.
   if (locked && formError) setFormError(null);
   // Restored once, when the composer opens.
   const [defaultValues] = useState<ThreadResponseBody>(() => ({ body: restoreDraft(draft) }));

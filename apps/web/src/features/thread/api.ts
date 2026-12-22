@@ -333,13 +333,13 @@ function useRefreshResponses(channelId: string, threadId: string) {
 }
 
 /**
- * Sends a Thread Response. `onLocked` hears the refusal when someone resolved the Thread
- * first, once the Thread shows as Resolved and the composer has given way.
+ * Sends a Thread Response. `onLocked` is called when it's refused because someone resolved
+ * the Thread first, with when they did, once the Thread shows as Resolved.
  */
 export function useSendThreadResponse(
   channelId: string,
   threadId: string,
-  { onLocked }: { onLocked(message: string): void },
+  { onLocked }: { onLocked(resolvedAt: string): void },
 ) {
   const queryClient = useQueryClient();
   const refresh = useRefreshResponses(channelId, threadId);
@@ -352,7 +352,7 @@ export function useSendThreadResponse(
       const queryKey = threadKeys.detail(channelId, threadId);
       await queryClient.invalidateQueries({ queryKey });
       const now = queryClient.getQueryData<ThreadView>(queryKey);
-      if (now?.canRespondOnceReopened) onLocked(error.message);
+      if (now?.canRespondOnceReopened && now.resolvedAt) onLocked(now.resolvedAt);
     },
   });
 }
