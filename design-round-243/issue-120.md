@@ -22,7 +22,7 @@ Patrick picked these on 22 Dec 2026, on fake data. Rules stay in #214. The Resol
 ### The sidebar entry: people icon and a quiet count
 
 - "Shared Threads" under Saved, with lucide's `UsersRound`.
-- On the right, the number of **Open** Threads shared with you, in plain 12px muted sidebar text with no pill, so it can't be mistaken for the pink Ping count. Decide in the build whether 0 is hidden, as it is for Pings.
+- On the right, the number of **Open** Threads shared with you, in plain 12px muted sidebar text with no pill, so it can't be mistaken for the pink Ping count. It shows nothing at 0.
 
 ### Removing yourself
 
