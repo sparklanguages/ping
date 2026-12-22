@@ -665,6 +665,33 @@ describe('Search', () => {
       expect(idsOf(await threads({ ...query, after: page.nextCursor ?? '' }))).toEqual([second.id]);
     });
 
+    it('by Best match, pages through very low ranks, the closest words first', async () => {
+      const word = unique();
+      const { author, channel } = await publicChannel();
+      const ids: string[] = [];
+      for (const gap of [16, 20, 24, 27]) {
+        const thread = await insertThread({
+          channelId: channel.id,
+          authorId: author.id,
+          bodyText: `${word} ${'filler '.repeat(gap)}boiler`,
+        });
+        ids.push(thread.id);
+      }
+      const { threads } = await as(author);
+      const seen: string[] = [];
+      let after: string | null = null;
+      do {
+        const page: ThreadSearchPage = await threads({
+          q: `${word} boiler`,
+          limit: '1',
+          ...(after ? { after } : {}),
+        });
+        seen.push(...idsOf(page));
+        after = page.nextCursor;
+      } while (after && seen.length < 10);
+      expect(seen).toEqual(ids);
+    });
+
     it('by Best match, loads the next page after a Thread that was since edited or deleted', async () => {
       const word = unique();
       const { author, channel } = await publicChannel();

@@ -55,6 +55,13 @@ describe('searchThreadsQuery', () => {
     });
   });
 
+  it('takes a Best match cursor with a very low rank, as Postgres writes it', () => {
+    for (const rank of ['0.00015473123', '1.5473123e-05', '1e-20', '1']) {
+      const after = `${CHANNEL}_${rank}_1797976460911123`;
+      expect(searchThreadsQuery.parse({ q: 'rota', after }).after?.place?.rank).toBe(rank);
+    }
+  });
+
   it.each([
     [
       'a cursor with a rank too big to read',

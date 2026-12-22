@@ -57,7 +57,7 @@ const searchPageSize = z.coerce
 
 /** A Thread ID, then maybe a rank and a time, both within what Postgres can read back. */
 const CURSOR =
-  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(_[0-9](\.[0-9]{1,9})?(e-[0-3]?[0-9])?_[0-9]{1,17})?$/i;
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(_[0-9](\.[0-9]{1,20})?(e-[0-3]?[0-9])?_[0-9]{1,17})?$/i;
 
 /**
  * Where the page before ended: its last Thread's ID. Under Best match it also carries that
