@@ -525,6 +525,32 @@ describe('Search', () => {
       ]);
     });
 
+    it('keeps a title or name match on top when two typed words match the same word in it', async () => {
+      const word = unique();
+      const { author, channel } = await publicChannel({ name: `${word}` });
+      const where = { channelId: channel.id, authorId: author.id };
+      const inTitle = await insertThread({ ...where, title: word, latestActivityAt: at(60) });
+      const inText = await insertThread({
+        ...where,
+        bodyText: `Ask about ${word} ${word}s today`,
+        latestActivityAt: at(1),
+      });
+      const described = await insertChannel({
+        members: [{ staffId: author.id, channelAdmin: true }],
+      });
+      await asOwner((sql) =>
+        sql('update channel set description = $2 where id = $1', [
+          described.id,
+          `About ${word} ${word}s`,
+        ]),
+      );
+      const { threads, channels } = await as(author);
+      // The second word is still being typed, so it matches the first one's word too.
+      const q = `${word} ${word.slice(0, 4)}`;
+      expect(idsOf(await threads({ q }))).toEqual([inTitle.id, inText.id]);
+      expect((await channels(q)).channels.map((c) => c.id)).toEqual([channel.id, described.id]);
+    });
+
     it('ranks a Thread by its best match, and shows its best-matching Thread Response', async () => {
       const word = unique();
       const { author, channel } = await publicChannel();

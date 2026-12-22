@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FRESH_HIGHLIGHT,
   type Highlight,
+  highlightedIndex,
   isActionRow,
   markTitle,
   moveHighlight,
@@ -119,31 +120,57 @@ describe('quickRows', () => {
   });
 });
 
-describe('moveHighlight', () => {
+describe('the highlight', () => {
   const rows = quickRows({
     scope: SCOPE,
     scoped: false,
     channels: channels.slice(0, 1),
     threads: [],
   });
+  /** What Enter would open. */
+  const highlighted = (highlight: Highlight, list: QuickRow[]) =>
+    kinds(list)[highlightedIndex(highlight, list)];
 
   it('starts on All results, unscoped', () => {
-    expect(FRESH_HIGHLIGHT).toEqual({ index: 0, scoped: false });
+    expect(highlighted(FRESH_HIGHLIGHT, rows)).toBe('all');
+    expect(FRESH_HIGHLIGHT.scoped).toBe(false);
   });
 
   it('scopes to the Channel on Only in, and stays scoped below it', () => {
     const onOnly = moveHighlight(FRESH_HIGHLIGHT, rows, 1);
-    expect(onOnly).toEqual({ index: 1, scoped: true });
-    expect(moveHighlight(onOnly, rows, 1)).toEqual({ index: 2, scoped: true });
+    expect(highlighted(onOnly, rows)).toBe('only');
+    expect(onOnly.scoped).toBe(true);
+    const below = moveHighlight(onOnly, rows, 1);
+    expect(highlighted(below, rows)).toBe('c1');
+    expect(below.scoped).toBe(true);
   });
 
   it('unscopes on All results', () => {
-    const scoped: Highlight = { index: 1, scoped: true };
-    expect(moveHighlight(scoped, rows, -1)).toEqual({ index: 0, scoped: false });
+    const onOnly = moveHighlight(FRESH_HIGHLIGHT, rows, 1);
+    expect(moveHighlight(onOnly, rows, -1)).toEqual(FRESH_HIGHLIGHT);
   });
 
   it('wraps at either end', () => {
-    expect(moveHighlight(FRESH_HIGHLIGHT, rows, -1)).toEqual({ index: 3, scoped: false });
-    expect(moveHighlight({ index: 3, scoped: false }, rows, 1)).toEqual(FRESH_HIGHLIGHT);
+    const last = moveHighlight(FRESH_HIGHLIGHT, rows, -1);
+    expect(highlighted(last, rows)).toBe('wider');
+    expect(moveHighlight(last, rows, 1)).toEqual(FRESH_HIGHLIGHT);
+  });
+
+  it('stays on its row when results arrive or change in number', () => {
+    const empty = quickRows({ scoped: false, channels: [], threads: [] });
+    const onWider = moveHighlight(FRESH_HIGHLIGHT, empty, -1);
+    const full = quickRows({ scoped: false, channels, threads });
+    expect(highlighted(onWider, full)).toBe('wider');
+
+    const onThread = moveHighlight(onWider, full, -1);
+    expect(highlighted(onThread, full)).toBe('t5');
+    expect(highlighted(onThread, quickRows({ scoped: false, channels: [], threads }))).toBe('t5');
+  });
+
+  it('goes back to All results when its row is gone', () => {
+    const full = quickRows({ scoped: false, channels: [], threads });
+    const onThread = moveHighlight(moveHighlight(FRESH_HIGHLIGHT, full, -1), full, -1);
+    const fewer = quickRows({ scoped: false, channels: [], threads: threads.slice(0, 1) });
+    expect(highlighted(onThread, fewer)).toBe('all');
   });
 });

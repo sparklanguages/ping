@@ -13,7 +13,18 @@ import type {
   ThreadAuthor,
   ThreadSearchPage,
 } from '@ping/shared';
-import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
+import {
+  type AnyColumn,
+  and,
+  asc,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import { threadRowColumns, toThreadRow } from '../../db/thread-row';
@@ -35,10 +46,24 @@ const HEADLINE_OPTIONS = `MaxWords=35, MinWords=25, ShortWord=2, StartSel=${MATC
 
 /**
  * The tsquery for the typed terms: every word stemmed, and the last as a prefix, stemmed
- * or as typed ('simple' keeps stop words and doesn't stem). An empty part drops out.
+ * or as typed ('simple' keeps stop words and doesn't stem). An empty part drops out. Joined
+ * with ||, any one word is enough: for ranking only.
  */
-const tsquery = ({ words, last }: SearchTerms) =>
-  sql`(to_tsquery('english', ${words}) && (to_tsquery('english', ${last}) || to_tsquery('simple', ${last})))`;
+const tsquery = ({ words, last }: SearchTerms, join: '&&' | '||' = '&&') => {
+  const others = join === '&&' ? words : words.replaceAll('&', '|');
+  return sql`(to_tsquery('english', ${others}) ${sql.raw(join)} (to_tsquery('english', ${last}) || to_tsquery('simple', ${last})))`;
+};
+
+/**
+ * How well a search vector matches. ts_rank of the whole query rewards words close together,
+ * but scores next to nothing when they all match one word ("room" and "roo") or sit far
+ * apart, whatever the weights. Adding the rank of any of the words keeps a title or name
+ * match counting for more.
+ */
+const rankSql = (vector: SQL | AnyColumn, terms: SearchTerms) => {
+  const anyWord = tsquery(terms, '||');
+  return sql`(ts_rank(${vector}, ${tsquery(terms)}) + ts_rank(${vector}, ${anyWord}))`;
+};
 
 /** A ts_headline of `text`, with the marker characters taken out of the text first. */
 const headlineSql = (text: SQL | typeof thread.bodyText, query: SearchTerms) =>
@@ -112,7 +137,7 @@ export async function searchChannels(
       ),
     )
     .orderBy(
-      ...(sort === 'best_match' ? [desc(sql`ts_rank(${channel.search}, ${q})`)] : []),
+      ...(sort === 'best_match' ? [desc(rankSql(channel.search, query))] : []),
       desc(latestActivityAt),
       desc(channel.id),
     )
@@ -172,11 +197,11 @@ export async function searchThreads(
       join ${user} u on u.id = r.author_id
       join ${staffMember} s on s.id = r.author_id
      where ${responseMatches}
-     order by ts_rank(r.search, ${q}) desc, r.created_at desc, r.id desc
+     order by ${rankSql(sql`r.search`, search.query)} desc, r.created_at desc, r.id desc
      limit 1) end`;
   const rank = sql`greatest(
-    case when ${threadMatches} then ts_rank(${thread.search}, ${q}) end,
-    (select max(ts_rank(r.search, ${q})) from ${threadResponse} r where ${responseMatches}))`;
+    case when ${threadMatches} then ${rankSql(thread.search, search.query)} end,
+    (select max(${rankSql(sql`r.search`, search.query)}) from ${threadResponse} r where ${responseMatches}))`;
   const byBestMatch = search.sort === 'best_match';
   const position = byBestMatch
     ? [rank, thread.latestActivityAt, thread.id]

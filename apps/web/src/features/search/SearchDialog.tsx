@@ -19,6 +19,8 @@ import { useChipChannel, useQuickChannelSearch, useQuickThreadSearch } from './a
 import {
   FRESH_HIGHLIGHT,
   type Highlight,
+  highlightedIndex,
+  highlightRow,
   isActionRow,
   markTitle,
   moveHighlight,
@@ -114,7 +116,7 @@ function SearchBox({
     channels: channels.data?.channels ?? [],
     threads: threads.data?.threads ?? [],
   });
-  const active = Math.min(highlight.index, rows.length - 1);
+  const active = highlightedIndex(highlight, rows);
   const fetching = channels.isFetching || threads.isFetching;
   const settled = channels.data !== undefined && threads.data !== undefined && !fetching;
   const nothingMatches = settled && rows.every(isActionRow);
@@ -165,7 +167,7 @@ function SearchBox({
       event.preventDefault();
       if (q === '') return;
       const delta = event.key === 'ArrowDown' ? 1 : -1;
-      setHighlight((current) => moveHighlight({ ...current, index: active }, rows, delta));
+      setHighlight((current) => moveHighlight(current, rows, delta));
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (q === '') return;
@@ -184,9 +186,7 @@ function SearchBox({
       id={optionId(index)}
       selected={index === active}
       onHover={() =>
-        index === active
-          ? undefined
-          : setHighlight((current) => moveHighlight({ ...current, index }, rows, 0))
+        index === active ? undefined : setHighlight((current) => highlightRow(current, row))
       }
       onChoose={() => choose(row)}
     >
