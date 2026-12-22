@@ -545,6 +545,37 @@ export const savedThread = pgTable(
 );
 
 /**
+ * A Shared Thread: one Thread shared with one Staff member who isn't in its Public channel
+ * (data-model.md › Threads, ADR 0014). `shared_by` is who added them: themself when they
+ * started it. The row does nothing while they're a member, Deactivated, or the Channel is
+ * Archived, and works again afterwards. Unsharing deletes it, and so does the Channel turning
+ * Private; deleting the Thread takes it too.
+ */
+export const threadShare = pgTable(
+  'thread_share',
+  {
+    threadId: uuid('thread_id').notNull(),
+    channelId: uuid('channel_id').notNull(),
+    staffId: uuid('staff_id')
+      .notNull()
+      .references(() => staffMember.id),
+    sharedBy: uuid('shared_by')
+      .notNull()
+      .references(() => staffMember.id),
+    sharedAt: timestamp('shared_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.threadId, t.staffId] }),
+    index('thread_share_staff_id_idx').on(t.staffId),
+    foreignKey({
+      name: 'thread_share_thread_fk',
+      columns: [t.threadId, t.channelId],
+      foreignColumns: [thread.id, thread.channelId],
+    }).onDelete('cascade'),
+  ],
+);
+
+/**
  * A Section (data-model.md › Sidebar Sections): a named group of Channels in one Staff
  * member's sidebar. Visible only to its owner. Unique on (id, staff_id) so section_channel
  * can tie a placement to a Section of the same owner.

@@ -403,6 +403,27 @@ export async function insertThread(options: {
   return { id, channelId: options.channelId, title };
 }
 
+/** Shares a Thread with a Staff member as the owner, behind row-level security. */
+export async function insertThreadShare(options: {
+  thread: Pick<ThreadFixture, 'id' | 'channelId'>;
+  staffId: string;
+  /** Who added them; themself, as when they started the Thread, by default. */
+  sharedBy?: string;
+}): Promise<void> {
+  await asOwner((query) =>
+    query(
+      `insert into thread_share (thread_id, channel_id, staff_id, shared_by)
+       values ($1, $2, $3, $4)`,
+      [
+        options.thread.id,
+        options.thread.channelId,
+        options.staffId,
+        options.sharedBy ?? options.staffId,
+      ],
+    ),
+  );
+}
+
 export type ThreadResponseFixture = { id: string; threadId: string; channelId: string };
 
 /**

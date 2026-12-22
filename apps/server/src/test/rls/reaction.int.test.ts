@@ -176,7 +176,7 @@ describe('reaction INSERT', () => {
     ['a Member', 'member'],
     ['a company Admin', 'admin'],
   ] as const)(
-    'refuses %s who is not a member, even in a Public channel: reacting takes membership',
+    'refuses %s who is not a member, even in a Public channel, unless the Thread is shared with them',
     async (_n, role) => {
       const outsider = await createStaffMember({ role });
       const { channel, thread } = await channelWithReactions('public');

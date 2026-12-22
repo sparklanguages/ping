@@ -306,7 +306,7 @@ describe('fan_out_pings', () => {
     });
   });
 
-  it('does nothing for an author who is not a member of the Channel', async () => {
+  it('does nothing for an author who is not a member and doesn’t have the Thread shared with them', async () => {
     const { members, channel } = await channelOf(1);
     const outsider = await createStaffMember();
     const [member] = members;

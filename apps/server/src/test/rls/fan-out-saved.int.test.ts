@@ -159,23 +159,13 @@ describe('fan_out_pings for a new Thread Response', () => {
   it.each<[string, SceneOptions, number]>([
     ['Pings a member', { subjectIsMember: true }, 1],
     ['Pings a member who Saved the Thread, once', { subjectIsMember: true, subjectSaved: true }, 1],
+    // Saving is only a bookmark (#214): it Pings no one.
     [
-      'Pings someone who Saved the Thread in a Public channel they aren’t in',
+      'skips someone who Saved a Thread in a Public channel they aren’t in',
       { subjectIsMember: false, subjectSaved: true },
-      1,
+      0,
     ],
     ['skips a non-member who hasn’t Saved it', { subjectIsMember: false }, 0],
-    [
-      'skips a Deactivated Staff member who Saved it',
-      { subjectIsMember: false, subjectDeactivated: true, subjectSaved: true },
-      0,
-    ],
-    [
-      // clean_up_lost_access removes such a row; the fan-out never relies on that.
-      'skips someone who Saved a Thread in a Private channel they aren’t in',
-      { visibility: 'private', subjectIsMember: false, subjectSaved: true },
-      0,
-    ],
   ])('%s', async (_name, options, expected) => {
     expect(await pingAfterResponse(await scene(options))).toBe(expected);
   });
