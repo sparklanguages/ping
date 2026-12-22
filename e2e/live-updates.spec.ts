@@ -19,7 +19,7 @@ test('a second Staff member receives a Ping over the stream, and Acknowledging c
     (res) => res.url().endsWith('/api/live') && res.status() === 200,
   );
   await laura.goto('/pings');
-  await expect(laura.getByRole('heading', { name: 'Pings' })).toBeVisible();
+  await expect(laura.getByRole('heading', { name: 'Pings', level: 1 })).toBeVisible();
   await streamOpened;
 
   // Jordi starts a Thread in Teaching, which Laura is in: it Pings her.

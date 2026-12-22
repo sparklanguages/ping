@@ -1,5 +1,6 @@
 import { Button } from '#/components/ui/button';
 import { ThreadCardsSkeleton } from '#/components/ViewSkeletons';
+import { FormError } from '../../components/FormError';
 import { useSaved } from './api';
 import { ThreadRow } from './ThreadList';
 
@@ -15,7 +16,7 @@ export function SavedPage() {
       <h1 className="mb-3 text-lg font-bold">Saved</h1>
       {saved.isPending ? (
         <ThreadCardsSkeleton label="Loading Saved" variant="across-channels" />
-      ) : saved.isError ? (
+      ) : !saved.data ? (
         <p className="py-10 text-center text-destructive" role="alert">
           {saved.error.message}
         </p>
@@ -48,6 +49,10 @@ export function SavedPage() {
           ) : null}
         </>
       )}
+      {/* A failed Load more or refetch keeps the rows already loaded, with its error below. */}
+      {saved.data && saved.isError && !saved.isFetchingNextPage ? (
+        <FormError className="mt-3">{saved.error.message}</FormError>
+      ) : null}
     </div>
   );
 }

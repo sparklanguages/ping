@@ -1,5 +1,6 @@
 import { Button } from '#/components/ui/button';
 import { PingRowsSkeleton } from '#/components/ViewSkeletons';
+import { FormError } from '../../components/FormError';
 import { usePings } from './api';
 import { PingRow } from './PingRow';
 
@@ -15,7 +16,7 @@ export function PingsPage() {
       <h1 className="mb-3 text-lg font-bold">Pings</h1>
       {pings.isPending ? (
         <PingRowsSkeleton label="Loading Pings" />
-      ) : pings.isError ? (
+      ) : !pings.data ? (
         <p className="py-10 text-center text-destructive" role="alert">
           {pings.error.message}
         </p>
@@ -46,6 +47,10 @@ export function PingsPage() {
           ) : null}
         </>
       )}
+      {/* A failed Load more or refetch keeps the rows already loaded, with its error below. */}
+      {pings.data && pings.isError && !pings.isFetchingNextPage ? (
+        <FormError className="mt-3">{pings.error.message}</FormError>
+      ) : null}
     </div>
   );
 }
