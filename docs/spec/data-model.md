@@ -137,6 +137,13 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 - Primary key `(staff_id, thread_id)`, with an index on `(staff_id, saved_at)`.
 - Removing a Thread from Saved deletes the row.
 
+**`thread_share`**: who a Thread in a Public channel is shared with ([ADR 0014](../adr/0014-shared-threads.md)).
+
+- `thread_id`, `channel_id`, `staff_id`, `shared_by`, `shared_at`.
+- Primary key `(thread_id, staff_id)`, with an index on `staff_id`. Deleting the Thread deletes its rows.
+- `shared_by` is the person themself when they started the Thread.
+- A row counts only while the Channel is Public and the person isn't a member of it. It stays while they're a member, while the Channel is Archived and while they're Deactivated, so it works again afterwards.
+
 ## Housekeeping
 
 **`pending_file_deletion`**
@@ -154,13 +161,13 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 
 ## The clean-up routine
 
-One routine handles every way someone loses access. It deletes other people's Ping, Saved and Section placement rows, which `ping_app` can't touch, so it is a system function, called inside the same transaction as the change that caused it:
+One routine handles every way someone loses access. It deletes other people's Ping, Saved, Section placement and `thread_share` rows, which `ping_app` can't touch, so it is a system function, called inside the same transaction as the change that caused it:
 
-| Case | Pings | Saved | Section placement |
-| --- | --- | --- | --- |
-| Leaves a Public channel | kept | kept | dropped |
-| Leaves, or is removed from, a Private channel | dropped | dropped | dropped |
-| Channel turns Private (every non-member) | dropped | dropped | n/a |
-| Deactivated (all Channels) | dropped | dropped | dropped |
+| Case | Pings | Saved | Section placement | Shares |
+| --- | --- | --- | --- | --- |
+| Leaves a Public channel | kept | kept | dropped | kept |
+| Leaves, or is removed from, a Private channel | dropped | dropped | dropped | dropped |
+| Channel turns Private (every non-member) | dropped | dropped | n/a | dropped |
+| Deactivated (all Channels) | dropped | dropped | dropped | kept |
 
 Deactivation also deletes the person's sessions, promotes a replacement sole Channel admin where needed, and archives any Channel left with no active members.

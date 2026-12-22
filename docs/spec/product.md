@@ -126,7 +126,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 
 - A **Thread** is a sub-topic inside a Channel. It has a title and a rich-text description.
 - A **Thread Response** is a rich-text message inside a Thread.
-- Only Channel members start Threads, send Thread Responses and react. A Staff member reading a Public channel they haven't joined can read Threads and Acknowledge (mark read or Save), but must join before posting or reacting.
+- Anyone who can read a Channel can start a Thread in it, so nobody has to join a Public channel to ask it something. Only Channel members, and anyone the Thread is shared with, send Thread Responses and react. In a Public channel's other Threads, a Staff member who hasn't joined can read and Acknowledge (mark read or Save). See [Shared Threads](#shared-threads).
 - **Latest activity** is the later of when a Thread was started and when its newest Thread Response was posted. Edits and reactions don't count, and deleting a Thread Response doesn't move it back. Resolving and reopening move it only through the Thread Response each posts.
 
 ### Rich text
@@ -153,7 +153,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 
 ### Reactions
 
-- Channel members react to a Thread or a Thread Response with any Unicode emoji. Each person can add each emoji once per item.
+- Channel members, and anyone the Thread is shared with, react to a Thread or a Thread Response with any Unicode emoji. Each person can add each emoji once per item.
 - A newly added reaction Pings only the author of the Thread or Thread Response it's on and, for a Thread Response, whoever started the Thread ([#208](https://github.com/sparklanguages/ping/issues/208)). The Ping doesn't say who reacted or with which emoji. Taking a reaction back leaves the Ping it raised; adding it again Pings again.
 
 ### Mentions
@@ -166,7 +166,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 ### Resolve and reopen
 
 - A **Resolved thread** is marked finished. It's hidden from its Channel's Thread list unless someone shows resolved Threads, still appears in search, and can be reopened.
-- The Channel's "Who can resolve threads?" setting decides who can resolve, and the same rule decides who can reopen.
+- The Channel's "Who can resolve threads?" setting decides who can resolve, and the same rule decides who can reopen. Anyone the Thread is [shared with](#shared-threads) can do both, whatever the setting.
 - Anyone allowed to resolve in a Channel can resolve a Deactivated Staff member's open Threads.
 - Nobody resolves a Thread silently, since Staff can mistake Resolve for something that affects only them. Resolve asks first, in a dialog that says it closes the Thread for everyone and that everyone following it gets a Ping. The dialog has an optional reason. There is no other way to resolve, and no Channel setting changes this.
 - Resolving posts a Thread Response by whoever resolved it: "Resolved by <name>: <reason>", or "Resolved by <name>." with no reason. Reopen asks nothing and posts "Reopened by <name>". Each is an ordinary Thread Response: it Pings like any other, moves Latest activity, Acknowledges its author's own Ping, and its author can edit it, prefix and all.
@@ -207,7 +207,7 @@ A **Ping** tells one Staff member about other people's new activity in one Threa
 - **A new Thread** (including a System thread): every active Channel member except its author.
 - **A new Thread Response:**
   - every active Channel member;
-  - plus anyone who has Saved the Thread and can still read it, even if they aren't a member of its Public channel;
+  - plus everyone the Thread is [shared with](#shared-threads);
   - plus anyone Mentioned in it.
 - **A Mention:** the Mentioned person, always.
 - **A reaction:** the author of the Thread or Thread Response it's on. A reaction to a Thread Response also Pings whoever started the Thread, and someone who wrote both gets one Ping. Nobody else, and only authors who can still read the Thread. Every emoji counts the same. The reaction on a Thread row is to the Thread itself, so it Pings whoever started the Thread. A System thread has no author, so reacting to it Pings nobody, and reacting to a Thread Response in one Pings only that Thread Response's author.
@@ -227,7 +227,7 @@ To **Acknowledge** a Ping is to clear it by one of these actions:
 ### Edge cases
 
 - **Activity after Acknowledging** creates a fresh Ping.
-- **A Saved Thread** still gets Pings. Removing it from Saved leaves any Ping alone, and a Ping never adds anything to Saved.
+- **Saving a Thread** never causes a Ping, for anyone. Removing it from Saved leaves any Ping alone, and a Ping never adds anything to Saved.
 - **Resolved threads and Archived channels:** existing Pings stay until Acknowledged.
 - **Joining a Public channel** back-fills nothing. Pings start with the first activity after joining.
 - **Deleting a Thread** removes its Pings for everyone. Deleting a Thread Response doesn't change open Ping counts, and nothing is recounted.
@@ -236,12 +236,28 @@ To **Acknowledge** a Ping is to clear it by one of these actions:
 
 One clean-up routine handles all four cases:
 
-- **Leaving a Public channel:** you keep your Pings and Saved Threads for it, because you can still read it. You lose its Section placement.
+- **Leaving a Public channel:** you keep your Pings and Saved Threads for it, because you can still read it. You lose its Section placement. New activity there no longer Pings you, except in a Thread shared with you, a Mention, or a reaction to something you wrote.
 - **Leaving, or being removed from, a Private channel:** you lose your Pings, Saved Threads and Section placement for it.
-- **A Channel turning Private:** every non-member loses their Pings, Saved Threads and Section placement for it, in the same transaction as the change.
+- **A Channel turning Private:** every non-member loses their Pings, Saved Threads and Section placement for it, and stops having its Threads shared with them, in the same transaction as the change.
 - **Being Deactivated:** see [Deactivation](#deactivation).
 
 Sources: [Exactly when does a Ping appear, update and clear?](https://github.com/sparklanguages/ping/issues/7), refined by [What is Ping's data model?](https://github.com/sparklanguages/ping/issues/11#issuecomment-6861774289)
+
+## Shared Threads
+
+A Thread in a Public channel can be shared with a Staff member who isn't in that Channel ([#214](https://github.com/sparklanguages/ping/issues/214), [ADR 0014](../adr/0014-shared-threads.md)).
+
+- **Starting one.** Anyone starts a Thread in a Public channel without joining it. The Thread is shared with them automatically, and the Channel's members are Pinged as for any new Thread.
+- **What it allows.** In that Thread they can send Thread Responses, react, attach files, and resolve and reopen it whatever the Channel's "Who can resolve threads?" setting says. It gives them nothing in the Channel's other Threads.
+- **Pings.** Each new Thread Response in it Pings them, including "Resolved by" and "Reopened by". Nothing else in the Channel does.
+- **Remove me.** They can stop a Thread being shared with them at any time, on a Resolved thread too, but not in an Archived channel. It happens at once. They can still read the Thread, and still edit and delete what they wrote. They stop getting its Pings, apart from Mentions and reactions to what they wrote. A Ping already open stays until it's Acknowledged. Someone who started the Thread and removes themself can no longer resolve it.
+- **Joining the Channel** makes the share do nothing while they're a member, and leaving brings it back. A member who starts a Thread and then leaves isn't added to it.
+- **Archiving** the Channel, or Deactivating the person, hides the share and its Pings. Both come back with it.
+- **The Channel turning Private** ends every share in it.
+- **The Shared Threads screen** lists the Threads shared with you. **Status** is Open (default), Resolved or All; **Channel** is All or one of them; **Sort** is Latest activity (default) or Date started, newest first. The choices are remembered in this browser. The sidebar counts the Open ones.
+- Sharing isn't recorded in the audit log.
+
+Source: [#120](https://github.com/sparklanguages/ping/issues/120).
 
 ## Saved
 
@@ -270,6 +286,7 @@ Source: [Are attachments in the MVP?](https://github.com/sparklanguages/ping/iss
 - An Admin Deactivates a Staff member who has left. They can no longer sign in, and all their sessions end at once.
 - **Kept:** their name and login, their Channel memberships and Channel admin roles (shown greyed with a "Deactivated" label), and everything they wrote, attributed to them with the same label.
 - **Discarded:** their Saved list, Pings and Section placements.
+- Threads shared with them stay shared, unseen, and come back if they're reactivated.
 - They no longer appear when people are being picked, get no Pings, and don't count as active members or active Channel admins.
 - Their open Threads stay open. Anyone allowed to resolve in that Channel can resolve them, and only company Admins can edit them.
 - **Sole Channel admin:** if they were a Channel's only active Channel admin, the active member who joined it earliest is promoted (a tie goes to whoever became a Staff member first), and a System thread announces it.

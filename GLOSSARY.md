@@ -91,6 +91,10 @@ _Avoid_: Permalink, share link, reply link
 An image or file added to a Thread or Thread Response. Anyone who can read that Thread can open it.
 _Avoid_: Upload, document, adjunto
 
+**Shared Thread**:
+A Thread in a Public channel that is shared with a Staff member who isn't a member of that Channel. They can take part in that Thread as a member would, and get a Ping for each new Thread Response in it, but have no part in the Channel's other Threads. Starting a Thread without joining its Channel shares it with whoever started it.
+_Avoid_: Guest, follower, watcher, invited Thread
+
 **Resolved thread**:
 A Thread marked finished and locked: nobody can send Thread Responses in it until it's reopened. It is hidden from its Channel's Thread list unless someone chooses to show resolved Threads, still appears in search, and can be reopened.
 _Avoid_: Closed, finalizada, done
@@ -113,5 +117,5 @@ To clear a Ping by taking one of the allowed actions: mark it read, react with a
 _Avoid_: Dismiss, seen
 
 **Saved**:
-A Staff member's personal list of Threads to come back to: to read later when they have time, to write a Thread Response, or to act on. Saving a Thread Acknowledges its Ping. A Thread leaves the list when that Staff member removes it or can no longer read it. A Saved Thread still gets Pings.
+A Staff member's personal list of Threads to come back to: to read later when they have time, to write a Thread Response, or to act on. Saving a Thread Acknowledges its Ping. A Thread leaves the list when that Staff member removes it or can no longer read it. Saving a Thread never causes a Ping.
 _Avoid_: To Do, bookmark, task, pending

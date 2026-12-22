@@ -20,7 +20,7 @@ The main area is a white panel inset on the dark chrome, with rounded corners. `
 
 Dark, on the left, from top to bottom:
 
-1. **Pings**, with a badge counting the Threads that have a Ping for you, and **Saved**. Each opens a list in the main area, like Slack's Activity view.
+1. **Pings**, with a badge counting the Threads that have a Ping for you, **Saved**, and **Shared Threads**, with a quiet count of the Open Threads shared with you (nothing at 0). Each opens a list in the main area, like Slack's Activity view.
 2. The Staff member's own **Sections**, in their chosen order, then the default **Channels** section.
 3. **+ New section**, **Browse channels** and **Create channel**.
 
@@ -44,7 +44,7 @@ The Channel bar has:
 - an Archived notice, when the Channel is Archived;
 - **Threads** and **Members** tabs, with the Thread list controls at the far right on the Threads tab: Status (Open, Resolved, All), Pings (All, With Pings), sort (Latest activity or Date started) and direction, with an "N Resolved hidden" note. They wrap under the tabs when the bar is narrow.
 
-A Staff member viewing a Public channel they haven't joined sees a **Join** button in place of + New Thread.
+A Staff member viewing a Public channel they haven't joined sees **+ New Thread** and then a secondary **Join** button, before Settings. On a phone the three have a row of their own, which + New Thread fills. Join goes once they've joined.
 
 **Settings** opens the Channel settings dialog for everyone who can read the Channel. Clicking the Channel's name opens the same dialog, as a shortcut: the name looks the same at rest and underlines on hover and focus. The Channel name in the Thread header doesn't open it. The dialog shows the name, the description, "Who can resolve threads?" and the visibility. Channel admins change them there; everyone else, and everyone in an Archived channel, reads them only. A bottom section holds Archive or Unarchive, for whoever may, and Leave, for members. Archive and Leave ask first; Unarchive happens at once. Channel admins manage members from the Members tab.
 
@@ -68,9 +68,10 @@ The **Members** tab lists members, marks Channel admins, and shows Deactivated m
 - **Expand.** On a laptop, an Expand button in the header turns the Thread view into a modal over the whole app, sidebar included, and the same button (now Collapse) turns it back. Focus stays inside the modal. Esc or a click on the backdrop collapses it to the side panel, with focus back on Expand; neither closes the Thread. Whatever is open inside it (a menu, a dialog, the Mention picker) takes Esc first. The X closes the Thread in either mode.
 - The mode is kept in this browser, like the width: while expanded, every Thread opens expanded, whether from the feed, a Ping, Saved, search or a link. A new browser starts with the side panel. The URL is the same in both modes. A phone has no Expand, since the Thread already fills the screen.
 - Its header starts with the Channel, as plain text: `# Front desk`, with a lock after the name for a Private channel. On a phone, the way back to the Channel takes its place. Then the Acknowledge buttons (mark read, react, Save) and, on an open Thread, Resolve when allowed.
+- When the Thread is shared with you, your avatar sits just before Save. It opens a panel, "Shared with", with you in it, how you were added, and **Remove me**, which acts at once.
 - Resolve opens a dialog, "Resolve this Thread?", which says resolving closes it for everyone and Pings everyone following it. It has an optional "Why is it resolved?" field. Confirming resolves the Thread and posts the "Resolved by <name>" Thread Response.
-- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with the time in the long format, and Reopen when allowed. Reopen happens at once and posts "Reopened by <name>". In the composer's place, a note says "This Thread is Resolved. Reopen it to respond.", with Reopen. A member who isn't allowed to reopen it sees who resolved it instead, so they know who to ask.
-- Then the Thread itself, its title led by its number (`#7`) in muted text one step smaller than the title, its Thread Responses (each byline in the long format, so the order and timing of answers is clear), a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
+- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with the time in the long format, and Reopen when allowed. Reopen happens at once and posts "Reopened by <name>". In the composer's place, a grey box of its shape says "This Thread is Resolved" and "Reopen it to respond.", with a lock and Reopen. Someone who isn't allowed to reopen it sees "Resolved by <name>" and "Nobody can respond until it's reopened." instead, so they know who to ask.
+- Then the Thread itself, its title led by its number (`#7`) in muted text one step smaller than the title, its Thread Responses (each byline in the long format, so the order and timing of answers is clear), a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom for members and anyone the Thread is shared with.
 - Opening a Thread never clears its Ping.
 - **The "N new" divider** sits above the Thread Responses from the moment your Ping began, and N counts the Thread Responses under it.
 - **What's new is tinted.** Every Thread Response under the divider has a light Ping Pink tint. When your Ping began with the Thread itself, the Thread is tinted too. The tint stays until you Acknowledge the Thread (mark read, react, Save, or send a Thread Response); scrolling past it or reopening the Thread doesn't clear it. The divider and its count carry the same news without colour.
@@ -101,6 +102,16 @@ The main area at `/` shows two tiles side by side: how many Threads have a Ping 
 
 A long title is cut after one line, or two on a phone, and shows in full on hover. On a phone the Channel name has its own line, and Mark read is full width under the row. A Resolved thread sits flat with a muted title and no badge, and a System thread keeps its dashed border; a screen reader still hears "new" after the count, and "Resolved".
 
+### Shared Threads
+
+The Threads shared with you ([product.md](product.md#shared-threads)), with **Status**, **Channel** and **Sort** under the title, as the same menu buttons as a Channel's Thread list. The rows are as slim as the Pings view's:
+
+- the Thread's title, and an "@You" marker when it applies;
+- under it, the Channel name, "N Thread Responses" and the time the list is sorted by, in the short format;
+- at the right, "N new" in a Ping Pink pill, or a "Resolved" tag when there's no Ping. A Resolved thread sits flat with a muted title.
+
+There's no preview, author, Thread number, reactions or Acknowledge button. Titles are cut, and the Channel name moves to its own line on a phone, as in the Pings view. Clicking a row opens the Thread in its Channel. When the list is empty, it says whether nothing is shared with you or nothing matches the choices.
+
 ### Composer
 
 - A TipTap editor with the allowed formatting only: headings, bold, italic, underline, strikethrough, inline code, code blocks, bullet and numbered lists, blockquotes, links, Mentions (@) and emoji.
@@ -120,7 +131,7 @@ Reached from the avatar menu, for Admins only:
 
 ## Phone
 
-- The home screen is the sidebar (Pings, Saved and Sections) under the dark top bar, with search behind an icon.
+- The home screen is the sidebar (Pings, Saved, Shared Threads and Sections) under the dark top bar, with search behind an icon.
 - Tapping a Channel shows its Channel bar and Thread list. The Acknowledge buttons sit under each row, within thumb reach.
 - Tapping a Thread opens it full screen, with the composer at the bottom. Until it's used, the composer is one line with Send beside it, so the Thread keeps most of the screen. A kept draft opens the same way. Tapping it opens the formatting buttons and Attach files. Sending, or tapping or swiping the Thread, folds it back to one line and keeps what was written and attached.
 - Channels can't move between Sections on a phone, because that's done by drag and drop.
