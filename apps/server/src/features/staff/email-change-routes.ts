@@ -38,11 +38,11 @@ import { validate } from '../../lib/validate';
 import { canUseAdminEmailChangeLink } from '../../permissions/staff';
 import { lockStaffManagement } from './queries';
 
-/** How to get a new link: from your profile, or from an Admin when they sent it. */
+/** How to get a new link: in User settings, or from an Admin when they sent it. */
 const howToGetANewLink = (byAdmin: boolean) =>
   byAdmin
     ? 'Ask a Ping Admin to send a new one.'
-    : 'Change your email again from your profile to get a new one.';
+    : 'Change your email again in User settings to get a new one.';
 const deadLink = (byAdmin: boolean) =>
   new NotFoundError(`This link doesn’t work any more. ${howToGetANewLink(byAdmin)}`);
 const expiredLink = (byAdmin: boolean) =>

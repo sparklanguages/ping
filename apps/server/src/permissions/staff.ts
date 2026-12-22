@@ -22,7 +22,7 @@ export function canReadOwnStaffMember(_actor: Actor): Decision {
 }
 
 /**
- * Change a display name or email in your profile: your own only, Admins included
+ * Change a display name or email in User settings: your own only, Admins included
  * (permissions.md › Staff members). An Admin changes a Member's email through
  * canChangeStaffEmail instead.
  */
@@ -85,7 +85,7 @@ export type StaffEmailChange = {
  * Change another Staff member's email, for someone who has lost their inbox (#147): an
  * active Admin, on an active Member only. ADR 0004's amendment of 2026-12-16 accepts that
  * an Admin could use it to take an account over, and lists what makes that noisy. Admins
- * change their own email in their profile; a Deactivated Staff member is reactivated
+ * change their own email in User settings; a Deactivated Staff member is reactivated
  * first; a wrong invite is cancelled and sent again.
  */
 export function canChangeStaffEmail(actor: Actor, input: StaffEmailChange): Decision {
@@ -95,7 +95,7 @@ export function canChangeStaffEmail(actor: Actor, input: StaffEmailChange): Deci
   const { target } = input;
   if (!target) return deny({ kind: 'hidden' });
   const refused = (message: string) => deny({ kind: 'refused', message });
-  if (target.id === actor.staffId) return refused('Change your own email from your profile.');
+  if (target.id === actor.staffId) return refused('Change your own email in User settings.');
   if (target.state === 'invited') {
     return refused('They haven’t joined yet. Cancel their invite and send a new one.');
   }

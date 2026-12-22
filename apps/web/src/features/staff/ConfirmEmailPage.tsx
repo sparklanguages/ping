@@ -39,7 +39,7 @@ export function ConfirmEmailPage({ token }: { token: string }) {
           <h1 className="text-xl font-bold">This link can’t be used</h1>
           <p role="alert">
             {deadLink ??
-              'It isn’t complete. Open it again from the email, or change your email again from your profile.'}
+              'It isn’t complete. Open it again from the email, or change your email again in User settings.'}
           </p>
           <a className={buttonVariants({ size: 'lg' })} href="/">
             Open Ping
