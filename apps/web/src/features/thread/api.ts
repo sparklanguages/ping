@@ -269,8 +269,9 @@ function useOnResolvedChange(channelId: string, threadId: string) {
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
       queryClient.invalidateQueries({ queryKey: threadKeys.responses(channelId, threadId) }),
-      // The Pings and Saved views show Resolved threads too, marked.
-      queryClient.invalidateQueries({ queryKey: pingKeys.list() }),
+      // Either one Acknowledges the actor's own Ping, so the counts change with the Pings view.
+      queryClient.invalidateQueries({ queryKey: pingKeys.all }),
+      // The Saved view shows Resolved threads too, marked.
       queryClient.invalidateQueries({ queryKey: savedKeys.list() }),
     ]);
   };
