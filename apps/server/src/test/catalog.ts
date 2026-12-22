@@ -33,6 +33,9 @@ const SECURITY_DEFINER_FUNCTIONS = [
   // admin, of. Set-returning, so policies run them once per statement (#31, ADR 0005).
   'current_staff_channel_ids',
   'current_staff_admin_channel_ids',
+  // Policy helper: the Threads shared with the acting Staff member. A policy on thread_share
+  // can't query thread_share itself (#133, ADR 0014).
+  'current_staff_shared_thread_ids',
   // System function: a Channel and its first Channel admin, together (#31).
   'create_channel',
   // System function: the Deactivation clean-up, promotion and archiving, in every Channel (#35).
@@ -52,6 +55,8 @@ const SECURITY_DEFINER_FUNCTIONS = [
   // Mentions, including those an edit adds (#49), and for the authors a reaction
   // Pings (#208).
   'fan_out_pings',
+  // System function: Pings the people the acting Staff member just added to a Thread (#133).
+  'ping_newly_shared',
   // System function: the losing-access clean-up, called when someone leaves or is removed (#46).
   'clean_up_lost_access',
   // Trigger: gives each new Thread the next number in its Channel by bumping the Channel's

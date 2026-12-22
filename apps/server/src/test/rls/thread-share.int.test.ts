@@ -1,10 +1,10 @@
 // RLS suite: thread_share (Shared Threads, ADR 0014), as ping_app with raw SQL and no server
 // code.
 //
-// A Staff member sees and removes only their own shares, in Channels they can read. The only
-// one ping_app may add is the actor's own, on a Thread they're starting in a Public channel
-// they aren't in. Nobody updates one. Other people's rows go only through
-// clean_up_lost_access, when the Channel turns Private.
+// A Staff member sees every share in the Channels they can read. In a Public channel they may
+// add themself, or, when they can respond there (or are an Admin editing a post), someone
+// else who isn't a member. They remove their own, those they added, those in a Thread they
+// started, and as an Admin or Channel admin any. Nobody updates one.
 import { describe, expect, it } from 'vitest';
 import {
   asOwner,
@@ -82,6 +82,17 @@ const fanOut = async (query: Query, threadId: string, responseId?: string) =>
     ])
   ).rows[0]?.n;
 
+const pingNewlyShared = async (query: Query, threadId: string) =>
+  (await query<{ n: number }>('select public.ping_newly_shared($1) as n', [threadId])).rows[0]?.n;
+
+const join = (channelId: string, staffId: string) =>
+  asOwner((query) =>
+    query('insert into channel_member (channel_id, staff_id) values ($1, $2)', [
+      channelId,
+      staffId,
+    ]),
+  );
+
 /** `staffId`'s Ping count on the Thread, or undefined with no Ping. Switches the actor to them. */
 const countOf = async (query: Query, staffId: string, threadId: string) => {
   await actAs(query, staffId);
@@ -136,13 +147,20 @@ async function sharedThread(
 }
 
 describe('thread_share SELECT', () => {
-  it('shows a Staff member their own share and nobody else’s', async () => {
+  it('shows a Public channel’s shares to everyone', async () => {
     const { guest, member, thread } = await sharedThread();
-    await asPingApp(guest.id, async (query) => {
-      expect(await seesShare(query, thread.id)).toBe(true);
-    });
+    const outsider = await createStaffMember();
+    for (const { id } of [guest, member, outsider]) {
+      await asPingApp(id, async (query) => {
+        expect(await seesShare(query, thread.id)).toBe(true);
+      });
+    }
+  });
+
+  it('shows a Private channel’s shares to its members', async () => {
+    const { member, thread } = await sharedThread({ visibility: 'private' });
     await asPingApp(member.id, async (query) => {
-      expect(await seesShare(query, thread.id)).toBe(false);
+      expect(await seesShare(query, thread.id)).toBe(true);
     });
   });
 
@@ -167,17 +185,21 @@ describe('thread_share SELECT', () => {
 
   it('evaluates the membership helper once per statement, not once per row', async () => {
     const guest = await createStaffMember();
+    const threadIds: string[] = [];
     for (let i = 0; i < 4; i++) {
       const { thread } = await sharedThread();
       await insertThreadShare({ thread, staffId: guest.id });
+      threadIds.push(thread.id);
     }
     await asPingApp(guest.id, async (query) => {
       const result = await query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
-        'explain (analyze, verbose, format json) select thread_id from thread_share',
+        `explain (analyze, verbose, format json)
+           select thread_id from thread_share where thread_id = any($1)`,
+        [threadIds],
       );
       const root = result.rows[0]?.['QUERY PLAN'][0]?.Plan;
       if (!root) throw new Error('no plan');
-      expect(root['Actual Rows']).toBe(4);
+      expect(root['Actual Rows']).toBe(8);
       const mentionsHelper = (node: PlanNode) =>
         JSON.stringify({ ...node, Plans: undefined }).includes('current_staff_channel_ids');
       const initPlans = planNodes(root).filter((n) => n['Parent Relationship'] === 'InitPlan');
@@ -232,40 +254,212 @@ describe('thread_share INSERT', () => {
     });
   });
 
-  it('refuses a Thread they started earlier, so removing yourself sticks', async () => {
-    const { outsider, channel } = await channelFor();
-    const thread = await insertThread({ channelId: channel.id, authorId: outsider.id });
-    await asPingApp(outsider.id, (query) =>
-      expect(
-        share(query, { channelId: channel.id, threadId: thread.id, staffId: outsider.id }),
-      ).rejects.toMatchObject({ code: '42501' }),
-    );
-  });
-
-  it('refuses someone else’s Thread', async () => {
+  it('lets anyone add themself to any Thread there, one they started earlier included', async () => {
     const { outsider, member, channel } = await channelFor();
-    const thread = await insertThread({ channelId: channel.id, authorId: member.id });
-    await asPingApp(outsider.id, (query) =>
-      expect(
-        share(query, { channelId: channel.id, threadId: thread.id, staffId: outsider.id }),
-      ).rejects.toMatchObject({ code: '42501' }),
-    );
-  });
-
-  it('refuses to share with someone else, or in someone else’s name', async () => {
-    const { outsider, member, channel } = await channelFor();
-    const other = await createStaffMember();
-    for (const people of [
-      { staffId: other.id, sharedBy: outsider.id },
-      { staffId: outsider.id, sharedBy: member.id },
-    ]) {
+    for (const authorId of [outsider.id, member.id]) {
+      const thread = await insertThread({ channelId: channel.id, authorId });
       await asPingApp(outsider.id, async (query) => {
-        const threadId = await startThread(query, channel.id);
-        await expect(
-          share(query, { channelId: channel.id, threadId, ...people }),
-        ).rejects.toMatchObject({ code: '42501' });
+        await share(query, { channelId: channel.id, threadId: thread.id, staffId: outsider.id });
+        expect(await seesShare(query, thread.id)).toBe(true);
       });
     }
+  });
+
+  it('lets a member, and someone it’s shared with, add someone else', async () => {
+    const { guest, member, channel, thread } = await sharedThread();
+    const other = await createStaffMember();
+    for (const actor of [member, guest]) {
+      await asPingApp(actor.id, async (query) => {
+        const result = await share(query, {
+          channelId: channel.id,
+          threadId: thread.id,
+          staffId: other.id,
+          sharedBy: actor.id,
+        });
+        expect(result.rowCount).toBe(1);
+      });
+    }
+  });
+
+  it('lets someone starting a Thread add others once it’s shared with them', async () => {
+    const { outsider, channel } = await channelFor();
+    const other = await createStaffMember();
+    await asPingApp(outsider.id, async (query) => {
+      const threadId = await startThread(query, channel.id);
+      await share(query, { channelId: channel.id, threadId, staffId: outsider.id });
+      const added = { channelId: channel.id, threadId, staffId: other.id, sharedBy: outsider.id };
+      expect((await share(query, added)).rowCount).toBe(1);
+    });
+  });
+
+  it.each([
+    'member',
+    'admin',
+  ] as const)('refuses a %s outside the Channel and Thread adding someone else', async (role) => {
+    const { channel, thread } = await sharedThread();
+    const [outsider, other] = [await createStaffMember({ role }), await createStaffMember()];
+    await asPingApp(outsider.id, (query) =>
+      expect(
+        share(query, {
+          channelId: channel.id,
+          threadId: thread.id,
+          staffId: other.id,
+          sharedBy: outsider.id,
+        }),
+      ).rejects.toMatchObject({ code: '42501' }),
+    );
+  });
+
+  it('refuses someone it’s shared with adding people to the Channel’s other Threads', async () => {
+    const { guest, member, channel } = await sharedThread();
+    const other = await createStaffMember();
+    const thread = await insertThread({ channelId: channel.id, authorId: member.id });
+    await asPingApp(guest.id, (query) =>
+      expect(
+        share(query, {
+          channelId: channel.id,
+          threadId: thread.id,
+          staffId: other.id,
+          sharedBy: guest.id,
+        }),
+      ).rejects.toMatchObject({ code: '42501' }),
+    );
+  });
+
+  describe('by an Admin outside the Channel and Thread', () => {
+    /** Edits the Thread, or a Thread Response in it, as the acting Staff member. */
+    const edit = (query: Query, table: 'thread' | 'thread_response', id: string) =>
+      query(
+        `update ${table} set edited_at = now(), edited_by = current_setting('app.staff_id')::uuid
+          where id = $1`,
+        [id],
+      );
+
+    async function adminEdit(role: 'admin' | 'member' = 'admin') {
+      const { member, channel, thread } = await sharedThread();
+      const [admin, other] = [await createStaffMember({ role }), await createStaffMember()];
+      const response = await insertThreadResponse({
+        threadId: thread.id,
+        channelId: channel.id,
+        authorId: member.id,
+      });
+      const added = {
+        channelId: channel.id,
+        threadId: thread.id,
+        staffId: other.id,
+        sharedBy: admin.id,
+      };
+      return { admin, member, channel, thread, response, added };
+    }
+
+    it('allows adding someone in the transaction that edits a post there', async () => {
+      const { admin, thread, response, added } = await adminEdit();
+      for (const [table, id] of [
+        ['thread', thread.id],
+        ['thread_response', response.id],
+      ] as const) {
+        await asPingApp(admin.id, async (query) => {
+          await edit(query, table, id);
+          expect((await share(query, added)).rowCount).toBe(1);
+        });
+      }
+    });
+
+    it('refuses it after an edit in another Thread, or an earlier one', async () => {
+      const { admin, member, channel, thread, added } = await adminEdit();
+      const other = await insertThread({ channelId: channel.id, authorId: member.id });
+      await asPingApp(admin.id, async (query) => {
+        await edit(query, 'thread', other.id);
+        await expect(share(query, added)).rejects.toMatchObject({ code: '42501' });
+      });
+      await asOwner((query) =>
+        query(`update thread set edited_at = now(), edited_by = $1 where id = $2`, [
+          admin.id,
+          thread.id,
+        ]),
+      );
+      await asPingApp(admin.id, (query) =>
+        expect(share(query, added)).rejects.toMatchObject({ code: '42501' }),
+      );
+    });
+
+    it('refuses an author who isn’t an Admin, editing their own post', async () => {
+      const { admin: author, channel, added } = await adminEdit('member');
+      const own = await insertThread({ channelId: channel.id, authorId: author.id });
+      await asPingApp(author.id, async (query) => {
+        await edit(query, 'thread', own.id);
+        await expect(share(query, { ...added, threadId: own.id })).rejects.toMatchObject({
+          code: '42501',
+        });
+      });
+    });
+  });
+
+  it('refuses to share in someone else’s name, or with another time', async () => {
+    const { guest, member, channel, thread } = await sharedThread();
+    const other = await createStaffMember();
+    const added = { channelId: channel.id, threadId: thread.id, staffId: other.id };
+    await asPingApp(guest.id, (query) =>
+      expect(share(query, { ...added, sharedBy: member.id })).rejects.toMatchObject({
+        code: '42501',
+      }),
+    );
+    await asPingApp(guest.id, (query) =>
+      expect(
+        query(
+          `insert into thread_share (thread_id, channel_id, staff_id, shared_by, shared_at)
+           values ($1, $2, $3, $4, now() - interval '1 day')`,
+          [thread.id, channel.id, other.id, guest.id],
+        ),
+      ).rejects.toMatchObject({ code: '42501' }),
+    );
+  });
+
+  it.each([
+    ['an Invited', { invited: true }],
+    ['a Deactivated', { deactivated: true }],
+  ] as const)('refuses %s person', async (_name, state) => {
+    const { member, channel, thread } = await sharedThread();
+    const target = await createStaffMember(state);
+    await asPingApp(member.id, (query) =>
+      expect(
+        share(query, {
+          channelId: channel.id,
+          threadId: thread.id,
+          staffId: target.id,
+          sharedBy: member.id,
+        }),
+      ).rejects.toMatchObject({ code: '42501' }),
+    );
+  });
+
+  it('refuses a Channel member: they need no share', async () => {
+    const { guest, member, channel, thread } = await sharedThread();
+    await asPingApp(guest.id, (query) =>
+      expect(
+        share(query, {
+          channelId: channel.id,
+          threadId: thread.id,
+          staffId: member.id,
+          sharedBy: guest.id,
+        }),
+      ).rejects.toMatchObject({ code: '42501' }),
+    );
+  });
+
+  it('refuses a member adding someone else in a Private channel', async () => {
+    const { outsider, member, channel } = await channelFor('private');
+    const thread = await insertThread({ channelId: channel.id, authorId: member.id });
+    await asPingApp(member.id, (query) =>
+      expect(
+        share(query, {
+          channelId: channel.id,
+          threadId: thread.id,
+          staffId: outsider.id,
+          sharedBy: member.id,
+        }),
+      ).rejects.toMatchObject({ code: '42501' }),
+    );
   });
 
   it('refuses a Private channel, and an unset app.staff_id', async () => {
@@ -303,15 +497,50 @@ describe('thread_share UPDATE and DELETE', () => {
     });
   });
 
-  it('removes nobody else’s, and nothing when app.staff_id is unset', async () => {
-    const { member, thread } = await sharedThread();
+  /**
+   * A Thread by someone outside its Public channel, shared by a plain member with `guest`.
+   * Everyone who may or may not remove that share.
+   */
+  async function removers(visibility: 'public' | 'private' = 'public') {
+    const [channelAdmin, sharer, member, author, guest, outsider] = await Promise.all(
+      Array.from({ length: 6 }, () => createStaffMember()),
+    );
     const admin = await createStaffMember({ role: 'admin' });
-    for (const staffId of [member.id, admin.id, null]) {
-      await asPingApp(staffId, async (query) => {
-        const result = await query('delete from thread_share where thread_id = $1', [thread.id]);
-        expect(result.rowCount).toBe(0);
-      });
+    if (!channelAdmin || !sharer || !member || !author || !guest || !outsider) throw new Error();
+    const channel = await insertChannel({
+      visibility,
+      members: [
+        { staffId: channelAdmin.id, channelAdmin: true },
+        { staffId: sharer.id },
+        { staffId: member.id },
+      ],
+    });
+    const thread = await insertThread({ channelId: channel.id, authorId: author.id });
+    await insertThreadShare({ thread, staffId: guest.id, sharedBy: sharer.id });
+    const removedBy = (staffId: string | null) =>
+      asPingApp(
+        staffId,
+        async (query) =>
+          (await query('delete from thread_share where thread_id = $1', [thread.id])).rowCount,
+      );
+    return { channelAdmin, sharer, member, author, guest, outsider, admin, removedBy };
+  }
+
+  it('lets an Admin, a Channel admin, who started the Thread and who shared it remove someone', async () => {
+    const { admin, channelAdmin, author, sharer, removedBy } = await removers();
+    for (const { id } of [admin, channelAdmin, author, sharer]) {
+      expect(await removedBy(id)).toBe(1);
     }
+  });
+
+  it('removes nothing for another member, an outsider, or when app.staff_id is unset', async () => {
+    const { member, outsider, removedBy } = await removers();
+    for (const id of [member.id, outsider.id, null]) expect(await removedBy(id)).toBe(0);
+  });
+
+  it('removes nothing in a Private channel the Admin or the author isn’t in', async () => {
+    const { admin, author, removedBy } = await removers('private');
+    for (const { id } of [admin, author]) expect(await removedBy(id)).toBe(0);
   });
 
   it('goes with its Thread when the Thread is deleted', async () => {
@@ -374,12 +603,7 @@ describe('reactions in a Shared Thread', () => {
   it('does not Ping the people it’s shared with for a reaction', async () => {
     const { guest, channel, thread } = await sharedThread();
     const reactor = await createStaffMember();
-    await asOwner((query) =>
-      query('insert into channel_member (channel_id, staff_id) values ($1, $2)', [
-        channel.id,
-        reactor.id,
-      ]),
-    );
+    await join(channel.id, reactor.id);
     await asPingApp(reactor.id, async (query) => {
       await react(query, { channelId: channel.id, threadId: thread.id });
       expect(await fanOut(query, thread.id)).toBe(1);
@@ -458,6 +682,80 @@ describe('fan_out_pings and Shared Threads', () => {
     await asPingApp(outsider.id, async (query) => {
       const responseId = await sendResponse(query, channel.id, thread.id);
       expect(await fanOut(query, thread.id, responseId)).toBe(0);
+    });
+  });
+});
+
+describe('ping_newly_shared', () => {
+  it('Pings the person just added, and counts a Ping they already have up', async () => {
+    const { member, channel, thread } = await sharedThread();
+    const other = await createStaffMember();
+    await asPingApp(member.id, async (query) => {
+      const responseId = await sendResponse(query, channel.id, thread.id);
+      await fanOut(query, thread.id, responseId);
+      await share(query, {
+        channelId: channel.id,
+        threadId: thread.id,
+        staffId: other.id,
+        sharedBy: member.id,
+      });
+      expect(await pingNewlyShared(query, thread.id)).toBe(1);
+      expect(await pingNewlyShared(query, thread.id)).toBe(1);
+      expect(await countOf(query, other.id, thread.id)).toBe(2);
+    });
+  });
+
+  it('Pings nobody who adds themself, and nobody added earlier', async () => {
+    const { guest, channel, thread } = await sharedThread();
+    const outsider = await createStaffMember();
+    await asPingApp(outsider.id, async (query) => {
+      await share(query, { channelId: channel.id, threadId: thread.id, staffId: outsider.id });
+      expect(await pingNewlyShared(query, thread.id)).toBe(0);
+      expect(await countOf(query, guest.id, thread.id)).toBeUndefined();
+    });
+  });
+
+  it('can’t be steered by someone who added nobody, nor when app.staff_id is unset', async () => {
+    const { guest, member, channel, thread } = await sharedThread();
+    const other = await createStaffMember();
+    await asPingApp(member.id, async (query) => {
+      await share(query, {
+        channelId: channel.id,
+        threadId: thread.id,
+        staffId: other.id,
+        sharedBy: member.id,
+      });
+      for (const staffId of [guest.id, null]) {
+        await actAs(query, staffId);
+        expect(await pingNewlyShared(query, thread.id)).toBe(0);
+      }
+    });
+  });
+
+  it('skips someone who joined the Channel, or was Deactivated, since', async () => {
+    const { member, channel, thread } = await sharedThread();
+    const [joined, gone] = [await createStaffMember(), await createStaffMember()];
+    await asOwner(async (query) => {
+      await query('begin');
+      await actAs(query, member.id);
+      for (const staffId of [joined.id, gone.id]) {
+        await share(query, {
+          channelId: channel.id,
+          threadId: thread.id,
+          staffId,
+          sharedBy: member.id,
+        });
+      }
+      await query('insert into channel_member (channel_id, staff_id) values ($1, $2)', [
+        channel.id,
+        joined.id,
+      ]);
+      await query(
+        'update staff_member set deactivated_at = now(), deactivated_by = $2 where id = $1',
+        [gone.id, member.id],
+      );
+      expect(await pingNewlyShared(query, thread.id)).toBe(0);
+      await query('rollback');
     });
   });
 });
