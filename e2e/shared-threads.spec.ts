@@ -79,3 +79,74 @@ test('a Staff member starts a Thread in a Channel they haven’t joined, follows
   await expect(page.getByRole('button', { name: 'Status: Resolved' })).toBeVisible();
   await expect(row).toHaveCount(0);
 });
+
+test('being added to the Channel keeps an open New Thread dialog, with its text and files', async ({
+  page,
+  browser,
+}) => {
+  // Laura creates a Channel of her own, so nobody joins a seeded one.
+  const laura = await signedInAs(browser, 'laura.gomez@example.com');
+  await laura.getByRole('button', { name: 'Create channel' }).click();
+  const create = laura.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(`Lost ${test.info().project.name} ${Date.now()}`);
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  await expect(laura).toHaveURL(/\/channels\/[0-9a-f-]{36}$/);
+
+  await signIn(page, 'pablo.serra@example.com');
+  await page.goto(laura.url());
+  await page.getByRole('button', { name: 'New Thread' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New Thread' });
+  await dialog.getByLabel('Title').fill('Lost keys');
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'keys.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('key,room\nA,3\n'),
+  });
+  await expect(dialog.getByText('keys.csv')).toBeVisible();
+
+  await laura.getByRole('link', { name: 'Members' }).click();
+  await laura.getByRole('button', { name: 'Add members' }).click();
+  await laura.getByRole('button', { name: 'Add Pablo Serra' }).click();
+
+  // Join goes once Pablo's page hears of it. The page behind a dialog is hidden from roles.
+  await expect(page.getByText('Join', { exact: true })).toHaveCount(0);
+  await expect(dialog.getByLabel('Title')).toHaveValue('Lost keys');
+  await expect(dialog.getByText('keys.csv')).toBeVisible();
+});
+
+test('a failed Load more keeps the Shared Threads already listed, and can be tried again', async ({
+  page,
+}) => {
+  const title = `Projector ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'pablo.serra@example.com');
+  await startThread(page, title, { channelId: SEED.teaching });
+
+  // No live updates here: a refetch set off by another test would cancel the failing load.
+  await page.route('**/api/live', (route) => route.abort());
+  // The first page says there is another, without starting 50 Threads. The next one fails.
+  let failing = true;
+  await page.route('**/api/shared-threads?*', async (route) => {
+    const after = new URL(route.request().url()).searchParams.has('after');
+    if (after && failing) return route.abort();
+    const response = await route.fetch();
+    const body = await response.json();
+    return route.fulfill({
+      response,
+      json: { ...body, nextCursor: after ? null : body.threads.at(-1).id },
+    });
+  });
+  await page.goto('/shared');
+  const main = page.getByRole('main');
+  const row = main.getByRole('heading', { name: title });
+  await expect(row).toBeVisible();
+  const more = main.getByRole('button', { name: 'Load more' });
+  await more.click();
+  await expect(main.getByRole('alert')).toBeVisible({ timeout: 15_000 });
+  await expect(row).toBeVisible();
+
+  failing = false;
+  await more.click();
+  await expect(more).toHaveCount(0);
+  await expect(main.getByRole('alert')).toHaveCount(0);
+  await expect(row).toBeVisible();
+});

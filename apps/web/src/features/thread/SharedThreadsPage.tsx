@@ -1,6 +1,7 @@
 import type { SharedThreadsView } from '@ping/shared';
 import { Button } from '#/components/ui/button';
 import { SharedThreadRowsSkeleton } from '#/components/ViewSkeletons';
+import { FormError } from '../../components/FormError';
 import { useSharedThreads } from './api';
 import { ChoiceMenu, RadioChoices } from './ChoiceMenu';
 import { useSharedThreadsView } from './list-view';
@@ -26,9 +27,9 @@ export function SharedThreadsPage() {
       <SharedThreadsControls view={view} channels={channels} onChange={setView} />
       {threads.isPending || threads.isPlaceholderData ? (
         <SharedThreadRowsSkeleton label="Loading Shared Threads" />
-      ) : threads.isError ? (
+      ) : !threads.data ? (
         <p className="py-10 text-center text-destructive" role="alert">
-          {threads.error.message}
+          {threads.error?.message}
         </p>
       ) : rows.length === 0 ? (
         <div className="mx-auto my-12 max-w-md text-center">
@@ -61,6 +62,10 @@ export function SharedThreadsPage() {
           ) : null}
         </>
       )}
+      {/* A failed Load more or refetch keeps the rows already loaded, with its error below. */}
+      {threads.data && threads.isError && !threads.isFetchingNextPage ? (
+        <FormError className="mt-3">{threads.error.message}</FormError>
+      ) : null}
     </div>
   );
 }
