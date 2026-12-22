@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Actor } from './actor';
 import { allow, deny } from './decision';
-import { canListMentionCandidates, canMention, MENTION_REFUSED } from './mention';
+import { canListMentionCandidates, canMention, canMentionInEdit, MENTION_REFUSED } from './mention';
 
 const actor: Actor = { staffId: '00000000-0000-4000-8000-0000000000a1', role: 'member' };
 
@@ -56,5 +56,21 @@ describe('canListMentionCandidates', () => {
     expect(canListMentionCandidates(actor, { visibility: 'private', isMember: false })).toEqual(
       deny({ kind: 'hidden' }),
     );
+  });
+});
+
+describe('canMentionInEdit', () => {
+  const outsider = { visibility: 'public', isMember: false, isArchived: false } as const;
+  const member: Actor = { staffId: '00000000-0000-4000-8000-0000000000a1', role: 'member' };
+
+  it('allows members, anyone the Thread is shared with, and company Admins', () => {
+    const outside = { isShared: false };
+    expect(canMentionInEdit(member, { ...outsider, isMember: true }, outside)).toEqual(allow());
+    expect(canMentionInEdit(member, outsider, { isShared: true })).toEqual(allow());
+    expect(canMentionInEdit({ ...member, role: 'admin' }, outsider, outside)).toEqual(allow());
+  });
+
+  it('refuses an author who can no longer respond', () => {
+    expect(canMentionInEdit(member, outsider, { isShared: false }).allow).toBe(false);
   });
 });

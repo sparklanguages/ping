@@ -9,7 +9,7 @@ import type { Tx } from './index';
  * could leave a Channel without an active Channel admin (leaving, removing members and
  * Channel admin roles) takes it before reading who is Channel admin, so two such changes at
  * once can't both see the other's Channel admin still there.
- * Joining, adding a member, sharing a Thread and turning a Channel Private take it too, so
+ * Joining, adding a member, sharing a Thread (before its own lock, lock-thread.ts) and turning a Channel Private take it too, so
  * nobody joins a Channel, or has a Thread of it shared with them, while it turns Private.
  */
 export async function lockChannelMembership(tx: Tx, channelId: string): Promise<void> {

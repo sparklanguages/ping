@@ -6,6 +6,8 @@ import type { ChannelVisibility, StaffState } from '@ping/shared';
 import type { Actor } from './actor';
 import { type ChannelAccess, canReadChannel } from './channel';
 import { allow, type Decision, deny, requireAllowed } from './decision';
+import type { ThreadChannelAccess, ThreadShareState } from './thread';
+import { isSharedWithActor } from './thread-share';
 
 export const MENTION_REFUSED =
   'You can only Mention people who can read this Thread. Remove the Mention and try again.';
@@ -52,6 +54,35 @@ export function requireCanMentionEach(
   for (const staffId of plan.changes.added) {
     requireCanMention(actor, channel, plan.people.get(staffId));
   }
+}
+
+/**
+ * Adding a Mention while editing a Thread or one of its Thread Responses, once the actor may
+ * edit it: a member, anyone the Thread is shared with, and company Admins, as adding a file
+ * does. An author who is none of these only edits the text. Mentions already there stay.
+ */
+export function canMentionInEdit(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): Decision {
+  const read = canReadChannel(actor, channel);
+  if (!read.allow) return read;
+  if (channel.isMember || actor.role === 'admin' || isSharedWithActor(channel, thread)) {
+    return allow();
+  }
+  return deny({
+    kind: 'refused',
+    message: 'Add yourself to this Thread to Mention someone in it, or remove the Mention.',
+  });
+}
+
+export function requireCanMentionInEdit(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): void {
+  requireAllowed(canMentionInEdit(actor, channel, thread));
 }
 
 /** The @ picker's list follows reading: anyone who can read the Channel may write in it. */

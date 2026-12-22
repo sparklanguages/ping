@@ -292,23 +292,23 @@ describe('thread_share INSERT', () => {
     });
   });
 
-  it.each([
-    'member',
-    'admin',
-  ] as const)('refuses a %s outside the Channel and Thread adding someone else', async (role) => {
-    const { channel, thread } = await sharedThread();
-    const [outsider, other] = [await createStaffMember({ role }), await createStaffMember()];
-    await asPingApp(outsider.id, (query) =>
-      expect(
-        share(query, {
-          channelId: channel.id,
-          threadId: thread.id,
-          staffId: other.id,
-          sharedBy: outsider.id,
-        }),
-      ).rejects.toMatchObject({ code: '42501' }),
-    );
-  });
+  it.each(['member', 'admin'] as const)(
+    'refuses a %s outside the Channel and Thread adding someone else',
+    async (role) => {
+      const { channel, thread } = await sharedThread();
+      const [outsider, other] = [await createStaffMember({ role }), await createStaffMember()];
+      await asPingApp(outsider.id, (query) =>
+        expect(
+          share(query, {
+            channelId: channel.id,
+            threadId: thread.id,
+            staffId: other.id,
+            sharedBy: outsider.id,
+          }),
+        ).rejects.toMatchObject({ code: '42501' }),
+      );
+    },
+  );
 
   it('refuses someone it’s shared with adding people to the Channel’s other Threads', async () => {
     const { guest, member, channel } = await sharedThread();

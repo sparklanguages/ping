@@ -12,12 +12,15 @@ import { Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
+import { lockChannelMembership } from '../../db/lock-channel-membership';
 import { lockThread } from '../../db/lock-thread';
+import { outsidePeopleToAdd } from '../../db/mention';
+import { addShares } from '../../db/thread-share';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import { requireCanAttach, requireCanAttachInEdit } from '../../permissions/attachment';
-import { requireCanMentionEach } from '../../permissions/mention';
+import { requireCanMentionEach, requireCanMentionInEdit } from '../../permissions/mention';
 import { requireCanAddInEdit, requireCanReadThreads } from '../../permissions/thread';
 import {
   requireCanDeleteThreadResponse,
@@ -66,28 +69,33 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
         validate('json', threadResponseBody),
         async (c) => {
           const { channelId, threadId } = c.req.valid('param');
-          const { body, attachmentIds } = c.req.valid('json');
+          const { body, attachmentIds, mentionChoices } = c.req.valid('json');
           const sent = await withActorTx(c, async (ctx) => {
-            const access = await findResponseChannel(ctx, channelId, threadId);
-            if (!access) throw new NotFoundError();
+            // Locked before reading who may do what, so nobody posts after being unshared, or
+            // is added to the Thread while the Channel turns Private.
+            if (mentionChoices.add.length > 0) await lockChannelMembership(ctx.tx, channelId);
             const state = await lockThread(ctx.tx, threadId);
-            if (!state) throw new NotFoundError();
+            const access = await findResponseChannel(ctx, channelId, threadId);
+            if (!state || !access) throw new NotFoundError();
             requireCanSendThreadResponse(ctx.actor, access, {
               ...state,
               isShared: access.isShared,
             });
-            const mentions = await planResponseMentions(ctx, channelId, undefined, body);
+            const where = { channelId, threadId };
+            const mentions = await planResponseMentions(ctx, where, undefined, body);
             requireCanMentionEach(ctx.actor, access, mentions);
             requireCanAttach(await planResponseAttachments(ctx, undefined, attachmentIds));
-            const id = await sendThreadResponse(ctx, { channelId, threadId }, body);
+            const toAdd = outsidePeopleToAdd(mentions, ctx.actor.staffId, mentionChoices);
+            const id = await sendThreadResponse(ctx, where, body);
             await saveResponseMentions(ctx, channelId, id, mentions);
             await attachToResponse(ctx, channelId, id, attachmentIds);
+            const added = await addShares(ctx.tx, ctx.actor.staffId, where, toAdd);
             // Every other member, everyone it's shared with, and everyone Mentioned.
             await fanOutPings(ctx.tx, { threadId, threadResponseId: id });
             // Sending a Thread Response Acknowledges the sender's own Ping.
             await acknowledgePing(ctx, threadId);
             const [view] = await listThreadResponses(ctx, access, threadId, id);
-            return view;
+            return view && { view, added };
           });
           // Just sent, in the same transaction, by someone who can read it: it can't be hidden.
           if (!sent) throw new Error('A sent Thread Response did not read back');
@@ -95,10 +103,12 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
             kind: 'thread_response.created',
             channelId,
             threadId,
-            threadResponseId: sent.id,
+            threadResponseId: sent.view.id,
           });
           publish({ kind: 'ping.changed', channelId, threadId });
-          return c.json(sent, 201);
+          // thread_response.created already refetches the Thread, with who it's shared with.
+          for (const staffId of sent.added) publish({ kind: 'share.changed', staffId });
+          return c.json(sent.view, 201);
         },
       )
 
@@ -112,27 +122,35 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
         validate('json', threadResponseBody),
         async (c) => {
           const { channelId, threadId, threadResponseId } = c.req.valid('param');
-          const { body, attachmentIds } = c.req.valid('json');
+          const { body, attachmentIds, mentionChoices } = c.req.valid('json');
           const edited = await withActorTx(c, async (ctx) => {
+            // Locked first, as when sending one.
+            if (mentionChoices.add.length > 0) await lockChannelMembership(ctx.tx, channelId);
+            const state = await lockThread(ctx.tx, threadId);
             const access = await findResponseChannel(ctx, channelId, threadId);
-            if (!access) throw new NotFoundError();
+            if (!state || !access) throw new NotFoundError();
             requireCanReadThreads(ctx.actor, access);
             const response = await findLiveResponseAuthor(ctx, threadId, threadResponseId);
             if (!response) throw new NotFoundError();
             requireCanEditThreadResponse(ctx.actor, access, response);
-            const state = await lockThread(ctx.tx, threadId);
-            if (!state) throw new NotFoundError();
-            const mentions = await planResponseMentions(ctx, channelId, threadResponseId, body);
+            const where = { channelId, threadId };
+            const mentions = await planResponseMentions(ctx, where, threadResponseId, body);
             requireCanAddInEdit(state, {
               mentions: mentions.changes.added.length,
               attachments: attachmentIds.length,
             });
+            if (mentions.changes.added.length > 0) {
+              requireCanMentionInEdit(ctx.actor, access, access);
+            }
             requireCanMentionEach(ctx.actor, access, mentions);
             if (attachmentIds.length > 0) requireCanAttachInEdit(ctx.actor, access, access);
             requireCanAttach(await planResponseAttachments(ctx, threadResponseId, attachmentIds));
+            const toAdd = outsidePeopleToAdd(mentions, ctx.actor.staffId, mentionChoices);
             await editThreadResponse(ctx, threadResponseId, body);
             await saveResponseMentions(ctx, channelId, threadResponseId, mentions);
             await attachToResponse(ctx, channelId, threadResponseId, attachmentIds);
+            // After the edit, which is what lets an Admin outside the Thread add people.
+            const added = await addShares(ctx.tx, ctx.actor.staffId, where, toAdd);
             // An edit Pings only the newly Mentioned.
             const pinged = await fanOutPings(ctx.tx, { threadId, threadResponseId });
             await auditAdminChange(ctx, 'admin_edited_thread_response', {
@@ -140,11 +158,12 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
               authorId: response.authorId,
             });
             const [view] = await listThreadResponses(ctx, access, threadId, threadResponseId);
-            return view && { view, pinged };
+            return view && { view, pinged, added };
           });
           if (!edited) throw new Error('An edited Thread Response did not read back');
           publish({ kind: 'thread_response.changed', channelId, threadId, threadResponseId });
           if (edited.pinged > 0) publish({ kind: 'ping.changed', channelId, threadId });
+          for (const staffId of edited.added) publish({ kind: 'share.changed', staffId });
           return c.json(edited.view);
         },
       )

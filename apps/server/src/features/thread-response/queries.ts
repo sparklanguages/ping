@@ -119,12 +119,12 @@ export function sendThreadResponse(
  */
 export function planResponseMentions(
   { tx }: ActorTx,
-  channelId: string,
+  where: { channelId: string; threadId: string },
   threadResponseId: string | undefined,
   body: RichTextDoc,
 ): Promise<MentionPlan> {
   const post = threadResponseId === undefined ? undefined : { threadResponseId };
-  return planMentions(tx, channelId, post, body);
+  return planMentions(tx, where, post, body);
 }
 
 /** Rebuilds the Thread Response's Mention rows from a save, after it's written. */

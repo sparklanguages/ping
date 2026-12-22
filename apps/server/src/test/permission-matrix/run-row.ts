@@ -182,6 +182,10 @@ export async function runRow(testApp: TestApp, row: MatrixRow): Promise<void> {
   const target = row.target ? await targetFixtures[row.target]({ actor, channel }) : undefined;
   const thread = row.thread ? await threadFixture({ actor, channel }, row.thread) : undefined;
   if (row.shared && thread) await insertThreadShare({ thread, staffId: actor.staff.id });
+  if (row.targetShared && thread && channel && target) {
+    const sharedBy = (await joinedTarget(channel, false)).id;
+    await insertThreadShare({ thread, staffId: target.id, sharedBy });
+  }
   const response = row.response ? await responseFixture({ actor, channel, thread }) : undefined;
   const section = row.section ? await sectionFixture(row.section, { actor }) : undefined;
   const attachment = row.attachment

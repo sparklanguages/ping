@@ -68,12 +68,15 @@ export {
   liveStreamHeaders,
 } from './live';
 export {
+  MENTION_OUTSIDE,
   type MentionCandidate,
   type MentionCandidateList,
   type MentionChanges,
+  type MentionChoices,
   type MentionNames,
   mentionChanges,
   mentionedStaffIds,
+  type OutsidePerson,
   withCurrentMentionNames,
 } from './mention';
 export {
@@ -200,6 +203,7 @@ export {
   threadListView,
   threadParams,
   threadRouteSearch,
+  threadShareParams,
 } from './thread';
 export {
   type ThreadResponseBody,

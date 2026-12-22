@@ -39,17 +39,24 @@ export async function listMentionCandidates(
   channelId: string,
   visibility: ChannelAccess['visibility'],
 ): Promise<MentionCandidate[]> {
-  const inChannel =
-    visibility === 'public'
-      ? undefined
-      : sql`exists (
-          select 1 from ${channelMember}
-           where ${channelMember.channelId} = ${channelId}
-             and ${channelMember.staffId} = ${staffMember.id})`;
   return tx
-    .select({ staffId: staffMember.id, name: user.name })
+    .select({
+      staffId: staffMember.id,
+      name: user.name,
+      isMember: sql<boolean>`${channelMember.staffId} is not null`,
+    })
     .from(staffMember)
     .innerJoin(user, eq(user.id, staffMember.id))
-    .where(and(isNotNull(staffMember.joinedAt), isNull(staffMember.deactivatedAt), inChannel))
+    .leftJoin(
+      channelMember,
+      and(eq(channelMember.staffId, staffMember.id), eq(channelMember.channelId, channelId)),
+    )
+    .where(
+      and(
+        isNotNull(staffMember.joinedAt),
+        isNull(staffMember.deactivatedAt),
+        visibility === 'public' ? undefined : isNotNull(channelMember.staffId),
+      ),
+    )
     .orderBy(asc(user.name), asc(staffMember.id));
 }

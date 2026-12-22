@@ -1,7 +1,8 @@
 // The typed errors. Routes and the permissions module throw them; one Hono onError
 // (app.ts) maps them, and Hono's own HTTPExceptions, to a status and one envelope the UI
-// can show: { error: { code, message, issues? } }. Routes never set error statuses by
+// can show: { error: { code, message, issues?, people? } }. Routes never set error statuses by
 // hand. Anything else is a bug: a bare 500, reported to Sentry.
+import { MENTION_OUTSIDE, type OutsidePerson } from '@ping/shared';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
@@ -54,6 +55,22 @@ export class ConflictError extends AppError {
   }
 }
 
+/**
+ * A save Mentions people who are in neither the Channel nor the Thread, and doesn't say
+ * whether to add them. The UI asks about `people`, then saves again with the answers.
+ */
+export class MentionOutsideError extends AppError {
+  readonly status = 409;
+  readonly code = MENTION_OUTSIDE;
+  constructor(readonly people: OutsidePerson[]) {
+    const names = new Intl.ListFormat('en').format(people.map((person) => person.name));
+    super(
+      `${names} ${people.length === 1 ? 'isn’t' : 'aren’t'} in this Channel or Thread. Choose whether to add them.`,
+    );
+    this.name = 'MentionOutsideError';
+  }
+}
+
 /** The body is over a route's size cap. `message` says what the cap is. */
 export class PayloadTooLargeError extends AppError {
   readonly status = 413;
@@ -103,7 +120,9 @@ export class ValidationError extends AppError {
   }
 }
 
-export type ErrorBody = { error: { code: string; message: string; issues?: FieldIssue[] } };
+export type ErrorBody = {
+  error: { code: string; message: string; issues?: FieldIssue[]; people?: OutsidePerson[] };
+};
 
 const CODE_BY_STATUS: Record<number, string> = {
   400: 'validation',
@@ -124,6 +143,10 @@ export function errorResponse(
   if (error instanceof ValidationError && error.issues.length > 0) {
     const { code, message, issues } = error;
     return { status: error.status, body: { error: { code, message, issues } } };
+  }
+  if (error instanceof MentionOutsideError) {
+    const { code, message, people } = error;
+    return { status: error.status, body: { error: { code, message, people } } };
   }
   if (error instanceof AppError) {
     return { status: error.status, body: { error: { code: error.code, message: error.message } } };
