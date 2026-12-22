@@ -1,11 +1,12 @@
 // THROWAWAY (#243): one page for each surface of sitting 2, with every state side by side.
+
 import type { ReactNode } from 'react';
 import { Byline } from '#/features/thread/Byline';
 import { ThreadResponseComposer } from '#/features/thread/ThreadResponses';
 import { SpaceLine, type SpaceState } from './ComposerSpaceVariants';
 import { EMMA, JORDI, LAURA, MONTSE, NURIA, type Person, TOM, VIEWER } from './fake-data';
 import { MentionAsk } from './MentionDialogVariants';
-import { MentionIcon } from './OutsideIconVariants';
+import { type MentionIcon, MentionPill } from './OutsideIconVariants';
 import { ShareAvatars } from './ThreadHeaderVariants';
 
 const id = (n: number) => `00000000-0000-4000-8000-000000000${n}`;
@@ -98,7 +99,7 @@ export function OutsideIconPage() {
   return (
     <Stage title="A Mention of someone who isn’t in the Channel or the Thread">
       <section id="outside-icon-stage" className="outside-icon-stage">
-        <IconStage Mention={MentionIcon} threadId={id(204)} />
+        <IconStage Mention={MentionPill} threadId={id(207)} />
       </section>
     </Stage>
   );
