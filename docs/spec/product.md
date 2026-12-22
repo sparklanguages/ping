@@ -164,7 +164,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
   - **Add** [shares the Thread](#shared-threads) with them, so they can respond and get Pings for what follows.
   - **Don't add** gives them one Ping, for this Mention, and nothing after.
   - **Cancel** posts nothing and leaves the text as it was.
-- In a Public channel, a Mention of someone who is in neither the Channel nor the Thread says so to everyone who reads it, old Mentions included. It goes by who is in them now, and leaves out Deactivated Staff members. Whoever can add people to the Thread can add them from there.
+- A Mention of someone who is in neither the Channel nor the Thread says so to everyone who reads it, old Mentions included. In a Private channel that's someone who has left since, or who was outside when it turned Private, and nobody can add them to the Thread. It goes by who is in them now, and leaves out Deactivated Staff members. Whoever can add people to the Thread can add them from there.
 - An author who can no longer respond in a Thread can still edit their text, but can't add a Mention. Company Admins can.
 - Mentions store the Staff member's ID, so renaming someone never breaks one.
 - A Mention added in an edit Pings only the newly Mentioned people.

@@ -199,7 +199,7 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
   canAddSelf: boolean;
   /**
    * The active Staff members Mentioned in the Thread or its Thread Responses who are in
-   * neither the Channel nor the Thread now. Always empty in a Private channel.
+   * neither the Channel nor the Thread now.
    * Optional as `sharedWith` is.
    */
   outsideMentions?: string[];

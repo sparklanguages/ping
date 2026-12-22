@@ -536,7 +536,7 @@ describe('Mentions', () => {
       expect((await view()).outsideMentions).toEqual([outsider.id]);
     });
 
-    it('marks nobody in a Private channel, where nobody outside can be added', async () => {
+    it('says who has left a Private channel, though they can’t be added', async () => {
       const mentioned = await createStaffMember();
       const { channel, request } = await channelOf('private', mentioned);
       const started = (await (
@@ -547,7 +547,10 @@ describe('Mentions', () => {
       ).json()) as ThreadView;
       await (await as(mentioned))(`/api/channels/${channel.id}/leave`, { method: 'POST' });
       const res = await request(`/api/channels/${channel.id}/threads/${started.id}`);
-      expect(((await res.json()) as ThreadView).outsideMentions).toEqual([]);
+      expect(await res.json()).toMatchObject({
+        outsideMentions: [mentioned.id],
+        canShare: false,
+      });
     });
   });
 
