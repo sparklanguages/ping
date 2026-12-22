@@ -166,7 +166,7 @@ function ThreadContent({
     <>
       {/* Wraps on a phone: the Thread's controls drop under the way back when they don't fit.
           A container, so a narrow panel shows Save as an icon. */}
-      <header className="@container flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-5">
+      <header className="thread-header @container flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-5">
         {/* Phone: the panel covers the Channel, so the way back says where it goes. */}
         <Link
           to="/channels/$channelId"

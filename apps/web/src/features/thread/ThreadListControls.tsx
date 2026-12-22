@@ -88,7 +88,7 @@ export function ThreadListControls({
 }
 
 /** One control: a small button naming the choice, opening its options. */
-function ChoiceMenu({
+export function ChoiceMenu({
   label,
   summary,
   children,
@@ -115,7 +115,7 @@ function ChoiceMenu({
 }
 
 /** One choice's options, from its labels, with the current one checked. */
-function RadioChoices<T extends string>({
+export function RadioChoices<T extends string>({
   labels,
   value,
   onChange,

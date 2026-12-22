@@ -6,6 +6,7 @@ import {
   BellIcon,
   BookmarkIcon,
   CompassIcon,
+  MessagesSquareIcon,
   PlusIcon,
   UserPenIcon,
   UsersIcon,
@@ -152,6 +153,14 @@ function ChannelNav({ onCreate }: { onCreate(): void }) {
               >
                 <BookmarkIcon aria-hidden="true" />
                 <span>Saved</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem className="shared-threads-entry">
+              <SidebarMenuButton
+                render={<Link to="/shared" activeProps={{ 'aria-current': 'page' }} />}
+              >
+                <MessagesSquareIcon aria-hidden="true" />
+                <span>Shared Threads</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

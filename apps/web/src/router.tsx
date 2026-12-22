@@ -15,6 +15,7 @@ import {
 import { AppShell } from './components/AppShell';
 import { PageNotFound } from './components/NotFound';
 import { RouteError, reportRouteErrors } from './components/RouteError';
+import { DesignGallery } from './design-round/Gallery';
 import { useChannel } from './features/channel/api';
 import { BrowseChannelsPage } from './features/channel/BrowseChannelsPage';
 import { ChannelPage } from './features/channel/ChannelPage';
@@ -24,6 +25,7 @@ import { HomePage } from './features/thread/HomePage';
 import { useThreadListView } from './features/thread/list-view';
 import { PingsPage } from './features/thread/PingsPage';
 import { SavedPage } from './features/thread/SavedPage';
+import { SharedThreadsPage } from './features/thread/SharedThreadsPage';
 import { StartThreadButton } from './features/thread/StartThreadDialog';
 import { ThreadList } from './features/thread/ThreadList';
 import { ThreadListControls } from './features/thread/ThreadListControls';
@@ -164,11 +166,25 @@ const staffRoute = createRoute({
   component: StaffMembersPage,
 });
 
+const sharedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shared',
+  component: SharedThreadsPage,
+});
+
+const designRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/design',
+  component: DesignGallery,
+});
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   browseRoute,
   pingsRoute,
   savedRoute,
+  sharedRoute,
+  designRoute,
   searchRoute,
   channelRoute.addChildren([threadRoute]),
   channelMembersRoute,

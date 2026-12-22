@@ -159,7 +159,7 @@ function ChannelBar({
       aria-label="Channel"
     >
       {/* Wraps when an open Thread's panel leaves the bar narrow. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+      <div className="channel-bar-top flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
         {/* Phone only: the sidebar is the home screen, so the Channel view needs a way back. */}
         <Link
           className="-ml-1 inline-flex shrink-0 items-center text-sm font-semibold text-primary md:hidden"
@@ -198,8 +198,6 @@ function ChannelBar({
         <span className="ml-auto shrink-0 text-small text-muted-foreground">
           {channel.memberCount} {channel.memberCount === 1 ? 'member' : 'members'}
         </span>
-        {/* Members start Threads, except in an Archived channel. Join sits in + New
-            Thread's place for a Public channel you haven't joined. */}
         {channel.isArchived ? null : channel.isMember ? (
           startThread
         ) : (
