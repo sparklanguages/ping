@@ -16,6 +16,7 @@ import { AppShell } from './components/AppShell';
 import { PageNotFound } from './components/NotFound';
 import { RouteError, reportRouteErrors } from './components/RouteError';
 import { DesignGallery } from './design-round/Gallery';
+import { ComposerSpacePage, MentionDialogPage, OutsideIconPage } from './design-round/Sitting2';
 import { useChannel } from './features/channel/api';
 import { BrowseChannelsPage } from './features/channel/BrowseChannelsPage';
 import { ChannelPage } from './features/channel/ChannelPage';
@@ -172,6 +173,24 @@ const sharedRoute = createRoute({
   component: SharedThreadsPage,
 });
 
+const mentionDialogRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/mention-dialog',
+  component: MentionDialogPage,
+});
+
+const outsideIconRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/outside-icon',
+  component: OutsideIconPage,
+});
+
+const composerSpaceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/composer-space',
+  component: ComposerSpacePage,
+});
+
 const designRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/design',
@@ -185,6 +204,9 @@ const routeTree = rootRoute.addChildren([
   savedRoute,
   sharedRoute,
   designRoute,
+  mentionDialogRoute,
+  outsideIconRoute,
+  composerSpaceRoute,
   searchRoute,
   channelRoute.addChildren([threadRoute]),
   channelMembersRoute,

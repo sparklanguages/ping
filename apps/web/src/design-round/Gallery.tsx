@@ -2,8 +2,12 @@
 
 import { StartThreadButton } from '#/features/thread/StartThreadDialog';
 import { BarExplained, BarJoinByName, BarSideBySide } from './ChannelBarVariants';
+import { SpaceBox, SpaceLine } from './ComposerSpaceVariants';
 import { CHANNELS } from './fake-data';
+import { MentionAsk, MentionRows } from './MentionDialogVariants';
+import { MentionIcon, MentionPill } from './OutsideIconVariants';
 import { SharedCards, SharedSlim, SharedTable } from './SharedThreadsVariants';
+import { DialogStage, IconStage, SpaceStage } from './Sitting2';
 import { ShareAvatars, ShareLine, ShareText } from './ThreadHeaderVariants';
 
 const id = (n: number) => `00000000-0000-4000-8000-000000000${n}`;
@@ -13,6 +17,24 @@ export function DesignGallery() {
   const channels = CHANNELS.filter((c) => !c.isMember);
   return (
     <div className="min-h-0 flex-1 space-y-8 overflow-auto px-4 py-4">
+      <div id="dialog-1">
+        <DialogStage Dialog={MentionAsk} />
+      </div>
+      <div id="dialog-2">
+        <DialogStage Dialog={MentionRows} />
+      </div>
+      <div id="icon-1">
+        <IconStage Mention={MentionIcon} threadId={id(204)} />
+      </div>
+      <div id="icon-2">
+        <IconStage Mention={MentionPill} threadId={id(207)} />
+      </div>
+      <div id="space-1">
+        <SpaceStage Space={SpaceLine} />
+      </div>
+      <div id="space-2">
+        <SpaceStage Space={SpaceBox} />
+      </div>
       {[BarSideBySide, BarJoinByName, BarExplained].map((Bar) => (
         <div key={Bar.name} className="space-y-3">
           {channels.map((c) => (

@@ -17,17 +17,17 @@ export type Person = { staffId: string; name: string };
 const person = (n: number, name: string): Person => ({ staffId: uuid(n), name });
 export const VIEWER = person(4, 'Pablo Serra');
 const MARTA = person(1, 'Marta Ruiz');
-const JORDI = person(2, 'Jordi Puig');
-const LAURA = person(3, 'Laura Gómez');
-const NURIA = person(11, 'Núria Costa');
-const TOM = person(12, 'Tom Whitfield');
+export const JORDI = person(2, 'Jordi Puig');
+export const LAURA = person(3, 'Laura Gómez');
+export const NURIA = person(11, 'Núria Costa');
+export const TOM = person(12, 'Tom Whitfield');
 const AINA = person(13, 'Aina Ferrer');
 const SERGI = person(14, 'Sergi Mas');
-const EMMA = person(15, 'Emma Clarke');
+export const EMMA = person(15, 'Emma Clarke');
 const ORIOL = person(16, 'Oriol Vila');
 const CLARA = person(17, 'Clara Soler');
 const DANI = person(18, 'Dani Roca');
-const MONTSE = person(19, 'Montserrat Casadevall-Fontanals');
+export const MONTSE = person(19, 'Montserrat Casadevall-Fontanals');
 const EVERYONE = [VIEWER, NURIA, TOM, AINA, SERGI, EMMA, ORIOL, CLARA, DANI, MONTSE, MARTA];
 
 const channel = (n: number, name: string, more: Partial<ChannelView> = {}): ChannelView => ({
@@ -255,6 +255,7 @@ export function threadView(threadId: string): ThreadView | undefined {
     edited: null,
     resolvedByName: s.resolved === undefined ? null : JORDI.name,
     canRespond: s.resolved === undefined,
+    canRespondOnceReopened: s.resolved !== undefined,
     ping: count > 0 ? { count, firstAt: ago(s.latest + 0.3) } : null,
     canResolve: true,
     canEdit: s.by === VIEWER,
