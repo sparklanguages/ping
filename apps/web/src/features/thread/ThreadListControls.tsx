@@ -88,7 +88,7 @@ export function ThreadListControls({
 }
 
 /** One control: a small button naming the choice, opening its options. */
-export function ChoiceMenu({
+function ChoiceMenu({
   label,
   summary,
   children,

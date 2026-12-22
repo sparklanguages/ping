@@ -6,7 +6,6 @@ import {
   BellIcon,
   BookmarkIcon,
   CompassIcon,
-  MessagesSquareIcon,
   PlusIcon,
   UserPenIcon,
   UsersIcon,
@@ -25,6 +24,7 @@ import {
   SidebarSeparator,
   SidebarTrigger,
 } from '#/components/ui/sidebar';
+import { EntryOpen } from '#/design-round/SidebarEntryVariants';
 import { useMyChannels } from '../features/channel/api';
 import { CreateChannelDialog } from '../features/channel/CreateChannelDialog';
 import { TopBarSearch } from '../features/search/TopBarSearch';
@@ -156,12 +156,7 @@ function ChannelNav({ onCreate }: { onCreate(): void }) {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem className="shared-threads-entry">
-              <SidebarMenuButton
-                render={<Link to="/shared" activeProps={{ 'aria-current': 'page' }} />}
-              >
-                <MessagesSquareIcon aria-hidden="true" />
-                <span>Shared Threads</span>
-              </SidebarMenuButton>
+              <EntryOpen />
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>

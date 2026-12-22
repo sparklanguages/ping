@@ -161,7 +161,7 @@ export function SharedTable() {
                 role="tab"
                 aria-selected={view.status === status}
                 onClick={() => view.setStatus(status)}
-                className="cursor-pointer rounded-t-sm border-b-2 border-transparent pt-1 pb-1.5 text-small font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30 aria-selected:border-primary aria-selected:text-foreground max-md:py-2.5"
+                className="cursor-pointer border-b-2 border-transparent pt-1 pb-1.5 text-small font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30 aria-selected:border-primary aria-selected:text-foreground max-md:py-2.5"
               >
                 {STATUS[status]}
               </button>

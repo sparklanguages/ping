@@ -1,10 +1,6 @@
-import { BarExplained, BarJoinByName, BarSideBySide } from '#/design-round/ChannelBarVariants';
 import type { ChannelView } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
-import { ArchiveIcon, ChevronLeftIcon, LockIcon, SettingsIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { Badge } from '#/components/ui/badge';
-import { Button } from '#/components/ui/button';
 import {
   ButtonSkeleton,
   LoadingRegion,
@@ -12,10 +8,10 @@ import {
   THREAD_CARD_WIDTHS,
   ThreadCardSkeleton,
 } from '#/components/ViewSkeletons';
-import { FormError } from '../../components/FormError';
+import { BarSideBySide } from '#/design-round/ChannelBarVariants';
 import { NotFound } from '../../components/NotFound';
 import { ApiError } from '../../lib/api-client';
-import { useChannel, useJoinChannel } from './api';
+import { useChannel } from './api';
 import { ChannelSettingsDialog } from './ChannelSettingsDialog';
 import { MembersSkeleton, MembersTab } from './MembersTab';
 
@@ -150,10 +146,10 @@ function ChannelBar({
   startThread: ReactNode;
   listControls: ReactNode;
 }) {
-  const isPrivate = channel.visibility === 'private';
+  const _isPrivate = channel.visibility === 'private';
   // The Channel name and the Settings button open the one dialog.
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const openSettings = () => setSettingsOpen(true);
+  const _openSettings = () => setSettingsOpen(true);
   return (
     <section
       className="sticky top-0 z-10 border-b bg-background px-4 pt-2.5 md:px-5 md:pt-3"
@@ -200,42 +196,6 @@ function ChannelBar({
         ) : null}
       </div>
     </section>
-  );
-}
-
-/** Join a Public channel you're reading. It then shows in your sidebar. */
-function JoinAction({ channel }: { channel: ChannelView }) {
-  const join = useJoinChannel();
-  return (
-    <>
-      <Button
-        className="shrink-0"
-        disabled={join.isPending}
-        onClick={() => join.mutate(channel.id)}
-      >
-        {join.isPending ? 'Joining…' : 'Join'}
-      </Button>
-      {join.isError ? <FormError className="basis-full">{join.error.message}</FormError> : null}
-    </>
-  );
-}
-
-/**
- * Opens Channel settings, for everyone who can read the Channel: read-only unless they may
- * change them. The Channel bar owns the dialog, which the Channel name opens too.
- */
-function SettingsAction({ onOpen }: { onOpen(): void }) {
-  return (
-    // On a phone the bar is tight, so only the icon shows; the name stays for screen readers.
-    <Button
-      variant="outline"
-      className="shrink-0 max-md:[&>span]:sr-only"
-      title="Channel settings"
-      onClick={onOpen}
-    >
-      <SettingsIcon aria-hidden="true" />
-      <span>Settings</span>
-    </Button>
   );
 }
 

@@ -28,7 +28,7 @@ const ORIOL = person(16, 'Oriol Vila');
 const CLARA = person(17, 'Clara Soler');
 const DANI = person(18, 'Dani Roca');
 const MONTSE = person(19, 'Montserrat Casadevall-Fontanals');
-export const EVERYONE = [VIEWER, NURIA, TOM, AINA, SERGI, EMMA, ORIOL, CLARA, DANI, MONTSE, MARTA];
+const EVERYONE = [VIEWER, NURIA, TOM, AINA, SERGI, EMMA, ORIOL, CLARA, DANI, MONTSE, MARTA];
 
 const channel = (n: number, name: string, more: Partial<ChannelView> = {}): ChannelView => ({
   id: uuid(n),
