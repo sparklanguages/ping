@@ -232,7 +232,7 @@ function AddPeople({ thread }: { thread: ThreadView }) {
                 disabled={add.isPending}
                 onClick={() => add.mutate(staffId)}
                 className={cn(
-                  'flex w-full cursor-pointer items-center gap-2.5 rounded-md px-1 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent max-md:py-2.5',
+                  'flex w-full cursor-pointer items-center gap-2.5 rounded-md px-1 py-1.5 text-left text-sm outline-none ring-inset hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/30 max-md:py-2.5',
                   add.isPending && 'opacity-50',
                 )}
               >

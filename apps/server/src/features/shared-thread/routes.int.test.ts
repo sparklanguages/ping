@@ -610,6 +610,32 @@ describe('Shared Threads', () => {
       expect(left.rowCount).toBe(0);
     });
 
+    it('adds nobody while the Channel turns Private: it waits, then refuses', async () => {
+      const { channel, view, base, asAdmin } = await guestThread();
+      const other = await createStaffMember();
+      // Turning Private, as the route does it: the membership lock, then the flip, held open.
+      const added = await asOwner(async (query) => {
+        await query('begin');
+        await query(
+          `select pg_advisory_xact_lock(hashtext('ping.channel_membership'), hashtext($1))`,
+          [channel.id],
+        );
+        await query(`update channel set visibility = 'private' where id = $1`, [channel.id]);
+        const response = asAdmin(`${base}/threads/${view.id}/share/${other.id}`, { method: 'PUT' });
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        await query('commit');
+        return response;
+      });
+      expect(added.status).toBe(403);
+      const rows = await asOwner((query) =>
+        query('select 1 from thread_share where thread_id = $1 and staff_id = $2', [
+          view.id,
+          other.id,
+        ]),
+      );
+      expect(rows.rowCount).toBe(0);
+    });
+
     it('comes back when a Deactivated Staff member is reactivated', async () => {
       const { guest, view } = await guestThread();
       const admin = await as(await createStaffMember({ role: 'admin' }));

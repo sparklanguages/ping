@@ -195,7 +195,7 @@ export function useAddMe(channelId: string, threadId: string) {
 export function useAddToThread(
   channelId: string,
   threadId: string,
-  { onAdded }: { onAdded(staffId: string): void },
+  { onAdded }: { onAdded(): void },
 ) {
   const refresh = useRefreshShares(channelId, threadId);
   return useMutation({
@@ -203,8 +203,8 @@ export function useAddToThread(
       callNoContent(() =>
         threads[':threadId'].share[':staffId'].$put({ param: { channelId, threadId, staffId } }),
       ),
-    onSuccess: (_data, staffId) => {
-      onAdded(staffId);
+    onSuccess: () => {
+      onAdded();
       return refresh();
     },
   });

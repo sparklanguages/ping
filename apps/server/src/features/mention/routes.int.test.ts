@@ -414,6 +414,16 @@ describe('Mentions', () => {
       }
     });
 
+    it('Pings the ones added for what follows, and the others for nothing more', async () => {
+      const [added, not] = [await createStaffMember(), await createStaffMember()];
+      const { request, thread, id } = await posts();
+      const send = (body: object) => request(`${thread}/responses`, { method: 'POST', body });
+      await send({ body: mentioning(added, not), ...choose([added], [not]) });
+      expect((await send({ body: mentioning() })).status).toBe(201);
+      expect(await pingCountFor(added, id)).toBe(2);
+      expect(await pingCountFor(not, id)).toBe(1);
+    });
+
     it('asks nothing about someone it’s shared with, or Mentioned there already', async () => {
       const [shared, before] = [await createStaffMember(), await createStaffMember()];
       const { request, thread } = await posts();
@@ -524,6 +534,20 @@ describe('Mentions', () => {
       expect((await view()).outsideMentions).toEqual([]);
       await request(`${thread}/share/${outsider.id}`, { method: 'DELETE' });
       expect((await view()).outsideMentions).toEqual([outsider.id]);
+    });
+
+    it('marks nobody in a Private channel, where nobody outside can be added', async () => {
+      const mentioned = await createStaffMember();
+      const { channel, request } = await channelOf('private', mentioned);
+      const started = (await (
+        await request(`/api/channels/${channel.id}/threads`, {
+          method: 'POST',
+          body: { title: 'Heater', body: mentioning(mentioned) },
+        })
+      ).json()) as ThreadView;
+      await (await as(mentioned))(`/api/channels/${channel.id}/leave`, { method: 'POST' });
+      const res = await request(`/api/channels/${channel.id}/threads/${started.id}`);
+      expect(((await res.json()) as ThreadView).outsideMentions).toEqual([]);
     });
   });
 

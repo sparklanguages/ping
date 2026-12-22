@@ -335,6 +335,38 @@ function ResolvedStrip({
   );
 }
 
+/** The grey box in the composer's place on a Resolved thread. */
+function LockedBox({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-lg bg-muted p-4 text-center text-sm">
+      {children}
+    </div>
+  );
+}
+
+function LockedText({
+  resolvedByName,
+  canReopen,
+}: {
+  resolvedByName: string | null;
+  canReopen: boolean;
+}) {
+  return (
+    <div>
+      <p className="font-semibold text-balance">
+        <LockIcon
+          aria-hidden="true"
+          className="mr-1.5 inline size-4 align-[-0.1875em] text-muted-foreground"
+        />
+        {canReopen || !resolvedByName ? 'This Thread is Resolved' : `Resolved by ${resolvedByName}`}
+      </p>
+      <p className="mt-0.5 text-pretty text-muted-foreground">
+        {canReopen ? 'Reopen it to respond.' : 'Nobody can respond until it’s reopened.'}
+      </p>
+    </div>
+  );
+}
+
 /**
  * Where the composer was, on a Resolved thread, and the composer's shape: nobody responds
  * until it's reopened. Offers Reopen to whoever may, and tells anyone else who resolved it,
@@ -355,7 +387,7 @@ function LockedNotice({
   onReopen(): void;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg bg-muted p-4 text-center text-sm">
+    <LockedBox>
       {/* Takes no / as the search shortcut: it may still be part of what was being typed. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: not a control; it holds focus for the composer it replaces, and only keeps a key from the app's shortcuts */}
       <div
@@ -366,18 +398,7 @@ function LockedNotice({
         }}
         className="outline-none"
       >
-        <p className="font-semibold text-balance">
-          <LockIcon
-            aria-hidden="true"
-            className="mr-1.5 inline size-4 align-[-0.1875em] text-muted-foreground"
-          />
-          {canReopen || !resolvedByName
-            ? 'This Thread is Resolved'
-            : `Resolved by ${resolvedByName}`}
-        </p>
-        <p className="mt-0.5 text-pretty text-muted-foreground">
-          {canReopen ? 'Reopen it to respond.' : 'Nobody can respond until it’s reopened.'}
-        </p>
+        <LockedText resolvedByName={resolvedByName} canReopen={canReopen} />
       </div>
       {canReopen ? (
         <Button
@@ -389,64 +410,60 @@ function LockedNotice({
           Reopen
         </Button>
       ) : null}
-    </div>
+    </LockedBox>
   );
 }
 
 /**
  * Where the composer goes, for someone who can read the Thread but isn't in its Channel or
- * the Thread: adds them to it, which brings the composer. On a Resolved thread it's the
- * Resolved note, and adding them brings Reopen.
+ * the Thread: adds them to it, which brings the composer.
  */
 function AddMeNotice({
   channelName,
-  resolvedByName,
-  isResolved,
   adding,
   onAdd,
 }: {
   channelName: string | undefined;
-  resolvedByName: string | null;
-  isResolved: boolean;
   adding: boolean;
   onAdd(): void;
 }) {
   return (
-    <div
-      className={cn(
-        'flex flex-col items-center gap-3 rounded-lg p-4 text-center text-sm',
-        isResolved ? 'bg-muted' : 'border border-input',
-      )}
-    >
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-input p-4 text-center text-sm">
       <div>
-        <p className="font-semibold text-balance">
-          {isResolved ? (
-            <>
-              <LockIcon
-                aria-hidden="true"
-                className="mr-1.5 inline size-4 align-[-0.1875em] text-muted-foreground"
-              />
-              {resolvedByName ? `Resolved by ${resolvedByName}` : 'This Thread is Resolved'}
-            </>
-          ) : (
-            'Want to respond?'
-          )}
-        </p>
+        <p className="font-semibold">Want to respond?</p>
         <p className="mt-0.5 text-pretty text-muted-foreground">
-          {isResolved
-            ? 'Nobody can respond until it’s reopened.'
-            : `You’ll get this Thread’s Pings without joining ${channelName ?? 'the Channel'}.`}
+          You’ll get this Thread’s Pings without joining {channelName ?? 'the Channel'}.
         </p>
       </div>
+      <Button className="max-md:h-10 max-md:w-full" disabled={adding} onClick={onAdd}>
+        {adding ? 'Adding…' : 'Add me to this Thread'}
+      </Button>
+    </div>
+  );
+}
+
+/** AddMeNotice on a Resolved thread, in LockedNotice's box: adding them brings Reopen. */
+function LockedAddMeNotice({
+  resolvedByName,
+  adding,
+  onAdd,
+}: {
+  resolvedByName: string | null;
+  adding: boolean;
+  onAdd(): void;
+}) {
+  return (
+    <LockedBox>
+      <LockedText resolvedByName={resolvedByName} canReopen={false} />
       <Button
-        variant={isResolved ? 'outline' : 'default'}
-        className={cn('max-md:h-10 max-md:w-full', isResolved && 'border-input bg-background')}
+        variant="outline"
+        className="border-input bg-background max-md:h-10 max-md:w-full"
         disabled={adding}
         onClick={onAdd}
       >
         {adding ? 'Adding…' : 'Add me to this Thread'}
       </Button>
-    </div>
+    </LockedBox>
   );
 }
 
@@ -522,6 +539,14 @@ function ThreadBody({
   const addMe = useAddMe(thread.channelId, thread.id);
   // Set when the viewer adds themself, until the composer, or the note, has taken focus.
   const addingMe = useRef(false);
+  function addSelf() {
+    addingMe.current = true;
+    addMe.mutate(undefined, {
+      onError: () => {
+        addingMe.current = false;
+      },
+    });
+  }
   const { canAddSelf } = thread;
   // eslint-disable-next-line no-restricted-syntax -- moves the DOM's focus, outside React: from Add me to this Thread, which has gone, to the composer in its place, or on a Resolved thread to the note.
   useEffect(() => {
@@ -623,21 +648,16 @@ function ThreadBody({
       {canAddSelf ? (
         <div className="shrink-0 border-t px-4 py-3 md:px-5">
           <div className="mx-auto max-w-(--reading-width)">
-            <AddMeNotice
-              channelName={channelName}
-              resolvedByName={thread.resolvedByName}
-              isResolved={thread.resolvedAt !== null}
-              // Until the Thread has refetched, so it can't be pressed twice.
-              adding={addMe.isPending}
-              onAdd={() => {
-                addingMe.current = true;
-                addMe.mutate(undefined, {
-                  onError: () => {
-                    addingMe.current = false;
-                  },
-                });
-              }}
-            />
+            {/* Pending until the Thread has refetched, so it can't be pressed twice. */}
+            {thread.resolvedAt ? (
+              <LockedAddMeNotice
+                resolvedByName={thread.resolvedByName}
+                adding={addMe.isPending}
+                onAdd={addSelf}
+              />
+            ) : (
+              <AddMeNotice channelName={channelName} adding={addMe.isPending} onAdd={addSelf} />
+            )}
             {addMe.isError ? <FormError className="mt-2">{addMe.error.message}</FormError> : null}
           </div>
         </div>

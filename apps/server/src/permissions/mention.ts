@@ -2,7 +2,8 @@
 // Whoever may post may Mention, but only Staff members who can read the Thread: any active
 // Staff member in a Public channel, only Channel members in a Private one. Mentioning a
 // non-member of a Public channel doesn't make them join.
-import type { ChannelVisibility, StaffState } from '@ping/shared';
+import type { ChannelVisibility, MentionChoices, StaffState } from '@ping/shared';
+import { MentionOutsideError } from '../lib/errors';
 import type { Actor } from './actor';
 import { type ChannelAccess, canReadChannel } from './channel';
 import { allow, type Decision, deny, requireAllowed } from './decision';
@@ -83,6 +84,30 @@ export function requireCanMentionInEdit(
   thread: ThreadShareState,
 ): void {
   requireAllowed(canMentionInEdit(actor, channel, thread));
+}
+
+/**
+ * Who a save's choices add to the Thread: the newly Mentioned who are in neither the Channel
+ * nor the Thread, other than the actor, and marked to be added. Throws when anyone outside
+ * has no choice made, so check everything else that could refuse the save first.
+ */
+export function outsidePeopleToAdd(
+  {
+    people,
+  }: {
+    people: ReadonlyMap<string, { name: string; isMember: boolean; isShared: boolean }>;
+  },
+  actorId: string,
+  choices: MentionChoices,
+): string[] {
+  const outside = [...people].flatMap(([staffId, { name, isMember, isShared }]) =>
+    isMember || isShared || staffId === actorId ? [] : [{ staffId, name }],
+  );
+  const chosen = new Set([...choices.add, ...choices.dontAdd]);
+  const unasked = outside.filter(({ staffId }) => !chosen.has(staffId));
+  if (unasked.length > 0) throw new MentionOutsideError(unasked);
+  const add = new Set(choices.add);
+  return outside.map(({ staffId }) => staffId).filter((staffId) => add.has(staffId));
 }
 
 /** The @ picker's list follows reading: anyone who can read the Channel may write in it. */

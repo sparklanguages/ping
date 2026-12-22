@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { MentionOutsideError } from '../lib/errors';
 import type { Actor } from './actor';
 import { allow, deny } from './decision';
-import { canListMentionCandidates, canMention, canMentionInEdit, MENTION_REFUSED } from './mention';
+import {
+  canListMentionCandidates,
+  canMention,
+  canMentionInEdit,
+  MENTION_REFUSED,
+  outsidePeopleToAdd,
+} from './mention';
 
 const actor: Actor = { staffId: '00000000-0000-4000-8000-0000000000a1', role: 'member' };
 
@@ -72,5 +79,32 @@ describe('canMentionInEdit', () => {
 
   it('refuses an author who can no longer respond', () => {
     expect(canMentionInEdit(member, outsider, { isShared: false }).allow).toBe(false);
+  });
+});
+
+describe('outsidePeopleToAdd', () => {
+  const outside = { isMember: false, isShared: false };
+  const people = new Map([
+    ['jordi', { name: 'Jordi Puig', ...outside, isMember: true }],
+    ['marta', { name: 'Marta Ruiz', ...outside, isShared: true }],
+    ['nuria', { name: 'Núria Costa', ...outside }],
+    ['pablo', { name: 'Pablo Serra', ...outside }],
+    [actor.staffId, { name: 'Laura Gómez', ...outside }],
+  ]);
+
+  it('adds those chosen, and leaves out members, people it’s shared with and the actor', () => {
+    const add = ['jordi', 'marta', 'nuria', actor.staffId, 'somebody-not-mentioned'];
+    expect(outsidePeopleToAdd({ people }, actor.staffId, { add, dontAdd: ['pablo'] })).toEqual([
+      'nuria',
+    ]);
+  });
+
+  it('refuses with everyone outside who has no choice yet', () => {
+    const choose = () =>
+      outsidePeopleToAdd({ people }, actor.staffId, { add: ['nuria'], dontAdd: [] });
+    expect(choose).toThrow(MentionOutsideError);
+    expect(choose).toThrow(
+      expect.objectContaining({ people: [{ staffId: 'pablo', name: 'Pablo Serra' }] }),
+    );
   });
 });

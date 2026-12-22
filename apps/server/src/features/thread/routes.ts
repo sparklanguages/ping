@@ -18,13 +18,16 @@ import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
 import { lockChannelMembership } from '../../db/lock-channel-membership';
 import { lockThread } from '../../db/lock-thread';
-import { outsidePeopleToAdd } from '../../db/mention';
 import { addShares } from '../../db/thread-share';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import { requireCanAttach, requireCanAttachInEdit } from '../../permissions/attachment';
-import { requireCanMentionEach, requireCanMentionInEdit } from '../../permissions/mention';
+import {
+  outsidePeopleToAdd,
+  requireCanMentionEach,
+  requireCanMentionInEdit,
+} from '../../permissions/mention';
 import {
   requireCanAddInEdit,
   requireCanDeleteThread,

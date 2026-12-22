@@ -125,10 +125,12 @@ function MentionDialog({
                   <Checkbox
                     checked={!skipped.has(staffId)}
                     onCheckedChange={(add) => {
-                      const next = new Set(skipped);
-                      if (add) next.delete(staffId);
-                      else next.add(staffId);
-                      setSkipped(next);
+                      setSkipped((before) => {
+                        const next = new Set(before);
+                        if (add) next.delete(staffId);
+                        else next.add(staffId);
+                        return next;
+                      });
                     }}
                   />
                   <StaffAvatar staff={{ id: staffId, name }} size="sm" />

@@ -364,7 +364,8 @@ export async function findThread(
     sharedWith: await listSharedWith(ctx, access, { threadId, authorId: rest.authorId }),
     canShare: canShareThread(actor, access, { isShared }).allow,
     canAddSelf: !access.isMember && !isShared && canAddSelfToThread(actor, access).allow,
-    outsideMentions,
+    // Nobody outside a Private channel can be added to its Threads (#221).
+    outsideMentions: access.visibility === 'public' ? outsideMentions : [],
     canEdit: canEditThread(actor, access, authorship).allow,
     canDelete: canDeleteThread(actor, access, authorship).allow,
   };

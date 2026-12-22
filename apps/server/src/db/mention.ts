@@ -4,7 +4,6 @@
 // row-level security applies: it refuses a Mention of someone who can't read the Thread.
 import {
   type MentionChanges,
-  type MentionChoices,
   type MentionNames,
   mentionChanges,
   mentionedStaffIds,
@@ -13,7 +12,6 @@ import {
 } from '@ping/shared';
 import { and, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-import { MentionOutsideError } from '../lib/errors';
 import type { Tx } from './index';
 import { channelMember, mention, staffMember, threadResponse, threadShare, user } from './schema';
 
@@ -77,26 +75,6 @@ export async function planMentions(
     )
     .where(inArray(staffMember.id, changes.added));
   return { changes, people: new Map(rows.map(({ staffId, ...rest }) => [staffId, rest])) };
-}
-
-/**
- * Who a save's choices add to the Thread: the newly Mentioned who are in neither the Channel
- * nor the Thread, other than the actor, and marked to be added. Throws when anyone outside
- * has no choice made, so check everything else that could refuse the save first.
- */
-export function outsidePeopleToAdd(
-  { people }: MentionPlan,
-  actorId: string,
-  choices: MentionChoices,
-): string[] {
-  const outside = [...people].flatMap(([staffId, { name, isMember, isShared }]) =>
-    isMember || isShared || staffId === actorId ? [] : [{ staffId, name }],
-  );
-  const chosen = new Set([...choices.add, ...choices.dontAdd]);
-  const unasked = outside.filter(({ staffId }) => !chosen.has(staffId));
-  if (unasked.length > 0) throw new MentionOutsideError(unasked);
-  const add = new Set(choices.add);
-  return outside.map(({ staffId }) => staffId).filter((staffId) => add.has(staffId));
 }
 
 /**
