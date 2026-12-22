@@ -21,7 +21,11 @@ const body = {
 
 describe('threadResponseBody', () => {
   it('accepts a body with text in it', () => {
-    expect(threadResponseBody.parse({ body })).toEqual({ body, attachmentIds: [] });
+    expect(threadResponseBody.parse({ body })).toEqual({
+      body,
+      attachmentIds: [],
+      mentionChoices: { add: [], dontAdd: [] },
+    });
   });
 
   it.each([

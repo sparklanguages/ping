@@ -53,10 +53,13 @@ Terms used below:
 | Start a Thread | Anyone who can read the Channel. In a Public channel they aren't in, it's then shared with them |
 | Send a Thread Response | Member, or anyone the Thread is shared with, on an open Thread; nobody on a Resolved thread, Admins included |
 | React | Member, or anyone the Thread is shared with, on a Resolved thread too |
-| Mention someone | Whoever is posting; only Staff members who can read the Thread can be Mentioned. An edit on a Resolved thread can't add one |
+| Mention someone | Whoever is posting; only Staff members who can read the Thread can be Mentioned. Someone who is in neither the Channel nor the Thread needs a choice, to add them or not, or nothing is saved. Adding one in an edit also needs membership, the Thread shared with them, or company Admin. An edit on a Resolved thread can't add one |
 | Edit a Thread or Thread Response | Its author; Admin in a Channel they can read |
 | Delete a Thread or Thread Response ✱ (Admin only) | Its author; Admin in a Channel they can read |
 | Resolve, reopen | Any member, or only the author and Channel admins, per the Channel's setting; anyone the Thread is shared with, whatever the setting |
+| Add yourself to a Thread | Anyone who can read it, in a Public channel they aren't in, on a Resolved thread too |
+| Add someone else to a Thread | Member, or anyone the Thread is shared with, in a Public channel, on a Resolved thread too; only active Staff members who aren't in the Channel. A company Admin outside the Thread adds only the people they Mention in an edit |
+| Unshare a Thread with someone else | Whoever added them, whoever started the Thread, Channel admins, and company Admins in Channels they can read, on a Resolved thread too |
 | Remove yourself from a Shared Thread | Anyone it's shared with, on a Resolved thread too |
 | Upload an Attachment | Anyone who can read the Channel, within the fixed limits, to post with a Thread or Thread Response they may write. Adding one in an edit also needs membership, the Thread shared with them, or company Admin. An edit on a Resolved thread can't add one |
 | Download an Attachment ✱ | Anyone who can read the Thread |
@@ -101,6 +104,7 @@ How the backstop works is recorded in [ADR 0004](../adr/0004-rls-roles-and-staff
 Some ordinary requests must touch rows the acting Staff member can't. Those steps are `SECURITY DEFINER` functions, owned by the table owner and called by `ping_app` inside the request's own transaction. The step and the action that caused it commit or roll back together, which two database connections could never do.
 
 - **`fan_out_pings`** creates or bumps other people's Pings for a new Thread, Thread Response, Mention or reaction. For a Thread Response, that includes everyone the Thread is shared with. For a reaction, that's only the author of what it's on and, for a Thread Response, whoever started the Thread.
+- **`ping_newly_shared`** creates or bumps the Pings of the people the acting Staff member added to a Thread in the same transaction, other than through a Mention.
 - **`clean_up_lost_access`** drops other people's Ping, Saved and Section rows, and what's shared with them, when they leave or are removed from a Channel, or when a Channel turns Private (see [data-model.md](data-model.md#the-clean-up-routine)).
 - **`deactivate_staff_member`** runs the Deactivation clean-up, promotes a replacement sole Channel admin, archives Channels left with no active members and starts their System threads, including in Private channels the Admin can't see.
 - **`create_channel`** inserts a Channel and its first Channel admin together.
@@ -140,7 +144,7 @@ Every one of Ping's tables has RLS enabled and forced, with an explicit policy. 
 | `attachment` removal | Update `removed_at` and `removed_by` only: its uploader, the Channel's admins or a company Admin, in a Channel they can read, on an attached Attachment not yet removed. A restrictive policy records a removal only in the acting Staff member's name, and a trigger stops an attached Attachment moving to another post. |
 | `ping` | Read and delete: the owner's own rows in Channels they can read. Insert and update: none (only the fan-out function). |
 | `saved_thread` | Read, insert and delete: the owner's own rows in Channels they can read. Update: none. Clean-up of other people's rows runs through the clean-up function. |
-| `thread_share` | Read and delete: the Staff member's own rows in Channels they can read. Insert: their own, on a Thread they are starting in the same transaction, in a Public channel they aren't in. Update: none. Clean-up runs through the clean-up function ([ADR 0014](../adr/0014-shared-threads.md)). |
+| `thread_share` | Read: every row in Channels they can read. Insert: in their own name, for an active Staff member who isn't in the Public channel. That's themself, or anyone when they're a member or the Thread is shared with them; a company Admin also in the transaction that edits a post there. Delete, in Channels they can read: their own, those they added, those on Threads they started, and all as Channel admin or company Admin. Update: none. Clean-up runs through the clean-up function ([ADR 0014](../adr/0014-shared-threads.md)). |
 | `section`, `section_channel` | Every command: the owner's own rows only. |
 | `staff_member` | Read: every signed-in Staff member. Insert and update: an Admin only. The policy checks the current Staff member's `role` through a helper function, because a `staff_member` policy that queried `staff_member` directly would recurse, like `channel_member`. Delete: an Admin, for an Invited person only. On their own row an Admin may only demote themself to Member, and only while another active Admin is left, so nobody promotes or Deactivates themself and Spark always keeps an Admin. `ping_app` may update only `role`, `deactivated_at` and `deactivated_by`. |
 | `staff_invite` | Every command: Admins only. Accepting an invite runs as `ping_system`. |

@@ -1,12 +1,37 @@
 // Mentions (product.md › Mentions). A Mention node stores the Staff member's ID, so the
 // server rebuilds the `mention` rows from the body on every save, and the people an edit
 // adds are the only ones it Pings.
+import { z } from 'zod';
 import type { RichTextBlock, RichTextDoc, RichTextInline, RichTextListItem } from './rich-text';
 
 /** Someone the @ picker offers: an active Staff member who can read the Thread. */
-export type MentionCandidate = { staffId: string; name: string };
+export type MentionCandidate = {
+  staffId: string;
+  name: string;
+  /** Whether they're in the Channel. Someone who isn't may be added to the Thread instead. */
+  isMember: boolean;
+};
 
 export type MentionCandidateList = { candidates: MentionCandidate[] };
+
+const staffIds = z.array(z.uuid({ error: 'That isn’t a Staff member.' }).toLowerCase()).default([]);
+
+/**
+ * What to do with the newly Mentioned people who are in neither the Channel nor the Thread:
+ * `add` shares the Thread with them, `dontAdd` only Pings them for this Mention. A save that
+ * leaves one of them out is refused with MENTION_OUTSIDE and saves nothing. Anyone here who
+ * isn't one of them is ignored.
+ */
+export const mentionChoices = z
+  .object({ add: staffIds, dontAdd: staffIds })
+  .default({ add: [], dontAdd: [] });
+export type MentionChoices = z.infer<typeof mentionChoices>;
+
+/** The error code of a save that Mentions people with no choice made for them. */
+export const MENTION_OUTSIDE = 'mention_outside';
+
+/** Someone a save asks about: Mentioned, and in neither the Channel nor the Thread. */
+export type OutsidePerson = { staffId: string; name: string };
 
 /**
  * The current name of everyone Mentioned in a body, by Staff ID, so a rename never leaves

@@ -13,8 +13,10 @@ import {
   asOwner,
   createInvitedStaffMember,
   createStaffMember,
+  databaseSnapshot,
   insertChannel,
   insertThread,
+  insertThreadResponse,
   type StaffFixture,
 } from '../../db/test-support';
 import { createTestApp, jsonHeaders, signIn, type TestApp } from '../../test/test-app';
@@ -33,6 +35,12 @@ const mentioning = (...people: StaffFixture[]) => ({
       ],
     },
   ],
+});
+
+/** Mentions people in neither the Channel nor the Thread, without adding them to it. */
+const pingingOnly = (...people: StaffFixture[]) => ({
+  body: mentioning(...people),
+  mentionChoices: { add: [], dontAdd: people.map((p) => p.id) },
 });
 
 describe('Mentions', () => {
@@ -92,8 +100,10 @@ describe('Mentions', () => {
       const { author, channel, request } = await channelOf('public', member, deactivated);
       const res = await request(`/api/channels/${channel.id}/mention-candidates`);
       expect(res.status).toBe(200);
-      const ids = ((await res.json()) as MentionCandidateList).candidates.map((c) => c.staffId);
+      const { candidates } = (await res.json()) as MentionCandidateList;
+      const ids = candidates.map((c) => c.staffId);
       expect(ids).toEqual(expect.arrayContaining([author.id, member.id, outsider.id]));
+      expect(candidates.find((c) => c.staffId === outsider.id)?.isMember).toBe(false);
       expect(ids).not.toContain(invited.id);
       expect(ids).not.toContain(deactivated.id);
     });
@@ -106,7 +116,11 @@ describe('Mentions', () => {
       const res = await request(`/api/channels/${channel.id}/mention-candidates`);
       const { candidates } = (await res.json()) as MentionCandidateList;
       expect(candidates.map((c) => c.staffId).sort()).toEqual([author.id, member.id].sort());
-      expect(candidates.find((c) => c.staffId === member.id)?.name).toBe(member.name);
+      expect(candidates.find((c) => c.staffId === member.id)).toEqual({
+        staffId: member.id,
+        name: member.name,
+        isMember: true,
+      });
       expect(candidates.map((c) => c.staffId)).not.toContain(outsider.id);
     });
   });
@@ -117,7 +131,7 @@ describe('Mentions', () => {
       const { channel, request } = await channelOf('public');
       const res = await request(`/api/channels/${channel.id}/threads`, {
         method: 'POST',
-        body: { title: 'Heater', body: mentioning(outsider) },
+        body: { title: 'Heater', ...pingingOnly(outsider) },
       });
       expect(res.status).toBe(201);
       const started = (await res.json()) as ThreadView;
@@ -170,14 +184,14 @@ describe('Mentions', () => {
       const started = (await (
         await request(`/api/channels/${channel.id}/threads`, {
           method: 'POST',
-          body: { title: 'Heater', body: mentioning(earlier) },
+          body: { title: 'Heater', ...pingingOnly(earlier) },
         })
       ).json()) as ThreadView;
       const path = `/api/channels/${channel.id}/threads/${started.id}`;
 
       const res = await request(path, {
         method: 'PATCH',
-        body: { title: 'Heater', body: mentioning(earlier, added) },
+        body: { title: 'Heater', ...pingingOnly(earlier, added) },
       });
       expect(res.status).toBe(200);
       expect(await pingCountFor(added, started.id)).toBe(1);
@@ -187,7 +201,7 @@ describe('Mentions', () => {
       // Saving the same Mentions again Pings nobody.
       await request(path, {
         method: 'PATCH',
-        body: { title: 'Heater', body: mentioning(earlier, added) },
+        body: { title: 'Heater', ...pingingOnly(earlier, added) },
       });
       expect(await pingCountFor(added, started.id)).toBe(1);
     });
@@ -203,7 +217,7 @@ describe('Mentions', () => {
       });
       const edit = await request(`/api/channels/${channel.id}/threads/${id}`, {
         method: 'PATCH',
-        body: { title: 'Heater', body: mentioning(mentioned) },
+        body: { title: 'Heater', ...pingingOnly(mentioned) },
       });
       expect(edit.status).toBe(200);
       const page = (await (await (await as(mentioned))('/api/pings')).json()) as PingPage;
@@ -219,7 +233,7 @@ describe('Mentions', () => {
       const started = (await (
         await request(`/api/channels/${channel.id}/threads`, {
           method: 'POST',
-          body: { title: 'Heater', body: mentioning(later) },
+          body: { title: 'Heater', ...pingingOnly(later) },
         })
       ).json()) as ThreadView;
       await asOwner((query) =>
@@ -230,7 +244,7 @@ describe('Mentions', () => {
       );
       const res = await request(`/api/channels/${channel.id}/threads/${started.id}`, {
         method: 'PATCH',
-        body: { title: 'Heater, fixed', body: mentioning(later) },
+        body: { title: 'Heater, fixed', ...pingingOnly(later) },
       });
       expect(res.status).toBe(200);
     });
@@ -241,7 +255,7 @@ describe('Mentions', () => {
       const started = (await (
         await request(`/api/channels/${channel.id}/threads`, {
           method: 'POST',
-          body: { title: 'Heater', body: mentioning(renamed) },
+          body: { title: 'Heater', ...pingingOnly(renamed) },
         })
       ).json()) as ThreadView;
       await asOwner((query) =>
@@ -262,7 +276,7 @@ describe('Mentions', () => {
       const thread = await insertThread({ channelId: channel.id, authorId: author.id });
       const responses = `/api/channels/${channel.id}/threads/${thread.id}/responses`;
 
-      const sent = await request(responses, { method: 'POST', body: { body: mentioning(first) } });
+      const sent = await request(responses, { method: 'POST', body: { ...pingingOnly(first) } });
       expect(sent.status).toBe(201);
       const view = (await sent.json()) as ThreadResponseView;
       expect(view.mentionNames).toEqual({ [first.id]: first.name });
@@ -270,7 +284,7 @@ describe('Mentions', () => {
 
       const edited = await request(`${responses}/${view.id}`, {
         method: 'PATCH',
-        body: { body: mentioning(first, second) },
+        body: { ...pingingOnly(first, second) },
       });
       expect(edited.status).toBe(200);
       expect(await pingCountFor(second, thread.id)).toBe(1);
@@ -292,7 +306,7 @@ describe('Mentions', () => {
 
       await request(`${responses}/${sent.id}`, {
         method: 'PATCH',
-        body: { body: mentioning(added) },
+        body: { ...pingingOnly(added) },
       });
       expect(await pingCountFor(added, thread.id)).toBe(1);
       expect(await pingCountFor(saver, thread.id)).toBe(1);
@@ -304,7 +318,7 @@ describe('Mentions', () => {
       const thread = await insertThread({ channelId: channel.id, authorId: author.id });
       const res = await request(`/api/channels/${channel.id}/threads/${thread.id}/responses`, {
         method: 'POST',
-        body: { body: mentioning(outsider) },
+        body: { ...pingingOnly(outsider) },
       });
       expect(res.status).toBe(403);
     });
@@ -315,7 +329,7 @@ describe('Mentions', () => {
       const thread = await insertThread({ channelId: channel.id, authorId: author.id });
       const responses = `/api/channels/${channel.id}/threads/${thread.id}/responses`;
       const sent = (await (
-        await request(responses, { method: 'POST', body: { body: mentioning(mentioned) } })
+        await request(responses, { method: 'POST', body: { ...pingingOnly(mentioned) } })
       ).json()) as ThreadResponseView;
 
       expect((await request(`${responses}/${sent.id}`, { method: 'DELETE' })).status).toBe(204);
@@ -327,6 +341,216 @@ describe('Mentions', () => {
         )(`/api/channels/${channel.id}/threads`)
       ).json()) as ThreadPage;
       expect(rows.threads[0]?.mentionsYou).toBe(false);
+    });
+  });
+
+  describe('Mentioning someone in neither the Channel nor the Thread', () => {
+    const choose = (add: StaffFixture[], dontAdd: StaffFixture[] = []) => ({
+      mentionChoices: { add: add.map((p) => p.id), dontAdd: dontAdd.map((p) => p.id) },
+    });
+
+    /** A Thread in a Public channel, with a post of each kind to save a Mention in. */
+    async function posts() {
+      const { author, channel, request } = await channelOf('public');
+      const threads = `/api/channels/${channel.id}/threads`;
+      const { id } = await insertThread({ channelId: channel.id, authorId: author.id });
+      const thread = `${threads}/${id}`;
+      const response = await insertThreadResponse({
+        threadId: id,
+        channelId: channel.id,
+        authorId: author.id,
+      });
+      const saves = [
+        ['POST', threads, { title: 'Heater' }],
+        ['POST', `${thread}/responses`, {}],
+        ['PATCH', thread, { title: 'Heater' }],
+        ['PATCH', `${thread}/responses/${response.id}`, {}],
+      ] as const;
+      const view = async () => (await (await request(thread)).json()) as ThreadView;
+      return { author, channel, request, threads, thread, id, response, saves, view };
+    }
+
+    it('asks before saving any post, naming them, and saves nothing', async () => {
+      const [first, second] = [await createStaffMember(), await createStaffMember()];
+      const { request, saves } = await posts();
+      for (const [method, path, rest] of saves) {
+        const before = await databaseSnapshot();
+        const res = await request(path, {
+          method,
+          body: { ...rest, body: mentioning(first, second), ...choose([], [second]) },
+        });
+        expect(res.status, `${method} ${path}`).toBe(409);
+        expect(await res.json()).toEqual({
+          error: {
+            code: 'mention_outside',
+            message: `${first.name} isn’t in this Channel or Thread. Choose whether to add them.`,
+            people: [{ staffId: first.id, name: first.name }],
+          },
+        });
+        expect(await databaseSnapshot()).toEqual(before);
+      }
+    });
+
+    it('adds the ones chosen and Pings everyone Mentioned once', async () => {
+      const { request, saves, id } = await posts();
+      for (const [method, path, rest] of saves) {
+        const [added, not] = [await createStaffMember(), await createStaffMember()];
+        const res = await request(path, {
+          method,
+          body: { ...rest, body: mentioning(added, not), ...choose([added], [not]) },
+        });
+        expect(res.status, `${method} ${path}`).toBeLessThan(300);
+        const saved = (await res.json()) as { id: string };
+        const threadId = path.endsWith('/threads') ? saved.id : id;
+        expect(await pingCountFor(added, threadId)).toBe(1);
+        expect(await pingCountFor(not, threadId)).toBe(1);
+        const shares = await asOwner((query) =>
+          query('select 1 from thread_share where thread_id = $1 and staff_id = any($2)', [
+            threadId,
+            [added.id, not.id],
+          ]),
+        );
+        expect(shares.rowCount).toBe(1);
+      }
+    });
+
+    it('Pings the ones added for what follows, and the others for nothing more', async () => {
+      const [added, not] = [await createStaffMember(), await createStaffMember()];
+      const { request, thread, id } = await posts();
+      const send = (body: object) => request(`${thread}/responses`, { method: 'POST', body });
+      await send({ body: mentioning(added, not), ...choose([added], [not]) });
+      expect((await send({ body: mentioning() })).status).toBe(201);
+      expect(await pingCountFor(added, id)).toBe(2);
+      expect(await pingCountFor(not, id)).toBe(1);
+    });
+
+    it('asks nothing about someone it’s shared with, or Mentioned there already', async () => {
+      const [shared, before] = [await createStaffMember(), await createStaffMember()];
+      const { request, thread } = await posts();
+      await request(`${thread}/share/${shared.id}`, { method: 'PUT' });
+      const send = (body: object) => request(`${thread}/responses`, { method: 'POST', body });
+      expect((await send({ body: mentioning(shared) })).status).toBe(201);
+
+      const sent = (await (await send(pingingOnly(before))).json()) as ThreadResponseView;
+      const edit = await request(`${thread}/responses/${sent.id}`, {
+        method: 'PATCH',
+        body: { body: mentioning(before) },
+      });
+      expect(edit.status).toBe(200);
+      // A later post asks again about someone still outside.
+      expect((await send({ body: mentioning(before) })).status).toBe(409);
+    });
+
+    it('ignores a choice about anyone the save doesn’t ask about', async () => {
+      const stranger = await createStaffMember();
+      const { request, thread, view } = await posts();
+      const res = await request(`${thread}/responses`, {
+        method: 'POST',
+        body: { body: mentioning(), ...choose([stranger]) },
+      });
+      expect(res.status).toBe(201);
+      expect((await view()).sharedWith).toEqual([]);
+    });
+
+    it('lets someone starting a Thread without joining add people to it', async () => {
+      const [starter, other] = [await createStaffMember(), await createStaffMember()];
+      const { threads } = await posts();
+      const res = await (await as(starter))(threads, {
+        method: 'POST',
+        body: { title: 'Heater', body: mentioning(starter, other), ...choose([other]) },
+      });
+      expect(res.status).toBe(201);
+      const { sharedWith } = (await res.json()) as ThreadView;
+      expect(sharedWith?.map((s) => s.staffId)).toEqual([starter.id, other.id]);
+    });
+
+    it('lets a company Admin outside the Thread add people from an edit', async () => {
+      const [admin, other] = [
+        await createStaffMember({ role: 'admin' }),
+        await createStaffMember(),
+      ];
+      const { thread, view } = await posts();
+      const res = await (await as(admin))(thread, {
+        method: 'PATCH',
+        body: { title: 'Heater', body: mentioning(other), ...choose([other]) },
+      });
+      expect(res.status).toBe(200);
+      expect((await view()).sharedWith).toMatchObject([
+        { staffId: other.id, sharedBy: { staffId: admin.id } },
+      ]);
+    });
+
+    it('refuses an author who can no longer respond, but still saves their text', async () => {
+      const [author, member] = [await createStaffMember(), await createStaffMember()];
+      const { channel, threads } = await posts();
+      const request = await as(author);
+      const started = (await (
+        await request(threads, { method: 'POST', body: { title: 'Heater' } })
+      ).json()) as ThreadView;
+      await request(`${threads}/${started.id}/share`, { method: 'DELETE' });
+      await (await as(member))(`/api/channels/${channel.id}/join`, { method: 'POST' });
+      const edit = async (body: object) =>
+        (
+          await request(`${threads}/${started.id}`, {
+            method: 'PATCH',
+            body: { title: 'Heater', body },
+          })
+        ).status;
+      expect(await edit(mentioning(member))).toBe(403);
+      expect(await edit(mentioning())).toBe(200);
+    });
+
+    it('refuses a new Mention on a Resolved thread rather than asking about it', async () => {
+      const outsider = await createStaffMember();
+      const { request, thread } = await posts();
+      await request(`${thread}/resolved`, { method: 'PUT', body: {} });
+      const res = await request(thread, {
+        method: 'PATCH',
+        body: { title: 'Heater', body: mentioning(outsider) },
+      });
+      expect(res.status).toBe(403);
+    });
+
+    it('says who is outside now, as people are added, join, leave and are Deactivated', async () => {
+      const [outsider, gone] = [await createStaffMember(), await createStaffMember()];
+      const { channel, request, thread, view } = await posts();
+      await request(`${thread}/responses`, { method: 'POST', body: pingingOnly(outsider, gone) });
+      expect((await view()).outsideMentions?.toSorted()).toEqual([outsider.id, gone.id].toSorted());
+
+      await asOwner((query) =>
+        query('update staff_member set deactivated_at = now(), deactivated_by = $1 where id = $1', [
+          gone.id,
+        ]),
+      );
+      expect((await view()).outsideMentions).toEqual([outsider.id]);
+
+      const asOutsider = await as(outsider);
+      await asOutsider(`/api/channels/${channel.id}/join`, { method: 'POST' });
+      expect((await view()).outsideMentions).toEqual([]);
+      await asOutsider(`/api/channels/${channel.id}/leave`, { method: 'POST' });
+      expect((await view()).outsideMentions).toEqual([outsider.id]);
+
+      await request(`${thread}/share/${outsider.id}`, { method: 'PUT' });
+      expect((await view()).outsideMentions).toEqual([]);
+      await request(`${thread}/share/${outsider.id}`, { method: 'DELETE' });
+      expect((await view()).outsideMentions).toEqual([outsider.id]);
+    });
+
+    it('says who has left a Private channel, though they can’t be added', async () => {
+      const mentioned = await createStaffMember();
+      const { channel, request } = await channelOf('private', mentioned);
+      const started = (await (
+        await request(`/api/channels/${channel.id}/threads`, {
+          method: 'POST',
+          body: { title: 'Heater', body: mentioning(mentioned) },
+        })
+      ).json()) as ThreadView;
+      await (await as(mentioned))(`/api/channels/${channel.id}/leave`, { method: 'POST' });
+      const res = await request(`/api/channels/${channel.id}/threads/${started.id}`);
+      expect(await res.json()).toMatchObject({
+        outsideMentions: [mentioned.id],
+        canShare: false,
+      });
     });
   });
 

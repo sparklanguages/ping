@@ -141,7 +141,7 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 
 - `thread_id`, `channel_id`, `staff_id`, `shared_by`, `shared_at`.
 - Primary key `(thread_id, staff_id)`, with an index on `staff_id`. Deleting the Thread deletes its rows.
-- `shared_by` is the person themself when they started the Thread.
+- `shared_by` is whoever added them: the person themself when they started the Thread or added themself.
 - A row counts only while the Channel is Public and the person isn't a member of it. It stays while they're a member, while the Channel is Archived and while they're Deactivated, so it works again afterwards.
 
 ## Housekeeping

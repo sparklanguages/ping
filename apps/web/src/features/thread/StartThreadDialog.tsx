@@ -26,13 +26,22 @@ import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { authClient } from '../../lib/auth-client';
 import { draftKey, readDraft, saveDraft } from '../../lib/drafts';
+import { controlId } from '../../lib/form-issues';
 import { useAddAttachment, useMentionCandidates, useStartThread } from './api';
+import { useMentionDialog } from './MentionDialog';
 
 /**
  * + New Thread in the Channel bar, for everyone who can read the Channel, outside Archived
  * channels; the server decides either way.
  */
-export function StartThreadButton({ channelId }: { channelId: string }) {
+export function StartThreadButton({
+  channelId,
+  channelName,
+}: {
+  channelId: string;
+  /** Undefined until the Channel has loaded. */
+  channelName: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   return (
@@ -44,6 +53,7 @@ export function StartThreadButton({ channelId }: { channelId: string }) {
       {open ? (
         <StartThreadDialog
           channelId={channelId}
+          channelName={channelName}
           onClose={() => setOpen(false)}
           onStarted={(thread) => {
             setOpen(false);
@@ -57,6 +67,8 @@ export function StartThreadButton({ channelId }: { channelId: string }) {
     </>
   );
 }
+
+const FORM_ID = 'start-thread';
 
 type Draft = { title: string; body: RichTextDoc };
 
@@ -83,10 +95,12 @@ const isEmpty = (draft: StartThreadBody) =>
  */
 function StartThreadDialog({
   channelId,
+  channelName,
   onClose,
   onStarted,
 }: {
   channelId: string;
+  channelName: string | undefined;
   onClose(): void;
   onStarted(thread: ThreadView): void;
 }) {
@@ -105,8 +119,13 @@ function StartThreadDialog({
   // Once sent, a late debounced save mustn't bring the draft back.
   const sent = useRef(false);
 
+  const mentionDialog = useMentionDialog({
+    channelName,
+    verb: 'start',
+    editorId: controlId(FORM_ID, 'body'),
+  });
   const form = useAppForm({
-    formId: 'start-thread',
+    formId: FORM_ID,
     defaultValues,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: startThreadBody },
@@ -125,7 +144,11 @@ function StartThreadDialog({
         return;
       }
       try {
-        const thread = await start.mutateAsync(startThreadBody.parse(value));
+        const body = startThreadBody.parse(value);
+        const thread = await mentionDialog.save((mentionChoices) =>
+          start.mutateAsync({ ...body, mentionChoices }),
+        );
+        if (!thread) return;
         sent.current = true;
         if (key) saveDraft(key, null);
         onStarted(thread);
@@ -174,6 +197,7 @@ function StartThreadDialog({
             </DialogFooter>
           </form.Form>
         </form.AppForm>
+        {mentionDialog.dialog}
       </DialogContent>
     </Dialog>
   );

@@ -92,7 +92,7 @@ An image or file added to a Thread or Thread Response. Anyone who can read that 
 _Avoid_: Upload, document, adjunto
 
 **Shared Thread**:
-A Thread in a Public channel that is shared with a Staff member who isn't a member of that Channel. They can take part in that Thread as a member would, and get a Ping for each new Thread Response in it, but have no part in the Channel's other Threads. Starting a Thread without joining its Channel shares it with whoever started it.
+A Thread in a Public channel that is shared with a Staff member who isn't a member of that Channel. They can take part in that Thread as a member would, and get a Ping for each new Thread Response in it, but have no part in the Channel's other Threads. Starting a Thread without joining its Channel shares it with whoever started it, people can add themselves, and anyone taking part in the Thread can add others. Unsharing ends it.
 _Avoid_: Guest, follower, watcher, invited Thread
 
 **Resolved thread**:
@@ -104,7 +104,7 @@ When a Thread was last active: the later of when it was started and when its new
 _Avoid_: Last updated, last modified
 
 **Mention**:
-Naming a Staff member in a Thread or Thread Response with @ so that they always get a Ping. Only Staff members who can read the Thread can be mentioned.
+Naming a Staff member in a Thread or Thread Response with @ so that they always get a Ping. Only Staff members who can read the Thread can be mentioned. Mentioning someone who is in neither the Channel nor the Thread asks whether to add them to the Thread too.
 
 ## Attention
 

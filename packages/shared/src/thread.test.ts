@@ -19,6 +19,7 @@ describe('startThreadBody', () => {
       title: 'Broken heater',
       body,
       attachmentIds: [],
+      mentionChoices: { add: [], dontAdd: [] },
     });
   });
 

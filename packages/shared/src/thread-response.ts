@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { attachmentIds, type PostedAttachmentView, type RemovedAttachmentView } from './attachment';
 import type { ContentActions, EditedMark } from './edited';
-import type { MentionNames } from './mention';
+import { type MentionNames, mentionChoices } from './mention';
 import type { ReactionSummary } from './reaction';
 import { EMPTY_RICH_TEXT, extractBodyText, type RichTextDoc, richTextDoc } from './rich-text';
 import { type ThreadAuthor, threadParams } from './thread';
@@ -20,6 +20,7 @@ export const threadResponseBody = z.object({
     .refine((doc) => extractBodyText(doc).trim() !== '', EMPTY_MESSAGE),
   /** Pending Attachments the save attaches; an edit adds them to those already there. */
   attachmentIds,
+  mentionChoices,
 });
 export type ThreadResponseBody = z.input<typeof threadResponseBody>;
 

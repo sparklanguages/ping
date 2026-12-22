@@ -1,7 +1,9 @@
 // Calling the API. Each feature's api.ts wraps its typed hc calls in call(), inside its
 // query and mutation hooks; components never call hc or read a response themselves.
 // A failure becomes an ApiError carrying the server's envelope
-// ({ error: { code, message, issues? } }), so screens show the server's own message.
+// ({ error: { code, message, issues?, people? } }), so screens show the server's own message.
+
+import type { OutsidePerson } from '@ping/shared';
 
 export type FieldIssue = { path: string; message: string };
 
@@ -11,6 +13,10 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly issues: FieldIssue[] = [],
+    /** The server's code for what went wrong, for the few a screen answers itself. */
+    readonly code?: string,
+    /** Who a MENTION_OUTSIDE refusal asks about. */
+    readonly people: OutsidePerson[] = [],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -49,10 +55,10 @@ export async function callNoContent(send: () => Promise<ApiResponse<unknown>>): 
 async function toApiError(res: { status: number; json(): Promise<unknown> }): Promise<ApiError> {
   try {
     const { error } = (await res.json()) as {
-      error?: { message?: unknown; issues?: FieldIssue[] };
+      error?: { code?: string; message?: unknown; issues?: FieldIssue[]; people?: OutsidePerson[] };
     };
     if (typeof error?.message === 'string') {
-      return new ApiError(res.status, error.message, error.issues ?? []);
+      return new ApiError(res.status, error.message, error.issues ?? [], error.code, error.people);
     }
   } catch {
     // Not JSON: a bare 500, or a proxy's error page.

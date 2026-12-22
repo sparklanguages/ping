@@ -8,7 +8,7 @@ import {
 } from './attachment';
 import { channelParams } from './channel';
 import type { ContentActions, EditedMark } from './edited';
-import type { MentionNames } from './mention';
+import { type MentionNames, mentionChoices } from './mention';
 import type { ThreadPing } from './ping';
 import type { ReactionSummary } from './reaction';
 import { EMPTY_RICH_TEXT, type RichTextDoc, richTextDoc } from './rich-text';
@@ -28,6 +28,7 @@ const threadContent = {
   body: richTextDoc.default(EMPTY_RICH_TEXT),
   /** Pending Attachments the save attaches; an edit adds them to those already there. */
   attachmentIds,
+  mentionChoices,
 };
 
 /** POST /api/channels/:channelId/threads: start a Thread. */
@@ -172,6 +173,11 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
    * Resolved thread comes on top.
    */
   canAttachInEdit: boolean;
+  /**
+   * Whether the viewer may add a Mention when they edit something here. The lock on a
+   * Resolved thread comes on top.
+   */
+  canMentionInEdit: boolean;
   /** The viewer's open Ping on the Thread, or null. */
   ping: ThreadPing | null;
   /**
@@ -180,14 +186,36 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
    */
   canResolve: boolean;
   /**
-   * The viewer's own share, when the Thread is shared with them and it counts; null for
-   * everyone else, members included.
+   * Everyone the Thread is shared with now: the viewer first, then in the order they were
+   * added. Channel members and Deactivated people are left out, and nobody is listed in an
+   * Archived channel, where a share does nothing.
+   * Optional because an open tab can outlive its server: the release before this field
+   * doesn't send it, after a rollback or during a deploy.
    */
-  share: ThreadShare | null;
+  sharedWith?: ThreadShare[];
+  /** Whether the viewer may add other people to the Thread. */
+  canShare: boolean;
+  /** Whether the viewer can read the Thread but not take part, and may add themself. */
+  canAddSelf: boolean;
+  /**
+   * The active Staff members Mentioned in the Thread or its Thread Responses who are in
+   * neither the Channel nor the Thread now.
+   * Optional as `sharedWith` is.
+   */
+  outsideMentions?: string[];
 } & ContentActions;
 
-/** Who shared a Thread with someone, and when. The viewer's own ID when they started it. */
+/** Someone a Thread is shared with, who added them (themself, perhaps) and when. */
 export type ThreadShare = {
+  staffId: string;
+  name: string;
   sharedBy: { staffId: string; name: string };
   sharedAt: string;
+  /** Whether the viewer may remove them. */
+  canUnshare: boolean;
 };
+
+/** Routes under …/threads/:threadId/share/:staffId. */
+export const threadShareParams = threadParams.extend({
+  staffId: z.uuid({ error: 'That isn’t a Staff member.' }).toLowerCase(),
+});

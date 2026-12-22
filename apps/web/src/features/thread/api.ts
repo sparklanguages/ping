@@ -168,26 +168,68 @@ export function useSharedThreads(view: SharedThreadsView) {
 }
 
 /**
- * Stops the Thread being shared with the viewer. `onRemoved` runs before the refetch that
- * takes the control away. Refetches what shows it, or what they may do in it.
+ * Refetches what shows who a Thread is shared with, or what the viewer may do in it once that
+ * includes, or stops including, them.
  */
-export function useRemoveMe(
-  channelId: string,
-  threadId: string,
-  { onRemoved }: { onRemoved(): void },
-) {
+function useRefreshShares(channelId: string, threadId: string) {
   const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: sharedThreadKeys.all }),
+      queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) }),
+      queryClient.invalidateQueries({ queryKey: threadKeys.responses(channelId, threadId) }),
+      queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
+    ]);
+}
+
+/** Adds the viewer to the Thread, without joining its Channel. */
+export function useAddMe(channelId: string, threadId: string) {
   return useMutation({
     mutationFn: (): Promise<void> =>
-      callNoContent(() => threads[':threadId'].share.$delete({ param: { channelId, threadId } })),
+      callNoContent(() => threads[':threadId'].share.$put({ param: { channelId, threadId } })),
+    onSuccess: useRefreshShares(channelId, threadId),
+  });
+}
+
+/** Adds someone else to the Thread. `onAdded` runs before the refetch that shows them in it. */
+export function useAddToThread(
+  channelId: string,
+  threadId: string,
+  { onAdded }: { onAdded(): void },
+) {
+  const refresh = useRefreshShares(channelId, threadId);
+  return useMutation({
+    mutationFn: (staffId: string): Promise<void> =>
+      callNoContent(() =>
+        threads[':threadId'].share[':staffId'].$put({ param: { channelId, threadId, staffId } }),
+      ),
     onSuccess: () => {
-      onRemoved();
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: sharedThreadKeys.all }),
-        queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) }),
-        queryClient.invalidateQueries({ queryKey: threadKeys.responses(channelId, threadId) }),
-        queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
-      ]);
+      onAdded();
+      return refresh();
+    },
+  });
+}
+
+/**
+ * Stops the Thread being shared with someone, the viewer included. `onRemoved` runs before
+ * the refetch that takes their row away.
+ */
+export function useUnshare(
+  channelId: string,
+  threadId: string,
+  { onRemoved }: { onRemoved(staffId: string): void },
+) {
+  const refresh = useRefreshShares(channelId, threadId);
+  return useMutation({
+    mutationFn: (staffId: string): Promise<void> =>
+      callNoContent(() =>
+        threads[':threadId'].share[':staffId'].$delete({
+          param: { channelId, threadId, staffId },
+        }),
+      ),
+    onSuccess: (_data, staffId) => {
+      onRemoved(staffId);
+      return refresh();
     },
   });
 }

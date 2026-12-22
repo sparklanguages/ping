@@ -7,6 +7,7 @@ import {
   THREAD_PAGE_SIZE,
   type ThreadListView,
   type ThreadPage,
+  type ThreadShare,
   type ThreadView,
   toEditedMark,
 } from '@ping/shared';
@@ -21,7 +22,13 @@ import {
   queueThreadFiles,
   removedAttachmentsSql,
 } from '../../db/attachment';
-import { type MentionPlan, mentionNamesSql, planMentions, saveMentions } from '../../db/mention';
+import {
+  type MentionPlan,
+  mentionNamesSql,
+  outsideMentionsSql,
+  planMentions,
+  saveMentions,
+} from '../../db/mention';
 import { acknowledgeOwnPing, postThreadResponse } from '../../db/post-thread-response';
 import type { AuditEventKind } from '../../db/schema';
 import { threadPreviewSql, threadRowColumns, toThreadRow } from '../../db/thread-row';
@@ -31,6 +38,7 @@ import {
   canAttachInEdit,
   withRemoveActions,
 } from '../../permissions/attachment';
+import { canMentionInEdit } from '../../permissions/mention';
 import { canReact } from '../../permissions/reaction';
 import {
   canDeleteThread,
@@ -41,7 +49,11 @@ import {
   type ThreadShareState,
 } from '../../permissions/thread';
 import { canSendThreadResponse } from '../../permissions/thread-response';
-import { isSharedWithActor } from '../../permissions/thread-share';
+import {
+  canAddSelfToThread,
+  canShareThread,
+  canUnshareThread,
+} from '../../permissions/thread-share';
 
 const {
   attachment,
@@ -106,20 +118,6 @@ export async function startThread(
 }
 
 /**
- * Shares a Thread the actor is starting in a Public channel they aren't in with them, so
- * they can take part in it (ADR 0014). Before the Ping fan-out, which needs it.
- */
-export async function shareWithStarter(
-  { tx, actor }: ActorTx,
-  channelId: string,
-  threadId: string,
-): Promise<void> {
-  await tx
-    .insert(threadShare)
-    .values({ threadId, channelId, staffId: actor.staffId, sharedBy: actor.staffId });
-}
-
-/**
  * Who saving this description newly Mentions, checked against the Thread's Mention rows
  * (none while it's being started).
  */
@@ -129,7 +127,8 @@ export function planThreadMentions(
   threadId: string | undefined,
   body: RichTextDoc,
 ): Promise<MentionPlan> {
-  return planMentions(tx, channelId, threadId === undefined ? undefined : { threadId }, body);
+  const post = threadId === undefined ? undefined : { threadId };
+  return planMentions(tx, { channelId, threadId }, post, body);
 }
 
 /** Rebuilds the Thread's Mention rows from a save, after the Thread itself is written. */
@@ -238,15 +237,71 @@ const resolver = alias(user, 'resolver');
 const sharer = alias(user, 'sharer');
 
 /**
+ * Everyone the Thread is shared with, as the Thread view shows them: the actor first, then in
+ * the order they were added, without Channel members and Deactivated people.
+ */
+async function listSharedWith(
+  { tx, actor }: ActorTx,
+  access: ResolveAccess,
+  target: { threadId: string; authorId: string | null },
+): Promise<ThreadShare[]> {
+  // A share does nothing in a Private or an Archived channel.
+  if (access.visibility !== 'public' || access.isArchived) return [];
+  const rows = await tx
+    .select({
+      staffId: threadShare.staffId,
+      name: user.name,
+      sharedById: threadShare.sharedBy,
+      sharedByName: sharer.name,
+      sharedAt: threadShare.sharedAt,
+    })
+    .from(threadShare)
+    .innerJoin(staffMember, eq(staffMember.id, threadShare.staffId))
+    .innerJoin(user, eq(user.id, threadShare.staffId))
+    .innerJoin(sharer, eq(sharer.id, threadShare.sharedBy))
+    .leftJoin(
+      channelMember,
+      and(
+        eq(channelMember.channelId, threadShare.channelId),
+        eq(channelMember.staffId, threadShare.staffId),
+      ),
+    )
+    .where(
+      and(
+        eq(threadShare.threadId, target.threadId),
+        isNull(staffMember.deactivatedAt),
+        isNull(channelMember.staffId),
+      ),
+    )
+    .orderBy(
+      desc(sql`${threadShare.staffId} = ${actor.staffId}::uuid`),
+      asc(threadShare.sharedAt),
+      asc(user.name),
+      asc(threadShare.staffId),
+    );
+  return rows.map(({ sharedById, sharedByName, sharedAt, ...person }) => ({
+    ...person,
+    sharedBy: { staffId: sharedById, name: sharedByName },
+    sharedAt: sharedAt.toISOString(),
+    canUnshare: canUnshareThread(actor, access, {
+      staffId: person.staffId,
+      sharedBy: sharedById,
+      threadAuthorId: target.authorId,
+    }).allow,
+  }));
+}
+
+/**
  * One Thread in the Channel, with what the actor may do with it, or undefined when it's
  * missing, hidden or in another Channel.
  */
 export async function findThread(
-  { tx, actor }: ActorTx,
+  ctx: ActorTx,
   access: ResolveAccess,
   channelId: string,
   threadId: string,
 ): Promise<ThreadView | undefined> {
+  const { tx, actor } = ctx;
   const [row] = await tx
     .select({
       ...threadRowColumns(actor.staffId),
@@ -259,9 +314,7 @@ export async function findThread(
       editedBy: thread.editedBy,
       editorName: editor.name,
       resolvedByName: resolver.name,
-      sharedAt: threadShare.sharedAt,
-      sharedById: threadShare.sharedBy,
-      sharedByName: sharer.name,
+      outsideMentions: outsideMentionsSql(thread.id),
       pingFirstAt: sql<Date | null>`(
         select ${ping.firstAt} from ${ping}
          where ${ping.threadId} = ${thread.id} and ${ping.staffId} = ${actor.staffId}::uuid)`,
@@ -271,11 +324,6 @@ export async function findThread(
     .leftJoin(user, eq(user.id, thread.authorId))
     .leftJoin(editor, eq(editor.id, thread.editedBy))
     .leftJoin(resolver, eq(resolver.id, thread.resolvedBy))
-    .leftJoin(
-      threadShare,
-      and(eq(threadShare.threadId, thread.id), eq(threadShare.staffId, actor.staffId)),
-    )
-    .leftJoin(sharer, eq(sharer.id, threadShare.sharedBy))
     .where(and(eq(thread.id, threadId), eq(thread.channelId, channelId)));
   if (!row) return undefined;
   const {
@@ -285,9 +333,7 @@ export async function findThread(
     editedBy,
     editorName,
     resolvedByName,
-    sharedAt,
-    sharedById,
-    sharedByName,
+    outsideMentions,
     pingFirstAt,
     attachments,
     removedAttachments,
@@ -296,8 +342,6 @@ export async function findThread(
   const authorship = { authorId: rest.authorId };
   const isResolved = rest.resolvedAt !== null;
   const { isShared } = rest;
-  // A share that does nothing now, such as a member's from before they joined, isn't shown.
-  const shareCounts = isSharedWithActor(access, { isShared }) && !access.isArchived;
   return {
     ...toThreadRow({ ...rest, attachments }, canReact(actor, access, { isShared }).allow),
     attachments: withRemoveActions(actor, access, attachments),
@@ -311,18 +355,16 @@ export async function findThread(
     canRespondOnceReopened:
       isResolved && canSendThreadResponse(actor, access, { isResolved: false, isShared }).allow,
     canAttachInEdit: canAttachInEdit(actor, access, { isShared }).allow,
+    canMentionInEdit: canMentionInEdit(actor, access, { isShared }).allow,
     ping:
       rest.pingCount > 0 && pingFirstAt
         ? { count: rest.pingCount, firstAt: new Date(pingFirstAt).toISOString() }
         : null,
     canResolve: canResolveThread(actor, access, { ...authorship, isShared }).allow,
-    share:
-      shareCounts && sharedAt && sharedById
-        ? {
-            sharedBy: { staffId: sharedById, name: sharedByName ?? '' },
-            sharedAt: sharedAt.toISOString(),
-          }
-        : null,
+    sharedWith: await listSharedWith(ctx, access, { threadId, authorId: rest.authorId }),
+    canShare: canShareThread(actor, access, { isShared }).allow,
+    canAddSelf: !access.isMember && !isShared && canAddSelfToThread(actor, access).allow,
+    outsideMentions,
     canEdit: canEditThread(actor, access, authorship).allow,
     canDelete: canDeleteThread(actor, access, authorship).allow,
   };

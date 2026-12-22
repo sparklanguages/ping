@@ -13,7 +13,7 @@ import {
 import { and, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Tx } from './index';
-import { channelMember, mention, staffMember, threadResponse, user } from './schema';
+import { channelMember, mention, staffMember, threadResponse, threadShare, user } from './schema';
 
 /** A Thread or a Thread Response: the post a Mention is in. */
 export type MentionPost = { threadId: string } | { threadResponseId: string };
@@ -23,20 +23,24 @@ const onPost = (post: MentionPost) =>
     ? eq(mention.threadId, post.threadId)
     : eq(mention.threadResponseId, post.threadResponseId);
 
-/** Each newly Mentioned person, as the permissions module needs them, by Staff ID. */
-type MentionedPeople = Map<string, { state: StaffState; isMember: boolean }>;
+/** Each newly Mentioned person, as a save needs them, by Staff ID. */
+type MentionedPeople = Map<
+  string,
+  { name: string; state: StaffState; isMember: boolean; isShared: boolean }
+>;
 
 /** What a save will change, and who it newly Mentions, for the permissions module. */
 export type MentionPlan = { changes: MentionChanges; people: MentionedPeople };
 
 /**
  * Compares the body's Mention nodes with the post's Mention rows (none for a new post) and
- * looks up everyone it newly Mentions: their state and whether they're in the Channel. A
- * Staff ID with no Staff member behind it is left out of `people`.
+ * looks up everyone it newly Mentions: their name and state, whether they're in the Channel,
+ * and whether the Thread (undefined while it's being started) is shared with them. A Staff ID
+ * with no Staff member behind it is left out of `people`.
  */
 export async function planMentions(
   tx: Tx,
-  channelId: string,
+  where: { channelId: string; threadId: string | undefined },
   post: MentionPost | undefined,
   body: RichTextDoc,
 ): Promise<MentionPlan> {
@@ -50,16 +54,24 @@ export async function planMentions(
   const rows = await tx
     .select({
       staffId: staffMember.id,
+      name: user.name,
       state: sql<StaffState>`case
         when ${staffMember.deactivatedAt} is not null then 'deactivated'
         when ${staffMember.joinedAt} is null then 'invited'
         else 'active' end`,
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
+      isShared: where.threadId
+        ? sql<boolean>`exists (
+            select 1 from ${threadShare}
+             where ${threadShare.threadId} = ${where.threadId}
+               and ${threadShare.staffId} = ${staffMember.id})`
+        : sql<boolean>`false`,
     })
     .from(staffMember)
+    .innerJoin(user, eq(user.id, staffMember.id))
     .leftJoin(
       channelMember,
-      and(eq(channelMember.staffId, staffMember.id), eq(channelMember.channelId, channelId)),
+      and(eq(channelMember.staffId, staffMember.id), eq(channelMember.channelId, where.channelId)),
     )
     .where(inArray(staffMember.id, changes.added));
   return { changes, people: new Map(rows.map(({ staffId, ...rest }) => [staffId, rest])) };
@@ -111,4 +123,26 @@ export function mentionsYouSql(threadId: SQL | AnyPgColumn, actorId: string): SQ
       left join ${threadResponse} on ${threadResponse.id} = ${mention.threadResponseId}
      where ${mention.staffId} = ${actorId}::uuid
        and (${mention.threadId} = ${threadId} or ${threadResponse.threadId} = ${threadId}))`;
+}
+
+/**
+ * The active Staff members Mentioned in the Thread or its Thread Responses who are in neither
+ * the Channel nor the Thread now, as JSON. Deleting a Thread Response takes its Mentions.
+ */
+export function outsideMentionsSql(threadId: AnyPgColumn): SQL<string[]> {
+  return sql<string[]>`coalesce((
+    select jsonb_agg(distinct ${mention.staffId})
+      from ${mention}
+      join ${staffMember} mentioned on mentioned.id = ${mention.staffId}
+      left join ${threadResponse} on ${threadResponse.id} = ${mention.threadResponseId}
+     where (${mention.threadId} = ${threadId} or ${threadResponse.threadId} = ${threadId})
+       and mentioned.deactivated_at is null
+       and not exists (
+         select 1 from ${channelMember} present
+          where present.channel_id = ${mention.channelId}
+            and present.staff_id = ${mention.staffId})
+       and not exists (
+         select 1 from ${threadShare} added
+          where added.thread_id = ${threadId} and added.staff_id = ${mention.staffId})
+    ), '[]'::jsonb)`;
 }

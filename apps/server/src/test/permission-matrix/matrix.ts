@@ -64,6 +64,8 @@ export type MatrixRow = {
   thread?: true | 'resolved';
   /** Shares the row's Thread (which needs `thread`) with the actor, member or not. */
   shared?: true;
+  /** Shares the row's Thread (which needs `thread`) with the target, by a fresh member. */
+  targetShared?: true;
   /** The row's Channel's "Who can resolve threads?" setting; `any_member` when unset. */
   resolvePolicy?: ResolvePolicy;
   /**
@@ -231,6 +233,10 @@ const placesChannel =
     if (CHANNEL_ROLE[actor]) return { allow: true, status: 204 };
     return { allow: false, status: channel === 'private' ? 404 : 403 };
   };
+
+/** The choice a save makes for the row's target, when they're in neither Channel nor Thread. */
+const dontAdd = (ctx: RowContext) => ({ mentionChoices: { add: [], dontAdd: [ctx.target?.id] } });
+const add = (ctx: RowContext) => ({ mentionChoices: { add: [ctx.target?.id], dontAdd: [] } });
 
 const isChannelAdmin = (actor: ActorKind) => CHANNEL_ROLE[actor] === 'channelAdmin';
 const CHANNEL_KINDS = ['public', 'private', 'archived'] as const;
@@ -1324,6 +1330,96 @@ export const MATRIX: MatrixRow[] = [
     ];
   }),
 
+  // Sharing a Thread (#133). Anyone adds themself to a Public channel's Thread; whoever can
+  // respond there adds active Staff members. A Private channel's Threads aren't shared
+  // (#221), and nothing about it changes in an Archived one. Resolved threads are no different.
+  ...CHANNEL_KINDS.flatMap((channel) => {
+    const where = `in a ${CHANNEL_KIND_NAME[channel]} channel`;
+    const route = 'PUT /api/channels/:channelId/threads/:threadId/share/:staffId';
+    const addTarget = (ctx: RowContext) => ({
+      path: `${threadPath(ctx)}/share/${ctx.target?.id}`,
+      method: 'PUT',
+    });
+    const isPublic = channel === 'public';
+    return [
+      ...([true, 'resolved'] as const).flatMap((thread) => {
+        const what = `${thread === true ? 'a Thread' : 'a Resolved thread'} ${where}`;
+        return [
+          ...rowsFor(
+            {
+              route: 'PUT /api/channels/:channelId/threads/:threadId/share',
+              action: `add themself to ${what}`,
+              channel,
+              thread,
+              request: (ctx) => ({ path: `${threadPath(ctx)}/share`, method: 'PUT' }),
+            },
+            membershipChange(channel, 204, () => isPublic),
+          ),
+          ...rowsFor(
+            {
+              route,
+              action: `add someone to ${what}`,
+              channel,
+              thread,
+              target: 'active',
+              request: addTarget,
+            },
+            membershipChange(channel, 204, (actor) => isPublic && CHANNEL_ROLE[actor] !== null),
+          ),
+          ...rowsFor(
+            {
+              route,
+              action: `add someone to ${what} that is shared with them`,
+              channel,
+              thread,
+              shared: true,
+              target: 'active',
+              request: addTarget,
+            },
+            membershipChange(channel, 204, () => isPublic),
+          ),
+        ];
+      }),
+      ...(['invited', 'deactivated'] as const).flatMap((target) =>
+        rowsFor(
+          {
+            route,
+            action: `add ${target === 'invited' ? 'an Invited' : 'a Deactivated'} person to a Thread ${where}`,
+            channel,
+            thread: true,
+            target,
+            request: addTarget,
+          },
+          membershipChange(channel, 204, () => false),
+        ),
+      ),
+      // Who started it (the author actor), Channel admins and company Admins. Who added them,
+      // and the person themself, are in the shared-thread route tests.
+      ...([true, 'resolved'] as const).flatMap((thread) =>
+        rowsFor(
+          {
+            route: 'DELETE /api/channels/:channelId/threads/:threadId/share/:staffId',
+            action: `remove someone a member added to ${thread === true ? 'a Thread' : 'a Resolved thread'} ${where}`,
+            channel,
+            thread,
+            target: 'active',
+            targetShared: true,
+            request: (ctx) => ({
+              path: `${threadPath(ctx)}/share/${ctx.target?.id}`,
+              method: 'DELETE',
+            }),
+          },
+          membershipChange(
+            channel,
+            204,
+            (actor) =>
+              actor === 'author' || ADMINS.has(actor) || CHANNEL_ROLE[actor] === 'channelAdmin',
+          ),
+        ),
+      ),
+    ];
+  }),
+
   // The Shared Threads screen and its count: everyone lists their own.
   ...rowsFor(
     {
@@ -1691,7 +1787,11 @@ export const MATRIX: MatrixRow[] = [
         request: (ctx) => ({
           path: `/api/channels/${ctx.channel?.id}/threads`,
           method: 'POST',
-          body: { title: 'Heater broken in room 2', body: mentionDoc(ctx.target?.id) },
+          body: {
+            title: 'Heater broken in room 2',
+            body: mentionDoc(ctx.target?.id),
+            ...dontAdd(ctx),
+          },
         }),
       },
       membershipChange(channel, 201, () => true),
@@ -1720,7 +1820,11 @@ export const MATRIX: MatrixRow[] = [
       request: (ctx) => ({
         path: `/api/channels/${ctx.channel?.id}/threads`,
         method: 'POST',
-        body: { title: 'Heater broken in room 2', body: mentionDoc(ctx.target?.id) },
+        body: {
+          title: 'Heater broken in room 2',
+          body: mentionDoc(ctx.target?.id),
+          ...dontAdd(ctx),
+        },
       }),
     },
     membershipChange('private', 201, () => false),
@@ -1736,7 +1840,11 @@ export const MATRIX: MatrixRow[] = [
         request: (ctx) => ({
           path: `/api/channels/${ctx.channel?.id}/threads`,
           method: 'POST',
-          body: { title: 'Heater broken in room 2', body: mentionDoc(ctx.target?.id) },
+          body: {
+            title: 'Heater broken in room 2',
+            body: mentionDoc(ctx.target?.id),
+            ...dontAdd(ctx),
+          },
         }),
       },
       hiddenUnlessMember,
@@ -1771,7 +1879,7 @@ export const MATRIX: MatrixRow[] = [
         request: (ctx) => ({
           path: `${threadPath(ctx)}/responses`,
           method: 'POST',
-          body: { body: mentionDoc(ctx.target?.id) },
+          body: { body: mentionDoc(ctx.target?.id), ...dontAdd(ctx) },
         }),
       },
       membershipChange(
@@ -1793,7 +1901,7 @@ export const MATRIX: MatrixRow[] = [
         request: (ctx) => ({
           path: `${threadPath(ctx)}/responses/${ctx.response?.id}`,
           method: 'PATCH',
-          body: { body: mentionDoc(ctx.target?.id) },
+          body: { body: mentionDoc(ctx.target?.id), ...dontAdd(ctx) },
         }),
       },
       (actor) => {
@@ -1813,7 +1921,11 @@ export const MATRIX: MatrixRow[] = [
         request: (ctx) => ({
           path: threadPath(ctx),
           method: 'PATCH',
-          body: { title: 'Heater broken in room 2', body: mentionDoc(ctx.target?.id) },
+          body: {
+            title: 'Heater broken in room 2',
+            body: mentionDoc(ctx.target?.id),
+            ...dontAdd(ctx),
+          },
         }),
       },
       (actor) => {
@@ -1822,6 +1934,79 @@ export const MATRIX: MatrixRow[] = [
       },
     ),
   ),
+
+  // Choosing Add for them in the same save adds them to the Thread. It takes nothing beyond
+  // the save itself, for company Admins editing someone else's post too (#133).
+  ...CHANNEL_KINDS.flatMap((channel) => {
+    const where = `and add a non-member of a ${CHANNEL_KIND_NAME[channel]} channel`;
+    const base = { channel, target: 'active' } as const;
+    /** Private: nobody outside can be Mentioned at all. */
+    const unlessPrivate =
+      (expectFor: (actor: ActorKind) => MatrixRow['expect']) => (actor: ActorKind) => {
+        const expected = expectFor(actor);
+        return channel === 'private' && expected.allow
+          ? ({ allow: false, status: 403 } as const)
+          : expected;
+      };
+    return [
+      ...rowsFor(
+        {
+          ...base,
+          route: 'POST /api/channels/:channelId/threads',
+          action: `start a Thread ${where}`,
+          request: (ctx) => ({
+            path: `/api/channels/${ctx.channel?.id}/threads`,
+            method: 'POST',
+            body: { title: 'Heater', body: mentionDoc(ctx.target?.id), ...add(ctx) },
+          }),
+        },
+        unlessPrivate(membershipChange(channel, 201, () => true)),
+      ),
+      ...rowsFor(
+        {
+          ...base,
+          route: 'POST /api/channels/:channelId/threads/:threadId/responses',
+          action: `send a Thread Response ${where}`,
+          thread: true,
+          request: (ctx) => ({
+            path: `${threadPath(ctx)}/responses`,
+            method: 'POST',
+            body: { body: mentionDoc(ctx.target?.id), ...add(ctx) },
+          }),
+        },
+        unlessPrivate(membershipChange(channel, 201, (actor) => CHANNEL_ROLE[actor] !== null)),
+      ),
+      ...rowsFor(
+        {
+          ...base,
+          route: 'PATCH /api/channels/:channelId/threads/:threadId/responses/:threadResponseId',
+          action: `edit a Thread Response ${where}`,
+          thread: true,
+          response: true,
+          request: (ctx) => ({
+            path: `${threadPath(ctx)}/responses/${ctx.response?.id}`,
+            method: 'PATCH',
+            body: { body: mentionDoc(ctx.target?.id), ...add(ctx) },
+          }),
+        },
+        unlessPrivate(contentChange(channel, 'edit', 200)),
+      ),
+      ...rowsFor(
+        {
+          ...base,
+          route: 'PATCH /api/channels/:channelId/threads/:threadId',
+          action: `edit a Thread ${where}`,
+          thread: true,
+          request: (ctx) => ({
+            path: threadPath(ctx),
+            method: 'PATCH',
+            body: { title: 'Heater', body: mentionDoc(ctx.target?.id), ...add(ctx) },
+          }),
+        },
+        unlessPrivate(contentChange(channel, 'edit', 200)),
+      ),
+    ];
+  }),
 
   // Add an Attachment while writing: anyone who can read the Channel, because they may
   // start a Thread there. Nobody in an Archived channel.

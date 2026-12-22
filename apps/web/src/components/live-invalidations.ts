@@ -26,6 +26,8 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
         threadKeys.list(event.channelId),
         threadKeys.detailsIn(event.channelId),
         threadKeys.responsesIn(event.channelId),
+        // Who is a member decides who can be added to a Thread instead.
+        threadKeys.mentionCandidates(event.channelId),
       ];
     case 'membership.changed':
       // Left or removed: the Channel may now be hidden, wherever it shows. Leaving a Private

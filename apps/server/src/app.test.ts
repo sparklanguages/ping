@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { createAuth } from './auth';
 import { createDatabase } from './db';
-import { ForbiddenError, NotFoundError, ValidationError } from './lib/errors';
+import { ForbiddenError, MentionOutsideError, NotFoundError, ValidationError } from './lib/errors';
 import { createStorage } from './lib/storage/storage';
 import { offlineAuthEmailServices, offlineInviteServices } from './test/test-app';
 
@@ -464,6 +464,20 @@ describe('errors', () => {
         code: 'validation',
         message: 'Give the Channel a name.',
         issues: [{ path: 'name', message: 'Give the Channel a name.' }],
+      },
+    });
+  });
+
+  it('lists the people an outside Mention needs a choice for', async () => {
+    const people = [{ staffId: '00000000-0000-4000-8000-0000000000a1', name: 'Pablo Serra' }];
+    const { app } = appThatThrows(new MentionOutsideError(people));
+    const res = await app.request('/api/test-only/throw');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: {
+        code: 'mention_outside',
+        message: 'Pablo Serra isn’t in this Channel or Thread. Choose whether to add them.',
+        people,
       },
     });
   });

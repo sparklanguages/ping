@@ -18,11 +18,16 @@ import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
 import { lockChannelMembership } from '../../db/lock-channel-membership';
 import { lockThread } from '../../db/lock-thread';
+import { addShares } from '../../db/thread-share';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import { requireCanAttach, requireCanAttachInEdit } from '../../permissions/attachment';
-import { requireCanMentionEach } from '../../permissions/mention';
+import {
+  outsidePeopleToAdd,
+  requireCanMentionEach,
+  requireCanMentionInEdit,
+} from '../../permissions/mention';
 import {
   requireCanAddInEdit,
   requireCanDeleteThread,
@@ -47,7 +52,6 @@ import {
   postResolveChangeResponse,
   saveThreadMentions,
   setThreadResolved,
-  shareWithStarter,
   startThread,
 } from './queries';
 
@@ -134,8 +138,8 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
           const input = c.req.valid('json');
           const started = await withActorTx(c, async (ctx) => {
             let found = await findThreadChannel(ctx, channelId);
-            if (found && !found.isMember) {
-              // Read again under the lock, so the Thread isn't shared with them while the
+            if (found && (!found.isMember || input.mentionChoices.add.length > 0)) {
+              // Read again under the lock, so the Thread isn't shared with anyone while the
               // Channel turns Private.
               await lockChannelMembership(ctx.tx, channelId);
               found = await findThreadChannel(ctx, channelId);
@@ -145,21 +149,26 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
             const mentions = await planThreadMentions(ctx, channelId, undefined, input.body);
             requireCanMentionEach(ctx.actor, found, mentions);
             requireCanAttach(await planThreadAttachments(ctx, undefined, input.attachmentIds));
+            const me = ctx.actor.staffId;
+            const toAdd = outsidePeopleToAdd(mentions, me, input.mentionChoices);
             const id = await startThread(ctx, channelId, input);
-            if (!found.isMember) await shareWithStarter(ctx, channelId, id);
+            const where = { channelId, threadId: id };
+            // Someone who isn't a member can take part in the Thread they start (ADR 0014).
+            const own = await addShares(ctx.tx, me, where, found.isMember ? [] : [me]);
+            const added = await addShares(ctx.tx, me, where, toAdd);
             await saveThreadMentions(ctx, channelId, id, mentions);
             await attachToThread(ctx, channelId, id, input.attachmentIds);
             // Every other member, and everyone Mentioned.
             await fanOutPings(ctx.tx, { threadId: id });
             const view = await findThread(ctx, found, channelId, id);
-            return view && { view, sharedWith: found.isMember ? null : ctx.actor.staffId };
+            return view && { view, sharedWith: [...own, ...added] };
           });
           // Just started, in the same transaction, by someone who can read it: it can't be hidden.
           if (!started) throw new Error('A started Thread did not read back');
           const { view, sharedWith } = started;
           publish({ kind: 'thread.created', channelId, threadId: view.id });
           publish({ kind: 'ping.changed', channelId, threadId: view.id });
-          if (sharedWith) publish({ kind: 'share.changed', staffId: sharedWith });
+          for (const staffId of sharedWith) publish({ kind: 'share.changed', staffId });
           return c.json(view, 201);
         },
       )
@@ -190,27 +199,38 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
           const { channelId, threadId } = c.req.valid('param');
           const input = c.req.valid('json');
           const edited = await withActorTx(c, async (ctx) => {
+            // Locked before reading who may do what, so nobody is added to the Thread while
+            // the Channel turns Private, or by someone just unshared.
+            if (input.mentionChoices.add.length > 0) {
+              await lockChannelMembership(ctx.tx, channelId);
+            }
+            const state = await lockThread(ctx.tx, threadId);
             const channel = await findThreadChannel(ctx, channelId);
             if (!channel) throw new NotFoundError();
             requireCanReadThreads(ctx.actor, channel);
             const authorship = await findThreadAuthorship(ctx, channelId, threadId);
-            if (!authorship) throw new NotFoundError();
+            if (!state || !authorship) throw new NotFoundError();
             requireCanEditThread(ctx.actor, channel, authorship);
-            const state = await lockThread(ctx.tx, threadId);
-            if (!state) throw new NotFoundError();
             const mentions = await planThreadMentions(ctx, channelId, threadId, input.body);
             requireCanAddInEdit(state, {
               mentions: mentions.changes.added.length,
               attachments: input.attachmentIds.length,
             });
+            if (mentions.changes.added.length > 0) {
+              requireCanMentionInEdit(ctx.actor, channel, authorship);
+            }
             requireCanMentionEach(ctx.actor, channel, mentions);
             if (input.attachmentIds.length > 0) {
               requireCanAttachInEdit(ctx.actor, channel, authorship);
             }
             requireCanAttach(await planThreadAttachments(ctx, threadId, input.attachmentIds));
+            const me = ctx.actor.staffId;
+            const toAdd = outsidePeopleToAdd(mentions, me, input.mentionChoices);
             await editThread(ctx, threadId, input);
             await saveThreadMentions(ctx, channelId, threadId, mentions);
             await attachToThread(ctx, channelId, threadId, input.attachmentIds);
+            // After the edit, which is what lets an Admin outside the Thread add people.
+            const added = await addShares(ctx.tx, me, { channelId, threadId }, toAdd);
             // An edit Pings only the newly Mentioned.
             const pinged = await fanOutPings(ctx.tx, { threadId });
             await auditAdminChange(ctx, 'admin_edited_thread', {
@@ -218,11 +238,12 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
               authorId: authorship.authorId,
             });
             const view = await findThread(ctx, channel, channelId, threadId);
-            return view && { view, pinged };
+            return view && { view, pinged, added };
           });
           if (!edited) throw new Error('An edited Thread did not read back');
           publish({ kind: 'thread.changed', channelId, threadId });
           if (edited.pinged > 0) publish({ kind: 'ping.changed', channelId, threadId });
+          for (const staffId of edited.added) publish({ kind: 'share.changed', staffId });
           return c.json(edited.view);
         },
       )

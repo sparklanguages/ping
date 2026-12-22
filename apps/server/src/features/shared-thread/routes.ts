@@ -4,25 +4,34 @@
 //
 // - sharedThreadRoutes, mounted at /api/shared-threads: the Shared Threads screen and its
 //   count.
-// - shareRoutes, mounted at /api/channels/:channelId/threads/:threadId/share: the actor's
-//   own share, which they can remove. Starting a Thread without being a member adds it
-//   (features/thread/routes.ts).
-import { listSharedThreadsQuery, threadParams } from '@ping/shared';
+// - shareRoutes, mounted at /api/channels/:channelId/threads/:threadId/share: who the Thread
+//   is shared with. Starting a Thread without being a member, and Mentioning someone outside
+//   it, add people too (features/thread and features/thread-response).
+import { listSharedThreadsQuery, threadParams, threadShareParams } from '@ping/shared';
 import { Hono } from 'hono';
 import type { Auth } from '../../auth';
-import { createWithActorTx, signedIn } from '../../auth/actor';
+import { type ActorTx, createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
+import { lockChannelMembership } from '../../db/lock-channel-membership';
+import { lockThread } from '../../db/lock-thread';
+import { addShares } from '../../db/thread-share';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import {
+  requireCanAddSelfToThread,
+  requireCanAddToThread,
   requireCanListSharedWithSelf,
   requireCanRemoveSelfFromThread,
+  requireCanUnshareThread,
 } from '../../permissions/thread-share';
+import { pingNewlyShared } from '../../system-actions';
 import {
+  findPersonToAdd,
+  findSharedBy,
   findSharedChannel,
   listSharedThreads,
-  removeOwnShare,
+  removeShare,
   summariseSharedThreads,
 } from './queries';
 
@@ -55,24 +64,98 @@ export function sharedThreadRoutes({ auth, database }: Options) {
   );
 }
 
-/** Stop a Thread being shared with yourself. */
+/** Who a Thread is shared with: add or remove yourself, or someone else. */
 export function shareRoutes({ auth, database }: Options) {
   const withActorTx = createWithActorTx(database);
 
+  /** Tells everyone reading the Thread, and the person themself, wherever they are. */
+  function publishShare(
+    { channelId, threadId }: { channelId: string; threadId: string },
+    staffId: string,
+  ) {
+    publish({ kind: 'thread.changed', channelId, threadId });
+    publish({ kind: 'share.changed', staffId });
+  }
+
+  /**
+   * The Thread, read under both locks: the Channel's, so nobody is added while it turns
+   * Private, then the Thread's, so nobody posts after being unshared or is added by someone
+   * just unshared.
+   */
+  async function lockedAccess(
+    ctx: ActorTx,
+    { channelId, threadId }: { channelId: string; threadId: string },
+  ) {
+    await lockChannelMembership(ctx.tx, channelId);
+    await lockThread(ctx.tx, threadId);
+    const access = await findSharedChannel(ctx, channelId, threadId);
+    if (!access) throw new NotFoundError();
+    return access;
+  }
+
   return (
     new Hono()
-      // Leaves any open Ping alone. Removing yourself again changes nothing.
-      .delete('/', signedIn(auth), validate('param', threadParams), async (c) => {
-        const { channelId, threadId } = c.req.valid('param');
-        const staffId = await withActorTx(c, async (ctx) => {
-          const access = await findSharedChannel(ctx, channelId, threadId);
-          if (!access) throw new NotFoundError();
-          requireCanRemoveSelfFromThread(ctx.actor, access);
-          await removeOwnShare(ctx, threadId);
-          return ctx.actor.staffId;
+      // Add yourself, which Pings nobody. It changes nothing for a member, or someone it's
+      // shared with already.
+      .put('/', signedIn(auth), validate('param', threadParams), async (c) => {
+        const where = c.req.valid('param');
+        const added = await withActorTx(c, async (ctx) => {
+          const access = await lockedAccess(ctx, where);
+          requireCanAddSelfToThread(ctx.actor, access);
+          if (access.isMember) return [];
+          return addShares(ctx.tx, ctx.actor.staffId, where, [ctx.actor.staffId]);
         });
-        // Only they see who it's shared with now, so only their own sessions need telling.
-        publish({ kind: 'share.changed', staffId });
+        for (const staffId of added) publishShare(where, staffId);
+        return c.body(null, 204);
+      })
+
+      // Remove yourself. Leaves any open Ping alone. Doing it again changes nothing.
+      .delete('/', signedIn(auth), validate('param', threadParams), async (c) => {
+        const where = c.req.valid('param');
+        const removed = await withActorTx(c, async (ctx) => {
+          const access = await lockedAccess(ctx, where);
+          requireCanRemoveSelfFromThread(ctx.actor, access);
+          const { staffId } = ctx.actor;
+          return (await removeShare(ctx, where.threadId, staffId)) ? staffId : undefined;
+        });
+        if (removed) publishShare(where, removed);
+        return c.body(null, 204);
+      })
+
+      // Add someone else, which Pings them once. It changes nothing, and Pings nobody, when
+      // they're a member or it's shared with them already.
+      .put('/:staffId', signedIn(auth), validate('param', threadShareParams), async (c) => {
+        const { staffId, ...where } = c.req.valid('param');
+        const added = await withActorTx(c, async (ctx) => {
+          const access = await lockedAccess(ctx, where);
+          const target = await findPersonToAdd(ctx, where.channelId, staffId);
+          requireCanAddToThread(ctx.actor, access, access, target);
+          if (target.isMember) return false;
+          const shared = await addShares(ctx.tx, ctx.actor.staffId, where, [staffId]);
+          if (shared.length === 0) return false;
+          await pingNewlyShared(ctx.tx, where.threadId);
+          return true;
+        });
+        if (added) {
+          publishShare(where, staffId);
+          publish({ kind: 'ping.changed', ...where });
+        }
+        return c.body(null, 204);
+      })
+
+      // Unshare it with someone. Leaves any open Ping of theirs alone.
+      .delete('/:staffId', signedIn(auth), validate('param', threadShareParams), async (c) => {
+        const { staffId, ...where } = c.req.valid('param');
+        const removed = await withActorTx(c, async (ctx) => {
+          const access = await lockedAccess(ctx, where);
+          requireCanUnshareThread(ctx.actor, access, {
+            staffId,
+            sharedBy: await findSharedBy(ctx, where.threadId, staffId),
+            threadAuthorId: access.threadAuthorId,
+          });
+          return removeShare(ctx, where.threadId, staffId);
+        });
+        if (removed) publishShare(where, staffId);
         return c.body(null, 204);
       })
   );

@@ -20,17 +20,25 @@ import {
 } from '#/components/ui/dialog';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
+import { controlId } from '../../lib/form-issues';
 import { useAddAttachment, useEditThread } from './api';
+import { useMentionDialog } from './MentionDialog';
 import { useEditAdditions } from './use-edit-additions';
 
+const FORM_ID = 'edit-thread';
+
 /** Edit a Thread's title and description. Only the latest text is kept. */
-export function EditThreadDialog({ thread, onClose }: { thread: ThreadView; onClose(): void }) {
+export function EditThreadDialog({
+  thread,
+  channelName,
+  onClose,
+}: {
+  thread: ThreadView;
+  channelName: string | undefined;
+  onClose(): void;
+}) {
   const edit = useEditThread(thread.channelId, thread.id);
-  const additions = useEditAdditions(
-    thread.channelId,
-    { isResolved: thread.resolvedAt !== null, canAttachInEdit: thread.canAttachInEdit },
-    thread.mentionNames,
-  );
+  const additions = useEditAdditions(thread, thread.mentionNames);
   const addAttachment = useAddAttachment(thread.channelId);
   const attaching = useAttachingCount();
   // A failure no field explains: the network, or a refusal.
@@ -42,8 +50,13 @@ export function EditThreadDialog({ thread, onClose }: { thread: ThreadView; onCl
     body: withCurrentMentionNames(thread.body, thread.mentionNames),
     attachmentIds: [],
   }));
+  const mentionDialog = useMentionDialog({
+    channelName,
+    verb: 'save',
+    editorId: controlId(FORM_ID, 'body'),
+  });
   const form = useAppForm({
-    formId: 'edit-thread',
+    formId: FORM_ID,
     defaultValues,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: editThreadBody },
@@ -54,8 +67,11 @@ export function EditThreadDialog({ thread, onClose }: { thread: ThreadView; onCl
         return;
       }
       try {
-        await edit.mutateAsync(editThreadBody.parse(value));
-        onClose();
+        const body = editThreadBody.parse(value);
+        const saved = await mentionDialog.save((mentionChoices) =>
+          edit.mutateAsync({ ...body, mentionChoices }),
+        );
+        if (saved) onClose();
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
         if (!showServerIssues(formApi, error.issues)) setFormError(error.message);
@@ -107,6 +123,7 @@ export function EditThreadDialog({ thread, onClose }: { thread: ThreadView; onCl
             </DialogFooter>
           </form.Form>
         </form.AppForm>
+        {mentionDialog.dialog}
       </DialogContent>
     </Dialog>
   );
