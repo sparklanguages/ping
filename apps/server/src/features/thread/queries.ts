@@ -252,6 +252,7 @@ export async function findThread(
     ...rest
   } = row;
   const authorship = { authorId: rest.authorId };
+  const isResolved = rest.resolvedAt !== null;
   return {
     ...toThreadRow({ ...rest, attachments }, canReact(actor, access).allow),
     attachments: withRemoveActions(actor, access, attachments),
@@ -261,7 +262,9 @@ export async function findThread(
     mentionNames,
     edited: toEditedMark({ authorId: rest.authorId, editedAt, editedBy, editorName }),
     resolvedByName: rest.resolvedAt ? resolvedByName : null,
-    canRespond: canSendThreadResponse(actor, access).allow,
+    canRespond: canSendThreadResponse(actor, access, { isResolved }).allow,
+    canRespondOnceReopened:
+      isResolved && canSendThreadResponse(actor, access, { isResolved: false }).allow,
     ping:
       rest.pingCount > 0 && pingFirstAt
         ? { count: rest.pingCount, firstAt: new Date(pingFirstAt).toISOString() }

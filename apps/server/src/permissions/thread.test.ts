@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Actor } from './actor';
 import { allow, deny } from './decision';
 import {
+  canAddInEdit,
   canDeleteThread,
   canEditThread,
   canReadThreads,
@@ -257,5 +258,30 @@ describe('canDeleteThread', () => {
     expect(canDeleteThread(admin, channel('private', false), bySomeoneElse)).toEqual(
       deny({ kind: 'hidden' }),
     );
+  });
+});
+
+// From "Lock Resolved threads" (#242).
+describe('canAddInEdit', () => {
+  it.each([
+    ['new Mentions and Attachments on an open Thread', false, { mentions: 1, attachments: 2 }],
+    ['an edit to the text alone on a Resolved thread', true, { mentions: 0, attachments: 0 }],
+  ])('allows %s', (_name, isResolved, added) => {
+    expect(canAddInEdit({ isResolved }, added)).toEqual(allow());
+  });
+
+  it.each([
+    [
+      'a new Mention',
+      { mentions: 1, attachments: 0 },
+      'This Thread is Resolved, so an edit can’t add a Mention. Remove it, or reopen the Thread first.',
+    ],
+    [
+      'a new Attachment',
+      { mentions: 0, attachments: 1 },
+      'This Thread is Resolved, so an edit can’t add an Attachment. Remove it, or reopen the Thread first.',
+    ],
+  ])('refuses %s on a Resolved thread', (_name, added, message) => {
+    expect(canAddInEdit({ isResolved: true }, added)).toEqual(deny({ kind: 'refused', message }));
   });
 });

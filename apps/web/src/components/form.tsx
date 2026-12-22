@@ -242,11 +242,14 @@ function AttachmentsField({
   add,
   onAddingChange,
   alreadyAttached,
+  onHold,
 }: {
   add: AddAttachment;
   onAddingChange(count: number): void;
   /** When editing, how many Attachments the post already has. */
   alreadyAttached?: number;
+  /** The composer is put away for now, keeping its files. */
+  onHold?: boolean;
 }) {
   const { controlProps, fieldProps, errorNode, change } = useFieldWiring<string[]>();
   return (
@@ -257,6 +260,7 @@ function AttachmentsField({
         onAddingChange={onAddingChange}
         alreadyAttached={alreadyAttached}
         describedBy={controlProps['aria-describedby']}
+        onHold={onHold}
       />
       {errorNode}
     </Field>

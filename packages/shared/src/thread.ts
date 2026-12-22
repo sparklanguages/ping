@@ -157,8 +157,13 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
   edited: EditedMark | null;
   /** The current name of whoever resolved the Thread, or null while it's open. */
   resolvedByName: string | null;
-  /** Whether the viewer may send a Thread Response here. */
+  /** Whether the viewer may send a Thread Response here now. */
   canRespond: boolean;
+  /**
+   * Whether only the Thread being Resolved stops the viewer sending one, so reopening it
+   * would let them. False while it's open.
+   */
+  canRespondOnceReopened: boolean;
   /** The viewer's open Ping on the Thread, or null. */
   ping: ThreadPing | null;
   /**

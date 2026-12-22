@@ -69,7 +69,7 @@ The **Members** tab lists members, marks Channel admins, and shows Deactivated m
 - The mode is kept in this browser, like the width: while expanded, every Thread opens expanded, whether from the feed, a Ping, Saved, search or a link. A new browser starts with the side panel. The URL is the same in both modes. A phone has no Expand, since the Thread already fills the screen.
 - Its header starts with the Channel, as plain text: `# Front desk`, with a lock after the name for a Private channel. On a phone, the way back to the Channel takes its place. Then the Acknowledge buttons (mark read, react, Save) and, on an open Thread, Resolve when allowed.
 - Resolve opens a dialog, "Resolve this Thread?", which says resolving closes it for everyone and Pings everyone following it. It has an optional "Why is it resolved?" field. Confirming resolves the Thread and posts the "Resolved by <name>" Thread Response.
-- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with the time in the long format, and Reopen when allowed. Reopen happens at once and posts "Reopened by <name>". Above the composer, a note says a Thread Response won't reopen it.
+- A Resolved thread shows a strip under the header: "Resolved by <name> · <time>", with the time in the long format, and Reopen when allowed. Reopen happens at once and posts "Reopened by <name>". In the composer's place, a note says "This Thread is Resolved. Reopen it to respond.", with Reopen. A member who isn't allowed to reopen it sees who resolved it instead, so they know who to ask.
 - Then the Thread itself, its title led by its number (`#7`) in muted text one step smaller than the title, its Thread Responses (each byline in the long format, so the order and timing of answers is clear), a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom.
 - Opening a Thread never clears its Ping.
 - **The "N new" divider** sits above the Thread Responses from the moment your Ping began, and N counts the Thread Responses under it.
@@ -105,6 +105,8 @@ A long title is cut after one line, or two on a phone, and shows in full on hove
 
 - A TipTap editor with the allowed formatting only: headings, bold, italic, underline, strikethrough, inline code, code blocks, bullet and numbered lists, blockquotes, links, Mentions (@) and emoji.
 - A new Thread has a title and a description.
+- On a Resolved thread the composer gives way to a note (see [Thread view](#thread-view)). Anything being written when the Thread was resolved is kept, and is there again once it's reopened. A send that arrives just after the Thread was resolved is refused, the note says it wasn't sent, and nothing written is lost. Focus moves from the composer to the note. A file that waited more than 24 hours to be sent has been swept, so once the Thread is reopened it says to attach it again.
+- An edit opened on a Resolved thread has no Attach files, and @ offers only the people already Mentioned.
 - Attachments can be added while writing, with upload progress shown before sending. Images show inline previews and other files show as chips.
 
 ### Admin screens

@@ -16,12 +16,14 @@ import { Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
+import { lockThread } from '../../db/lock-thread';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import { requireCanAttach } from '../../permissions/attachment';
 import { requireCanMentionEach } from '../../permissions/mention';
 import {
+  requireCanAddInEdit,
   requireCanDeleteThread,
   requireCanEditThread,
   requireCanReadThreads,
@@ -164,7 +166,8 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
       })
 
       // Edit a Thread's title and description: its author, or a company Admin in a
-      // Channel they can read. Latest activity doesn't move.
+      // Channel they can read. Latest activity doesn't move. On a Resolved thread it adds no
+      // Mention or Attachment.
       .patch(
         '/:threadId',
         signedIn(auth),
@@ -180,7 +183,13 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
             const authorship = await findThreadAuthorship(ctx, channelId, threadId);
             if (!authorship) throw new NotFoundError();
             requireCanEditThread(ctx.actor, channel, authorship);
+            const state = await lockThread(ctx.tx, threadId);
+            if (!state) throw new NotFoundError();
             const mentions = await planThreadMentions(ctx, channelId, threadId, input.body);
+            requireCanAddInEdit(state, {
+              mentions: mentions.changes.added.length,
+              attachments: input.attachmentIds.length,
+            });
             requireCanMentionEach(ctx.actor, channel, mentions);
             requireCanAttach(await planThreadAttachments(ctx, threadId, input.attachmentIds));
             await editThread(ctx, threadId, input);

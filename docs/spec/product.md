@@ -142,6 +142,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 - Channel admins can't edit other people's content.
 - Edits are marked "edited". When the editor isn't the author, the mark reads "edited by <name>".
 - Only the latest text is kept. There is no edit history.
+- On a Resolved thread, an edit can change the text but can't add a Mention or an Attachment, company Admins included. Those already there stay.
 
 ### Deleting
 
@@ -170,7 +171,11 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 - Nobody resolves a Thread silently, since Staff can mistake Resolve for something that affects only them. Resolve asks first, in a dialog that says it closes the Thread for everyone and that everyone following it gets a Ping. The dialog has an optional reason. There is no other way to resolve, and no Channel setting changes this.
 - Resolving posts a Thread Response by whoever resolved it: "Resolved by <name>: <reason>", or "Resolved by <name>." with no reason. Reopen asks nothing and posts "Reopened by <name>". Each is an ordinary Thread Response: it Pings like any other, moves Latest activity, Acknowledges its author's own Ping, and its author can edit it, prefix and all.
 - Resolving a Resolved thread, or reopening an open one, changes nothing and posts nothing.
-- Staff can still post Thread Responses on a Resolved thread. A Thread Response doesn't reopen it; only Reopen does.
+- A Resolved thread is locked: nobody can send a Thread Response in it until it's reopened, company Admins included. The same goes for System threads. The "Resolved by" and "Reopened by" Thread Responses are the only ones Ping still posts.
+- Still allowed on a Resolved thread: reacting (which Pings as usual), Saving, marking read, editing and deleting as on an open Thread, and removing Attachments. An edit can't add anything new to the conversation (see [Editing](#editing)).
+- If a Thread is resolved while someone is writing in it, their text is kept as a draft and comes back when it's reopened.
+
+Source for the lock: [#242](https://github.com/sparklanguages/ping/issues/242).
 
 ### System threads
 

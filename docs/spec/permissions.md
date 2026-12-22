@@ -51,12 +51,13 @@ Terms used below:
 | Action | Who |
 | --- | --- |
 | Start a Thread | Member |
-| Send a Thread Response, react | Member |
-| Mention someone | Whoever is posting; only Staff members who can read the Thread can be Mentioned |
+| Send a Thread Response | Member, on an open Thread; nobody on a Resolved thread, Admins included |
+| React | Member, on a Resolved thread too |
+| Mention someone | Whoever is posting; only Staff members who can read the Thread can be Mentioned. An edit on a Resolved thread can't add one |
 | Edit a Thread or Thread Response | Its author; Admin in a Channel they can read |
 | Delete a Thread or Thread Response ✱ (Admin only) | Its author; Admin in a Channel they can read |
 | Resolve, reopen | Any member, or only the author and Channel admins, per the Channel's setting |
-| Upload an Attachment | Whoever is posting, within the fixed limits |
+| Upload an Attachment | Whoever is posting, within the fixed limits. An edit on a Resolved thread can't add one |
 | Download an Attachment ✱ | Anyone who can read the Thread |
 | Remove an Attachment ✱ | Its uploader; Channel admin of that Channel; Admin in a Channel they can read |
 | Respond as a System thread's author | Nobody |
