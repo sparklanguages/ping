@@ -21,7 +21,7 @@ type User = { id: string; name: string; email: string };
 
 /**
  * The avatar on the right of the top bar: who's signed in, any items passed as children
- * (the profile, the Admin screens), the theme, and sign-out.
+ * (User settings, the Admin screens), the theme, and sign-out.
  */
 export function AvatarMenu({ user, children }: { user: User; children?: ReactNode }) {
   const theme = useThemeChoice();

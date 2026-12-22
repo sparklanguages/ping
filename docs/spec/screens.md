@@ -12,7 +12,7 @@ Product principles behind the layout: clearing Pings and working through Saved o
 - A button on the left hides or shows the sidebar (also ⌘B or Ctrl+B, except while typing in a text field).
 - The Ping logo (the mark and "Ping") is a link to Home, `/`. The Staging badge beside it is not part of the link.
 - The search bar sits in the centre (see [Search](#search)).
-- The Staff member's avatar sits on the right. It opens their profile (display name and email), the theme (System, Light or Dark, kept in this browser), sign-out, and for Admins the Admin screens.
+- The Staff member's avatar sits on the right. It opens a menu with [User settings](#user-settings), the theme (System, Light or Dark, kept in this browser), sign-out, and for Admins the Admin screens.
 
 The main area is a white panel inset on the dark chrome, with rounded corners. `DESIGN.md` has the visual system.
 
@@ -120,12 +120,21 @@ There's no preview, author, Thread number, reactions or Acknowledge button. Titl
 - An edit opened on a Resolved thread has no Attach files, and @ offers only the people already Mentioned.
 - Attachments can be added while writing, with upload progress shown before sending. Images show inline previews and other files show as chips.
 
+### User settings
+
+A page at `/settings`, reached from **User settings** in the avatar menu, where each Staff member changes their own settings. It has two sections:
+
+- **Profile:** the display name, with **Save name**. "Saved." shows beside the button, and the new name shows in the top bar at once.
+- **Email:** the current email, and a field for a new one with **Send link**. The email changes only when the link sent to the new address is opened; until then the page says where the link went and which email still signs in.
+
+The theme stays in the avatar menu, where it switches in one click. On a phone, the page's bar starts with a link back to Channels, as on the Staff members screen.
+
 ### Admin screens
 
 Reached from the avatar menu, for Admins only:
 
 - **Staff members:** everyone with their role and state. Invited people show Resend and Cancel (and "Expired, Resend" or "Email not sent, Resend" when those apply). Actions: invite, change role, Deactivate, reactivate, and change a Member's email.
-  - An active Staff member's **Manage** menu holds Make Admin or Make Member, Change email… and Deactivate…. On an Admin's row, Change email is disabled, with the tooltip "Admins change their own email from their profile."
+  - An active Staff member's **Manage** menu holds Make Admin or Make Member, Change email… and Deactivate…. On an Admin's row, Change email is disabled, with the tooltip "Admins change their own email in User settings."
   - A Deactivated Staff member's **Manage** menu holds Reactivate and a disabled Change email, with the tooltip "You can't change a Deactivated Staff member's email. Reactivate them first."
   - **Change email…** opens a dialog with the Member's current email, a field for the new one and the line "Only do this after you've talked to [name]." Sending shows the toast "Link sent to [new address]. Their email changes when they open it." The row shows no pending state.
 

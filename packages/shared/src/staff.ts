@@ -61,7 +61,7 @@ export type ChangeEmailBody = z.input<typeof changeEmailBody>;
  * members screen's tooltips on its disabled Change email.
  */
 export const STAFF_EMAIL_MESSAGES = {
-  adminTarget: 'Admins change their own email from their profile.',
+  adminTarget: 'Admins change their own email in User settings.',
   deactivatedTarget: 'You can’t change a Deactivated Staff member’s email. Reactivate them first.',
 } as const;
 

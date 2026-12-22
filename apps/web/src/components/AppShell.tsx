@@ -7,12 +7,12 @@ import {
   BookmarkIcon,
   CompassIcon,
   PlusIcon,
-  UserPenIcon,
+  SettingsIcon,
   UsersIcon,
   UsersRoundIcon,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { DropdownMenuItem, DropdownMenuLinkItem } from '#/components/ui/dropdown-menu';
+import { DropdownMenuLinkItem } from '#/components/ui/dropdown-menu';
 import {
   Sidebar,
   SidebarContent,
@@ -31,7 +31,6 @@ import { TopBarSearch } from '../features/search/TopBarSearch';
 import { useSections } from '../features/section/api';
 import { NewSectionButton, SidebarSections } from '../features/section/SidebarSections';
 import { useCurrentStaffMember } from '../features/staff/api';
-import { ProfileDialog } from '../features/staff/ProfileDialog';
 import { usePingSummary, useSharedThreadSummary } from '../features/thread/api';
 import { authClient } from '../lib/auth-client';
 import { AvatarMenu } from './AvatarMenu';
@@ -39,23 +38,22 @@ import { ShellFrame, TopBarFrame, TopBarLogo, Wordmark } from './ShellFrame';
 import { ChannelListSkeleton } from './ShellSkeleton';
 
 export function AppShell() {
-  const { data: session, refetch: refetchSession } = authClient.useSession();
+  const { data: session } = authClient.useSession();
   // Only to hide the Admin screens' link; the server decides who may use them.
   const me = useCurrentStaffMember();
   const navigate = useNavigate();
   const isHome = useRouterState({ select: (state) => state.location.pathname === '/' });
   const [creating, setCreating] = useState(false);
-  const [editingProfile, setEditingProfile] = useState(false);
 
   return (
     <ShellFrame>
       <TopBar>
         {session ? (
           <AvatarMenu user={session.user}>
-            <DropdownMenuItem onClick={() => setEditingProfile(true)}>
-              <UserPenIcon aria-hidden="true" />
-              Edit profile
-            </DropdownMenuItem>
+            <DropdownMenuLinkItem render={<Link to="/settings" />}>
+              <SettingsIcon aria-hidden="true" />
+              User settings
+            </DropdownMenuLinkItem>
             {me.data?.role === 'admin' ? (
               <DropdownMenuLinkItem render={<Link to="/staff" />}>
                 <UsersIcon aria-hidden="true" />
@@ -83,13 +81,6 @@ export function AppShell() {
             setCreating(false);
             void navigate({ to: '/channels/$channelId', params: { channelId: channel.id } });
           }}
-        />
-      ) : null}
-      {editingProfile && session ? (
-        <ProfileDialog
-          me={session.user}
-          onNameChanged={() => void refetchSession()}
-          onClose={() => setEditingProfile(false)}
         />
       ) : null}
     </ShellFrame>

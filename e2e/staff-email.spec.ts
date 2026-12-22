@@ -96,7 +96,7 @@ test('an Admin changes a Member’s email: the link changes it, and the Member s
   ).toBeVisible();
   await openManage(page, name);
   await page.getByRole('menuitem', { name: 'Change email' }).hover();
-  await expect(page.getByText('Admins change their own email from their profile.')).toBeVisible();
+  await expect(page.getByText('Admins change their own email in User settings.')).toBeVisible();
 });
 
 test('a Deactivated Staff member’s menu says to reactivate them before changing their email', async ({

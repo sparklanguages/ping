@@ -38,6 +38,10 @@ describe('routes', () => {
     expect(await resolve('/shared')).toMatchObject({ notFound: false, routeId: '/shared' });
   });
 
+  it('reads the User settings path', async () => {
+    expect(await resolve('/settings')).toMatchObject({ notFound: false, routeId: '/settings' });
+  });
+
   it('reads a Channel path', async () => {
     expect(await resolve(`/channels/${id}`)).toMatchObject({
       notFound: false,
