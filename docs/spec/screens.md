@@ -167,7 +167,7 @@ Reached from the avatar menu, for Admins only:
 - **All results**, or Enter, opens the search screen (`/search?q=…`) as a new history entry. **Only in #channel** opens it with In set to that Channel, on the Threads tab, with Status All. **Search Public channels too** opens it with Scope set to My Channels + Public. Otherwise Scope and Sort start from their defaults.
 - Browser Back, or the × on the screen, returns to the Channel or Thread you came from (Home when there is none). Typing keeps the chips. Typing, tabs and chips on the screen replace the history entry, and on the screen itself the search bar edits its text in place, with no dialog.
 - Filter chips: **Scope** (My Channels by default, My Channels + Public), **In: #channel** (suggested when you came from a Channel), **From: person**, and **Status** (All by default, Open, Resolved). **Sort** (Best match by default, Newest first) sits beside them.
-- When no Channels or no Threads match under My Channels, a **Search Public channels too** button below the message widens the Scope. It isn't offered while In is set, which searches its Channel whatever the Scope.
+- When no Channels or no Threads match under My Channels, a **Search Public channels too** button below the message widens the Scope. For Threads it isn't offered while In is set, which searches its Channel whatever the Scope.
 - Results have **All**, **Channels** and **Threads** tabs. A Thread result shows its number before its title, muted, as a Thread row does. Searching by number isn't supported. Archived channels carry an "Archived" badge. Opening a Thread Response match scrolls to that Thread Response.
 
 The rules behind search are in [product.md](product.md#search).

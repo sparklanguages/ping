@@ -458,7 +458,6 @@ describe('Search', () => {
       const { threads } = await asWider(await createStaffMember());
       const first = await threads({ q: word });
       expect(idsOf(first)).toEqual(ids.slice(0, THREAD_PAGE_SIZE));
-      expect(first.nextCursor).toBe(ids[THREAD_PAGE_SIZE - 1]);
       const second = await threads({ q: word, after: first.nextCursor ?? '' });
       expect(idsOf(second)).toEqual(ids.slice(THREAD_PAGE_SIZE));
       expect(second.nextCursor).toBeNull();
@@ -480,7 +479,6 @@ describe('Search', () => {
       const { threads } = await asWider(await createStaffMember());
       const first = await threads({ q: word, limit: '5' });
       expect(idsOf(first)).toEqual(ids.slice(0, 5));
-      expect(first.nextCursor).toBe(ids[4]);
       const second = await threads({ q: word, limit: '5', after: first.nextCursor ?? '' });
       expect(idsOf(second)).toEqual(ids.slice(5));
       expect(second.nextCursor).toBeNull();
@@ -656,14 +654,32 @@ describe('Search', () => {
       const second = await insertThread({ ...where, latestActivityAt: at(2) });
       const { threads } = await as(author);
       const query = { q: word, status: 'open', limit: '1' };
-      expect((await threads(query)).nextCursor).toBe(first.id);
+      const page = await threads(query);
+      expect(idsOf(page)).toEqual([first.id]);
       await asOwner((sql) =>
         sql('update thread set resolved_at = now(), resolved_by = $2 where id = $1', [
           first.id,
           author.id,
         ]),
       );
-      expect(idsOf(await threads({ ...query, after: first.id }))).toEqual([second.id]);
+      expect(idsOf(await threads({ ...query, after: page.nextCursor ?? '' }))).toEqual([second.id]);
+    });
+
+    it('by Best match, loads the next page after a Thread that was since edited or deleted', async () => {
+      const word = unique();
+      const { author, channel } = await publicChannel();
+      const where = { channelId: channel.id, authorId: author.id, title: word };
+      const first = await insertThread({ ...where, latestActivityAt: at(1) });
+      const second = await insertThread({ ...where, latestActivityAt: at(2) });
+      const { threads } = await as(author);
+      const query = { q: word, limit: '1' };
+      const page = await threads(query);
+      expect(idsOf(page)).toEqual([first.id]);
+      const next = async () => idsOf(await threads({ ...query, after: page.nextCursor ?? '' }));
+      await asOwner((sql) => sql(`update thread set title = 'Moved' where id = $1`, [first.id]));
+      expect(await next()).toEqual([second.id]);
+      await asOwner((sql) => sql('delete from thread where id = $1', [first.id]));
+      expect(await next()).toEqual([second.id]);
     });
 
     it('counts a Channel’s name for more than its description', async () => {

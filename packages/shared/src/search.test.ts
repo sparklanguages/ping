@@ -42,12 +42,31 @@ describe('searchThreadsQuery', () => {
       status: 'resolved',
       scope: 'my_channels_and_public',
       sort: 'newest_first',
-      after: CHANNEL,
+      after: { threadId: CHANNEL },
       limit: 50,
     });
   });
 
+  it('takes a Best match cursor, which carries the Thread’s place', () => {
+    const after = `${CHANNEL}_0.6079271_1797976460911123`;
+    expect(searchThreadsQuery.parse({ q: 'rota', after }).after).toEqual({
+      threadId: CHANNEL,
+      place: { rank: '0.6079271', latestActivityMicros: '1797976460911123' },
+    });
+  });
+
   it.each([
+    [
+      'a cursor with a rank too big to read',
+      { q: 'rota', after: `${CHANNEL}_1e39_1` },
+      'That isn’t a Thread.',
+    ],
+    ['a bad cursor', { q: 'rota', after: 'nope' }, 'That isn’t a Thread.'],
+    [
+      'a cursor with a garbled place',
+      { q: 'rota', after: `${CHANNEL}_high_now` },
+      'That isn’t a Thread.',
+    ],
     ['no text', {}, 'Type something to search for.'],
     ['only spaces', { q: '   ' }, 'Type something to search for.'],
     ['too much text', { q: 'a'.repeat(201) }, 'Keep the search to 200 characters or fewer.'],

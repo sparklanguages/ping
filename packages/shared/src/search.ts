@@ -55,9 +55,29 @@ const searchPageSize = z.coerce
   .max(THREAD_PAGE_SIZE, pageSizeMessage)
   .default(THREAD_PAGE_SIZE);
 
+/** A Thread ID, then maybe a rank and a time, both within what Postgres can read back. */
+const CURSOR =
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(_[0-9](\.[0-9]{1,9})?(e-[0-3]?[0-9])?_[0-9]{1,17})?$/i;
+
+/**
+ * Where the page before ended: its last Thread's ID. Under Best match it also carries that
+ * Thread's place (its rank, and its Latest activity in microseconds), so the next page is
+ * right even when the Thread has since been edited or deleted.
+ */
+const searchCursor = z
+  .string()
+  .regex(CURSOR, 'That isn’t a Thread.')
+  .transform((cursor) => {
+    const [threadId = '', rank, latestActivityMicros] = cursor.split('_');
+    return {
+      threadId,
+      ...(rank && latestActivityMicros ? { place: { rank, latestActivityMicros } } : {}),
+    };
+  });
+
 /**
  * GET /api/search/threads: Threads whose title, description or a Thread Response match,
- * narrowed by the chips. In overrides Scope. `after` is the last Thread of the page before, for Load more;
+ * narrowed by the chips. In overrides Scope. `after` is the `nextCursor` of the page before, for Load more;
  * `limit` is the page's size.
  */
 export const searchThreadsQuery = z.object({
@@ -67,7 +87,7 @@ export const searchThreadsQuery = z.object({
   status: searchStatus.default('all'),
   scope: searchScope.default('my_channels'),
   sort: searchSort.default('best_match'),
-  after: z.uuid({ error: 'That isn’t a Thread.' }).optional(),
+  after: searchCursor.optional(),
   limit: searchPageSize,
 });
 

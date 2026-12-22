@@ -1,10 +1,9 @@
 // The search feature's queries (product.md › Search). Each takes the request's ActorTx from
 // withActorTx, so row-level security applies to every one, and is the only thing deciding
 // reach: Public channels and the Private channels the actor is in, Admins included. Scope
-// only narrows that. Matching
-// uses the generated `search` vectors and their GIN indexes, which leave out Mentions, so a
-// person's name never matches; deleted Thread Responses are left out by hand, and deleted
-// Threads are gone.
+// only narrows that. Matching uses the generated `search` vectors and their GIN indexes,
+// which leave out Mentions, so a person's name never matches; deleted Thread Responses are
+// left out by hand, and deleted Threads are gone.
 import type {
   ChannelSearchResult,
   SearchChannelsQuery,
@@ -18,7 +17,7 @@ import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzl
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import { threadRowColumns, toThreadRow } from '../../db/thread-row';
-import { isSharedSql } from '../../db/thread-share';
+import { isSharedSql, shareCountsInChannelSql } from '../../db/thread-share';
 import type { ChannelAccess } from '../../permissions/channel';
 import type { SearchTerms } from './search-terms';
 import { MATCH_START, MATCH_STOP, toSnippet } from './snippet';
@@ -55,8 +54,7 @@ const isMemberSql = (actorId: string) => sql`${channel.id} in (
  * (permissions/thread-share.ts), and not in an Archived channel, as on the Shared Threads
  * screen.
  */
-const isSharedNowSql = (actorId: string) =>
-  and(isSharedSql(actorId), eq(channel.visibility, 'public'), isNull(channel.archivedAt));
+const isSharedNowSql = (actorId: string) => and(isSharedSql(actorId), shareCountsInChannelSql());
 
 /**
  * The Channel In names, as the permissions module needs it. Undefined when it's missing or
@@ -147,8 +145,8 @@ type ResponseHit = {
  * Latest activity alone (ties by Thread ID). A Thread's rank is the best of its own text's
  * and its matching Thread Responses'. From narrows the match, and so the rank, to what that
  * person wrote. A Thread's own match is the one shown; otherwise the result carries its
- * best-matching Thread Response. `after` is the last Thread of the page before, and `limit`
- * the page's size.
+ * best-matching Thread Response. `after` is where the page before ended, and `limit` the
+ * page's size.
  */
 export async function searchThreads(
   { tx, actor }: ActorTx,
@@ -176,19 +174,21 @@ export async function searchThreads(
      where ${responseMatches}
      order by ts_rank(r.search, ${q}) desc, r.created_at desc, r.id desc
      limit 1) end`;
-  // 0, never null, for a Thread that no longer matches: it may still be the cursor.
-  const rank = sql`coalesce(greatest(
+  const rank = sql`greatest(
     case when ${threadMatches} then ts_rank(${thread.search}, ${q}) end,
-    (select max(ts_rank(r.search, ${q})) from ${threadResponse} r where ${responseMatches})), 0)`;
-  const position =
-    search.sort === 'best_match'
-      ? [rank, thread.latestActivityAt, thread.id]
-      : [thread.latestActivityAt, thread.id];
-  // The cursor's own position, read again. Its `thread` is the subquery's, not the outer one.
-  const beyond = search.after
-    ? sql`(${sql.join(position, sql`, `)}) < (
-        select ${sql.join(position, sql`, `)} from ${thread} where ${thread.id} = ${search.after})`
-    : undefined;
+    (select max(ts_rank(r.search, ${q})) from ${threadResponse} r where ${responseMatches}))`;
+  const byBestMatch = search.sort === 'best_match';
+  const position = byBestMatch
+    ? [rank, thread.latestActivityAt, thread.id]
+    : [thread.latestActivityAt, thread.id];
+  // Best match's cursor carries its place. Otherwise the cursor Thread's position is read
+  // again: that subquery's `thread` is its own, not the outer one.
+  const startAfter =
+    byBestMatch && search.after?.place
+      ? placeSql(search.after.threadId, search.after.place)
+      : sql`(select ${sql.join(position, sql`, `)} from ${thread}
+              where ${thread.id} = ${search.after?.threadId})`;
+  const beyond = search.after ? sql`(${sql.join(position, sql`, `)}) < ${startAfter}` : undefined;
   const inScope =
     search.scope === 'my_channels' && !search.in
       ? or(isMemberSql(actor.staffId), isSharedNowSql(actor.staffId))
@@ -200,6 +200,9 @@ export async function searchThreads(
       channelIsArchived: sql<boolean>`${channel.archivedAt} is not null`,
       response: responseHit,
       headline: headlineSql(thread.bodyText, search.query),
+      // Read as text, so neither loses precision on its way into the cursor.
+      rank: byBestMatch ? sql<string>`${rank}::text` : sql<null>`null`,
+      latestActivityMicros: sql<string>`(extract(epoch from ${thread.latestActivityAt}) * 1000000)::bigint::text`,
     })
     .from(thread)
     .innerJoin(channel, eq(channel.id, thread.channelId))
@@ -217,8 +220,11 @@ export async function searchThreads(
     .orderBy(...position.map((part) => desc(part)))
     .limit(search.limit + 1);
   const page = rows.slice(0, search.limit);
+  const last = rows.length > search.limit ? page.at(-1) : undefined;
   return {
-    threads: page.map(({ channelName, channelIsArchived, response, headline, ...columns }) => {
+    threads: page.map((found) => {
+      const { channelName, channelIsArchived, response, headline, ...rest } = found;
+      const { rank: _rank, latestActivityMicros: _micros, ...columns } = rest;
       // toThreadRow writes a System thread's title and folds the author as every Thread
       // list does. Reactions aren't shown on a search result, so whether the actor may react
       // is moot.
@@ -244,9 +250,19 @@ export async function searchThreads(
         snippet: toSnippet(response ? response.headline : headline),
       };
     }),
-    nextCursor: rows.length > search.limit ? (page.at(-1)?.id ?? null) : null,
+    nextCursor: last
+      ? [last.id, ...(last.rank === null ? [] : [last.rank, last.latestActivityMicros])].join('_')
+      : null,
   };
 }
+
+type CursorPlace = NonNullable<NonNullable<SearchThreadsQuery['after']>['place']>;
+
+/** The place a Best match cursor carries, as a row to compare a Thread's position with. */
+const placeSql = (threadId: string, { rank, latestActivityMicros }: CursorPlace) =>
+  sql`(${rank}::real,
+       'epoch'::timestamptz + ${latestActivityMicros}::bigint * interval '1 microsecond',
+       ${threadId}::uuid)`;
 
 function toAuthor(hit: ResponseHit): ThreadAuthor {
   return { staffId: hit.authorId, name: hit.authorName, isDeactivated: hit.authorDeactivated };
