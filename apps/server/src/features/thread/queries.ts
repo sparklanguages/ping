@@ -26,7 +26,11 @@ import { acknowledgeOwnPing, postThreadResponse } from '../../db/post-thread-res
 import type { AuditEventKind } from '../../db/schema';
 import { threadPreviewSql, threadRowColumns, toThreadRow } from '../../db/thread-row';
 import { isSharedSql } from '../../db/thread-share';
-import { type AttachRequest, withRemoveActions } from '../../permissions/attachment';
+import {
+  type AttachRequest,
+  canAttachInEdit,
+  withRemoveActions,
+} from '../../permissions/attachment';
 import { canReact } from '../../permissions/reaction';
 import {
   canDeleteThread,
@@ -306,6 +310,7 @@ export async function findThread(
     canRespond: canSendThreadResponse(actor, access, { isResolved, isShared }).allow,
     canRespondOnceReopened:
       isResolved && canSendThreadResponse(actor, access, { isResolved: false, isShared }).allow,
+    canAttachInEdit: canAttachInEdit(actor, access, { isShared }).allow,
     ping:
       rest.pingCount > 0 && pingFirstAt
         ? { count: rest.pingCount, firstAt: new Date(pingFirstAt).toISOString() }

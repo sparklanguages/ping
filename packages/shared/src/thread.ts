@@ -167,6 +167,11 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
    * would let them. False while it's open.
    */
   canRespondOnceReopened: boolean;
+  /**
+   * Whether the viewer may add Attachments when they edit something here. The lock on a
+   * Resolved thread comes on top.
+   */
+  canAttachInEdit: boolean;
   /** The viewer's open Ping on the Thread, or null. */
   ping: ThreadPing | null;
   /**

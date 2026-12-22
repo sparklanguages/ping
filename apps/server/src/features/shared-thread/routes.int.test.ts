@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   asOwner,
   createStaffMember,
+  insertAttachment,
   insertChannel,
   insertThread,
   insertThreadShare,
@@ -218,6 +219,51 @@ describe('Shared Threads', () => {
       await asGuest(`${thread}/resolved`, { method: 'PUT', body: {} });
       expect((await asGuest(`${thread}/share`, { method: 'DELETE' })).status).toBe(204);
       expect((await list(asGuest, { status: 'all' })).threads).toEqual([]);
+    });
+  });
+
+  describe('adding a file while editing what they wrote', () => {
+    /** The guest's Thread, their Thread Response in it, and an edit of each. */
+    async function guestPosts() {
+      const g = await guestThread();
+      const sent = await g.respondAs(g.asGuest);
+      const { id } = (await sent.json()) as { id: string };
+      const pendingId = async () => (await insertAttachment({ uploaderId: g.guest.id })).id;
+      const editEach = async (attach: boolean) => {
+        const attachmentIds = async () => (attach ? [await pendingId()] : []);
+        const edits = [
+          await g.asGuest(g.thread, {
+            method: 'PATCH',
+            body: {
+              title: 'Projector',
+              body: doc('Edited.'),
+              attachmentIds: await attachmentIds(),
+            },
+          }),
+          await g.asGuest(`${g.thread}/responses/${id}`, {
+            method: 'PATCH',
+            body: { body: doc('Edited.'), attachmentIds: await attachmentIds() },
+          }),
+        ];
+        return edits.map((res) => res.status);
+      };
+      const canAttachInEdit = async () =>
+        (await read<ThreadView>(g.asGuest, g.thread)).canAttachInEdit;
+      return { ...g, editEach, canAttachInEdit };
+    }
+
+    it('works while the Thread is shared with them', async () => {
+      const { editEach, canAttachInEdit } = await guestPosts();
+      expect(await editEach(true)).toEqual([200, 200]);
+      expect(await canAttachInEdit()).toBe(true);
+    });
+
+    it('stops once they remove themself, though they can still edit the text', async () => {
+      const { asGuest, thread, editEach, canAttachInEdit } = await guestPosts();
+      expect((await asGuest(`${thread}/share`, { method: 'DELETE' })).status).toBe(204);
+      expect(await editEach(true)).toEqual([403, 403]);
+      expect(await editEach(false)).toEqual([200, 200]);
+      expect(await canAttachInEdit()).toBe(false);
     });
   });
 

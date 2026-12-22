@@ -93,6 +93,7 @@ describe('Thread routes', () => {
         share: null,
         canRespond: true,
         canRespondOnceReopened: false,
+        canAttachInEdit: true,
         ping: null,
         canResolve: true,
         canEdit: true,

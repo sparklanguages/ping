@@ -1344,6 +1344,43 @@ export const MATRIX: MatrixRow[] = [
     allowed(200),
   ),
 
+  // Adding an Attachment in an edit follows editing: the author, who is a member here, and
+  // company Admins. An author who isn't a member needs the Thread shared with them; the
+  // shared-thread route tests cover that.
+  ...CHANNEL_KINDS.flatMap((channel) =>
+    [
+      {
+        route: 'PATCH /api/channels/:channelId/threads/:threadId',
+        post: 'Thread',
+        fixtures: { channel, thread: true },
+        path: threadPath,
+        title: { title: 'Rota' },
+      } as const,
+      {
+        route: 'PATCH /api/channels/:channelId/threads/:threadId/responses/:threadResponseId',
+        post: 'Thread Response',
+        fixtures: { channel, thread: true, response: true },
+        path: (ctx: RowContext) => `${threadPath(ctx)}/responses/${ctx.response?.id}`,
+        title: {},
+      } as const,
+    ].flatMap(({ route, post, fixtures, path, title }) =>
+      rowsFor(
+        {
+          route,
+          action: `edit a ${post} to add an Attachment in a ${CHANNEL_KIND_NAME[channel]} channel`,
+          ...fixtures,
+          attachment: 'ownPending',
+          request: (ctx) => ({
+            path: path(ctx),
+            method: 'PATCH',
+            body: { ...title, body: doc('See this.'), attachmentIds: [ctx.attachment?.id] },
+          }),
+        },
+        contentChange(channel, 'edit', 200),
+      ),
+    ),
+  ),
+
   // A Resolved thread is locked: nobody sends a Thread Response in it, and no edit adds a
   // Mention or an Attachment, Admins included. Reacting, editing the text and deleting stay
   // as they are on an open Thread. From "Lock Resolved threads" (#242).

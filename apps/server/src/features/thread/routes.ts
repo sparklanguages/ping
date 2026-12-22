@@ -21,7 +21,7 @@ import { lockThread } from '../../db/lock-thread';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
-import { requireCanAttach } from '../../permissions/attachment';
+import { requireCanAttach, requireCanAttachInEdit } from '../../permissions/attachment';
 import { requireCanMentionEach } from '../../permissions/mention';
 import {
   requireCanAddInEdit,
@@ -204,6 +204,9 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
               attachments: input.attachmentIds.length,
             });
             requireCanMentionEach(ctx.actor, channel, mentions);
+            if (input.attachmentIds.length > 0) {
+              requireCanAttachInEdit(ctx.actor, channel, authorship);
+            }
             requireCanAttach(await planThreadAttachments(ctx, threadId, input.attachmentIds));
             await editThread(ctx, threadId, input);
             await saveThreadMentions(ctx, channelId, threadId, mentions);

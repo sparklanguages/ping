@@ -520,6 +520,7 @@ function ThreadBody({
             <ThreadResponseList
               channelId={thread.channelId}
               isResolved={thread.resolvedAt !== null}
+              canAttachInEdit={thread.canAttachInEdit}
               responses={list}
               news={news}
               scrollToId={scrollToResponseId}

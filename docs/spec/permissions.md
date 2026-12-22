@@ -58,7 +58,7 @@ Terms used below:
 | Delete a Thread or Thread Response ✱ (Admin only) | Its author; Admin in a Channel they can read |
 | Resolve, reopen | Any member, or only the author and Channel admins, per the Channel's setting; anyone the Thread is shared with, whatever the setting |
 | Remove yourself from a Shared Thread | Anyone it's shared with, on a Resolved thread too |
-| Upload an Attachment | Anyone who can read the Channel, within the fixed limits, to post with a Thread or Thread Response they may write. An edit on a Resolved thread can't add one |
+| Upload an Attachment | Anyone who can read the Channel, within the fixed limits, to post with a Thread or Thread Response they may write. Adding one in an edit also needs membership, the Thread shared with them, or company Admin. An edit on a Resolved thread can't add one |
 | Download an Attachment ✱ | Anyone who can read the Thread |
 | Remove an Attachment ✱ | Its uploader; Channel admin of that Channel; Admin in a Channel they can read |
 | Respond as a System thread's author | Nobody |
