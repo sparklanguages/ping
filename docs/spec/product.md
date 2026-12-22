@@ -310,7 +310,9 @@ Source: [What happens to a Deactivated Staff member's Channels and Threads?](htt
 
 ### What it looks in
 
-- Public channels (joined or not) and the Private channels you're a member of. Admins get no extra reach.
+- **Scope: My Channels**, the default: every Channel you're a member of, Public or Private, plus any [Thread shared with you](#shared-threads) and its Thread Responses. Nothing else from a Shared Thread's Channel. A Shared Thread in an Archived channel doesn't count, as on the Shared Threads screen.
+- **Scope: My Channels + Public** adds every Public channel, joined or not.
+- Private channels you aren't a member of are never searched, in either scope. Admins get no extra reach.
 - Archived channels, with an "Archived" badge on their results.
 - Resolved threads, by default.
 - Never deleted Threads or Thread Responses. Content by Deactivated Staff members stays searchable, and they can still be picked in the From filter.
@@ -329,11 +331,15 @@ Source: [What happens to a Deactivated Staff member's Channels and Threads?](htt
 
 ### Results and filters
 
-- Searching starts in a dialog over the current view, so you never leave the Channel or Thread you were in. It shows the top 3 Channels and 5 Threads as you type, offers to search only the Channel you opened it from, and hands off to the full search screen on Enter (see [screens.md](screens.md#search)).
+- Searching starts in a dialog over the current view, so you never leave the Channel or Thread you were in. It shows the top 3 Channels and 5 Threads in My Channels as you type, best match first, offers to search only the Channel you opened it from or Public channels too, and hands off to the full search screen on Enter (see [screens.md](screens.md#search)).
 - Tabs on the search screen: **All**, **Channels** and **Threads**. All shows the top few Channels above the Threads.
-- One result per Thread. When the match is in a Thread Response, the result shows that Thread Response's snippet, and opening it scrolls to that Thread Response.
-- Results are sorted by Latest activity, newest first.
-- Filter chips: **In: #channel** (offered as a one-click suggestion when you search from inside a Channel, never applied by default), **From: person**, and **Status: All (default), Open or Resolved**.
+- One result per Thread. A match in the Thread's own title or description is the one shown. Otherwise the result shows the snippet of its best-matching Thread Response, and opening it scrolls to that Thread Response.
+- **Sort: Best match** (default) or **Newest first**, for Channels and Threads alike.
+  - Best match uses Postgres's own full-text ranking, so an old Thread that matches closely comes above a recent one that matches weakly. A match in a Thread's title counts for more than one in its text, and a match in a Channel's name for more than one in its description. A Thread ranks by its best match, across its own text and its matching Thread Responses. Ties go by Latest activity, newest first.
+  - Newest first is by Latest activity.
+- Filter chips: **Scope** (above), **In: #channel** (offered as a one-click suggestion when you search from inside a Channel, never applied by default), **From: person**, and **Status: All (default), Open or Resolved**. In overrides Scope: it finds that Channel's Threads even in a Public channel you haven't joined. The Channels tab follows Scope only.
+- Because the default leaves out Channels you haven't joined, widening is one step away: the dialog has a **Search Public channels too** row, and the search screen offers the same when nothing matches in My Channels.
+- Scope and Sort go back to the defaults each time search is opened from the dialog, except through Search Public channels too. They live in the URL and aren't remembered in the browser.
 - Not in the MVP: date ranges, "has a link", "includes me", file search or people search.
 
 ### A Channel's Thread list (not search)
@@ -343,7 +349,7 @@ Source: [What happens to a Deactivated Staff member's Channels and Threads?](htt
 - **Sort:** Latest activity (default) or Date started, newest or oldest first.
 - These choices are remembered per Channel in the browser only. A new device starts from the defaults.
 
-Source: [What can search find in the MVP?](https://github.com/sparklanguages/ping/issues/9)
+Sources: [What can search find in the MVP?](https://github.com/sparklanguages/ping/issues/9), [#205](https://github.com/sparklanguages/ping/issues/205).
 
 ## Live updates
 

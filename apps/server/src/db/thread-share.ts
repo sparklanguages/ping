@@ -2,9 +2,9 @@
 // in one or adds people to it. Features don't share code, but all may use db/, like
 // thread-row.ts. Row-level security shows every share in the Channels the actor can read, so
 // a query about one person says whose it wants.
-import { type SQL, sql } from 'drizzle-orm';
+import { and, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from './index';
-import { thread, threadShare } from './schema';
+import { channel, thread, threadShare } from './schema';
 
 /**
  * Whether the row's Thread is shared with the actor, as stored. The permissions module
@@ -13,6 +13,13 @@ import { thread, threadShare } from './schema';
 export const isSharedSql = (actorId: string): SQL<boolean> => sql<boolean>`exists (
   select 1 from ${threadShare}
    where ${threadShare.threadId} = ${thread.id} and ${threadShare.staffId} = ${actorId}::uuid)`;
+
+/**
+ * Whether a share in the row's Channel counts, for someone who isn't a member of it: only in a
+ * Public channel, and not while it's Archived. For a query that reads `channel`.
+ */
+export const shareCountsInChannelSql = () =>
+  and(eq(channel.visibility, 'public'), isNull(channel.archivedAt));
 
 /**
  * Shares the Thread with people, in the actor's name, and returns those it wasn't shared with

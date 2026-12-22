@@ -95,6 +95,10 @@ _Avoid_: Upload, document, adjunto
 A Thread in a Public channel that is shared with a Staff member who isn't a member of that Channel. They can take part in that Thread as a member would, and get a Ping for each new Thread Response in it, but have no part in the Channel's other Threads. Starting a Thread without joining its Channel shares it with whoever started it, people can add themselves, and anyone taking part in the Thread can add others. Unsharing ends it.
 _Avoid_: Guest, follower, watcher, invited Thread
 
+**My Channels**:
+The Channels a Staff member is a member of, Public or Private. In search it's the default Scope, and also takes in the Threads shared with them, but nothing else from those Threads' Channels.
+_Avoid_: Joined channels, subscribed channels
+
 **Resolved thread**:
 A Thread marked finished and locked: nobody can send Thread Responses in it until it's reopened. It is hidden from its Channel's Thread list unless someone chooses to show resolved Threads, still appears in search, and can be reopened.
 _Avoid_: Closed, finalizada, done

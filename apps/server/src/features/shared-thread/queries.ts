@@ -11,7 +11,7 @@ import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import { threadRowColumns, toThreadRow } from '../../db/thread-row';
-import { isSharedSql } from '../../db/thread-share';
+import { isSharedSql, shareCountsInChannelSql } from '../../db/thread-share';
 import type { ThreadChannelAccess, ThreadShareState } from '../../permissions/thread';
 
 const { channel, channelMember, staffMember, thread, threadShare, user } = schema;
@@ -106,8 +106,7 @@ export async function removeShare(
 const sharedNow = (actorId: string) =>
   and(
     eq(threadShare.staffId, actorId),
-    eq(channel.visibility, 'public'),
-    isNull(channel.archivedAt),
+    shareCountsInChannelSql(),
     sql`not exists (
       select 1 from ${channelMember}
        where ${channelMember.channelId} = ${channel.id}

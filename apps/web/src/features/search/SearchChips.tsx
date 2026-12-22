@@ -1,7 +1,8 @@
-// The search chips (screens.md › Search): In: #channel, suggested when search was opened
-// from a Channel and never applied by default; From: person, Deactivated people included;
-// and Status, All by default.
-import type { SearchRouteSearch, SearchStatus } from '@ping/shared';
+// The search chips (screens.md › Search): Scope, My Channels by default; In: #channel,
+// suggested when search was opened from a Channel and never applied by default; From:
+// person, Deactivated people included; Status, All by default; and Sort, Best match by
+// default.
+import type { SearchRouteSearch, SearchScope, SearchSort, SearchStatus } from '@ping/shared';
 import { ChevronDownIcon, PlusIcon, XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '#/components/ui/button';
@@ -22,6 +23,16 @@ const STATUS_LABEL: Record<SearchStatus, string> = {
   resolved: 'Resolved',
 };
 
+const SCOPE_LABEL: Record<SearchScope, string> = {
+  my_channels: 'My Channels',
+  my_channels_and_public: 'My Channels + Public',
+};
+
+const SORT_LABEL: Record<SearchSort, string> = {
+  best_match: 'Best match',
+  newest_first: 'Newest first',
+};
+
 /** The radio value for "anyone" in the From chip. */
 const ANYONE = 'anyone';
 
@@ -34,7 +45,14 @@ export function SearchChips({
 }) {
   return (
     <fieldset className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-      <legend className="sr-only">Filters</legend>
+      <legend className="sr-only">Filters and sort</legend>
+      <ChoiceMenu label="Scope" summary={SCOPE_LABEL[search.scope]}>
+        <RadioChoices
+          labels={SCOPE_LABEL}
+          value={search.scope}
+          onChange={(scope) => onChange({ scope })}
+        />
+      </ChoiceMenu>
       {search.in ? (
         <InChip channelId={search.in} onRemove={() => onChange({ in: undefined })} />
       ) : search.near ? (
@@ -42,16 +60,18 @@ export function SearchChips({
       ) : null}
       <FromChip from={search.from} onChange={(from) => onChange({ from })} />
       <ChoiceMenu label="Status" summary={STATUS_LABEL[search.status]}>
-        <DropdownMenuRadioGroup
+        <RadioChoices
+          labels={STATUS_LABEL}
           value={search.status}
-          onValueChange={(status: SearchStatus) => onChange({ status })}
-        >
-          {(Object.keys(STATUS_LABEL) as SearchStatus[]).map((status) => (
-            <DropdownMenuRadioItem key={status} value={status}>
-              {STATUS_LABEL[status]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+          onChange={(status) => onChange({ status })}
+        />
+      </ChoiceMenu>
+      <ChoiceMenu label="Sort" summary={SORT_LABEL[search.sort]}>
+        <RadioChoices
+          labels={SORT_LABEL}
+          value={search.sort}
+          onChange={(sort) => onChange({ sort })}
+        />
       </ChoiceMenu>
     </fieldset>
   );
@@ -120,6 +140,27 @@ function FromChip({
         </p>
       ) : null}
     </ChoiceMenu>
+  );
+}
+
+/** One chip's options, from its labels, with the current one checked. */
+function RadioChoices<T extends string>({
+  labels,
+  value,
+  onChange,
+}: {
+  labels: Record<T, string>;
+  value: T;
+  onChange(next: T): void;
+}) {
+  return (
+    <DropdownMenuRadioGroup value={value} onValueChange={(next: T) => onChange(next)}>
+      {(Object.keys(labels) as T[]).map((option) => (
+        <DropdownMenuRadioItem key={option} value={option}>
+          {labels[option]}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
   );
 }
 
