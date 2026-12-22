@@ -407,7 +407,11 @@ function ComposerForm({
         </form.AppField>
         <form.AppField name="attachmentIds">
           {(field) => (
-            <field.AttachmentsField add={addAttachment} onAddingChange={attaching.onAddingChange} />
+            <field.AttachmentsField
+              add={addAttachment}
+              onAddingChange={attaching.onAddingChange}
+              onHold={locked}
+            />
           )}
         </form.AppField>
         {formError ? <FormError>{formError}</FormError> : null}

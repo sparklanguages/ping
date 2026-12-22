@@ -105,7 +105,7 @@ A long title is cut after one line, or two on a phone, and shows in full on hove
 
 - A TipTap editor with the allowed formatting only: headings, bold, italic, underline, strikethrough, inline code, code blocks, bullet and numbered lists, blockquotes, links, Mentions (@) and emoji.
 - A new Thread has a title and a description.
-- On a Resolved thread the composer gives way to a note (see [Thread view](#thread-view)). Anything being written when the Thread was resolved is kept, and is there again once it's reopened. A send that arrives just after the Thread was resolved is refused, the note says it wasn't sent, and nothing written is lost.
+- On a Resolved thread the composer gives way to a note (see [Thread view](#thread-view)). Anything being written when the Thread was resolved is kept, and is there again once it's reopened. A send that arrives just after the Thread was resolved is refused, the note says it wasn't sent, and nothing written is lost. Focus moves from the composer to the note. A file that waited more than 24 hours to be sent has been swept, so once the Thread is reopened it says to attach it again.
 - An edit opened on a Resolved thread has no Attach files, and @ offers only the people already Mentioned.
 - Attachments can be added while writing, with upload progress shown before sending. Images show inline previews and other files show as chips.
 

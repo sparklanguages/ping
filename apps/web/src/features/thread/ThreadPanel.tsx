@@ -10,7 +10,7 @@ import {
   RotateCcwIcon,
   XIcon,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RichTextView } from '#/components/rich-text/RichTextView';
 import { SidePanel } from '#/components/SidePanel';
 import { ThreadNumber } from '#/components/ThreadNumber';
@@ -311,11 +311,14 @@ function ResolvedStrip({
  * Reopen to whoever may, and tells anyone else who resolved it, so they know who to ask.
  */
 function LockedNotice({
+  ref,
   resolvedByName,
   canReopen,
   reopening,
   onReopen,
 }: {
+  /** The note itself, which takes focus from the composer it replaces. */
+  ref: Ref<HTMLParagraphElement>;
   resolvedByName: string | null;
   canReopen: boolean;
   reopening: boolean;
@@ -323,7 +326,15 @@ function LockedNotice({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <p className="text-sm text-muted-foreground">
+      {/* Takes no / as the search shortcut: it may still be part of what was being typed. */}
+      <p
+        ref={ref}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if (event.key === '/') event.stopPropagation();
+        }}
+        className="text-sm text-muted-foreground outline-none"
+      >
         {canReopen
           ? 'This Thread is Resolved. Reopen it to respond.'
           : `This Thread was resolved${resolvedByName ? ` by ${resolvedByName}` : ''}. Nobody can respond until it’s reopened.`}
@@ -390,6 +401,12 @@ function ThreadBody({
     const element = scroller.current;
     if (composing && atBottom.current) element?.scrollTo({ top: element.scrollHeight });
   }, [composing]);
+  const note = useRef<HTMLParagraphElement>(null);
+  const locked = thread.canRespondOnceReopened;
+  // eslint-disable-next-line no-restricted-syntax -- moves the DOM's focus, outside React, before the browser drops it: from the composer being hidden to the note in its place, so typing on isn't taken as shortcuts.
+  useLayoutEffect(() => {
+    if (locked && composer.current?.contains(document.activeElement)) note.current?.focus();
+  }, [locked]);
   const laptop = useLaptop();
   /**
    * Back to the Thread: folds the composer, and puts a phone's keyboard away with it. At
@@ -473,7 +490,7 @@ function ThreadBody({
           )}
         </div>
       </div>
-      {(thread.canRespond || thread.canRespondOnceReopened) && staffMemberId ? (
+      {(thread.canRespond || locked) && staffMemberId ? (
         // biome-ignore lint/a11y/noStaticElementInteractions: hears focus arriving in the composer inside it; not a control itself
         <div
           ref={composer}
@@ -484,30 +501,32 @@ function ThreadBody({
           className="max-h-[50%] shrink-0 overflow-auto border-t px-4 py-3 md:px-5"
         >
           <div className="mx-auto max-w-(--reading-width)">
-            {thread.canRespondOnceReopened ? (
-              <>
-                {refusedAt === thread.resolvedAt ? (
-                  <FormError className="mb-2">
-                    Your Thread Response wasn’t sent, because the Thread was resolved first. What
-                    you wrote is kept for when it’s reopened.
-                  </FormError>
-                ) : null}
+            {locked && refusedAt === thread.resolvedAt ? (
+              <FormError className="mb-2">
+                Your Thread Response wasn’t sent, because the Thread was resolved first. What you
+                wrote is kept for when it’s reopened.
+              </FormError>
+            ) : null}
+            {/* Always there, so the note is announced when it arrives. */}
+            <div role="status">
+              {locked ? (
                 <LockedNotice
+                  ref={note}
                   resolvedByName={thread.resolvedByName}
                   canReopen={thread.canResolve}
                   reopening={reopening}
                   onReopen={onReopen}
                 />
-              </>
-            ) : null}
+              ) : null}
+            </div>
             {/* Hidden on a Resolved thread, never unmounted, so what was being written or
                 attached when it was resolved is there again once it's reopened. */}
-            <div hidden={thread.canRespondOnceReopened}>
+            <div hidden={locked}>
               <ThreadResponseComposer
                 channelId={thread.channelId}
                 threadId={thread.id}
                 staffMemberId={staffMemberId}
-                locked={thread.canRespondOnceReopened}
+                locked={locked}
                 resting={!composing}
                 onLocked={setRefusedAt}
                 onSent={foldComposer}

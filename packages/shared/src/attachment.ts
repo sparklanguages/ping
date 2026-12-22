@@ -6,6 +6,8 @@ import { z } from 'zod';
 export const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
 /** 5 files per Thread or Thread Response, fixed in code for the MVP. */
 export const ATTACHMENTS_PER_POST_MAX = 5;
+/** How long an added file may wait for its post, before the server sweeps it. */
+export const PENDING_ATTACHMENT_HOURS = 24;
 /** Images are resized in the browser to about this many pixels on the long edge. */
 export const IMAGE_MAX_EDGE = 2048;
 
@@ -59,6 +61,7 @@ export const ATTACHMENT_MESSAGES = {
     'Ping can’t take this kind of file. Attach images (JPEG, PNG, WebP, GIF), PDFs, Office or OpenDocument files, or TXT and CSV files.',
   mismatch: 'This file isn’t what its name says. Check it, then attach it again.',
   unavailable: 'One of these Attachments is no longer available. Attach it again.',
+  expired: 'This file waited too long to be sent. Attach it again.',
   noName: 'Give the file a name, then attach it again.',
 } as const;
 

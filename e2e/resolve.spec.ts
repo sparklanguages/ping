@@ -101,6 +101,11 @@ test('what someone is writing survives the Thread being resolved and reopened', 
   await resolve();
   await expect(note).toBeVisible();
   await expect(composer).toBeHidden();
+  // Focus moves to the note, so the rest of what Jordi types isn't taken as a shortcut.
+  await expect(note).toBeFocused();
+  await page.keyboard.type(' 12/01');
+  await expect(page.getByRole('dialog', { name: 'Search' })).toHaveCount(0);
+  await expect(note).toBeFocused();
   await otherPanel.getByRole('button', { name: 'Reopen' }).last().click();
   await expect(note).toHaveCount(0);
   await expect(composer).toHaveText('Nearly finished');
@@ -129,4 +134,40 @@ test('what someone is writing survives the Thread being resolved and reopened', 
   await expect(
     panel.getByRole('region', { name: 'Thread Responses' }).getByText('Nearly finished'),
   ).toBeVisible();
+});
+
+test('a file that waited more than a day on a Resolved thread says to attach it again', async ({
+  page,
+}) => {
+  await signIn(page, 'jordi.puig@example.com');
+  const panel = await startThread(page, `Old file ${test.info().project.name} ${Date.now()}`);
+  await panel.getByRole('textbox', { name: 'Thread Response' }).click();
+  await page.keyboard.type('Here is the quote');
+  const attach = async (name: string) => {
+    await panel.locator('input[type=file]').setInputFiles({
+      name,
+      mimeType: 'text/csv',
+      buffer: Buffer.from('part,price\ntap,20\n'),
+    });
+    await expect(picked.filter({ hasText: name })).toContainText('18 B');
+  };
+  const picked = panel.getByRole('list', { name: 'Attachments' }).getByRole('listitem');
+  await attach('quote.csv');
+
+  await panel.getByRole('button', { name: 'Resolve' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Resolve this Thread?' });
+  await confirm.getByRole('button', { name: 'Resolve' }).click();
+  await expect(confirm).toBeHidden();
+  // The server deletes a file that waits more than a day to be sent.
+  await page.clock.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  await panel.getByRole('button', { name: 'Reopen' }).last().click();
+  await expect(picked).toContainText('This file waited too long to be sent. Attach it again.');
+
+  // It isn't sent with the rest, and a fresh one is.
+  await attach('new-quote.csv');
+  await panel.getByRole('button', { name: 'Send' }).click();
+  const responses = panel.getByRole('region', { name: 'Thread Responses' });
+  await expect(responses.getByText('Here is the quote')).toBeVisible();
+  await expect(responses.getByText('new-quote.csv')).toBeVisible();
+  await expect(responses.getByText('quote.csv', { exact: true })).toHaveCount(0);
 });

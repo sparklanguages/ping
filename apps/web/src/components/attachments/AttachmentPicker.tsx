@@ -10,6 +10,7 @@ import {
   type AttachmentView,
   fileExtension,
   formatFileSize,
+  PENDING_ATTACHMENT_HOURS,
 } from '@ping/shared';
 import { FileTextIcon, PaperclipIcon, XIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -50,9 +51,11 @@ type Item = {
   state:
     | { kind: 'waiting' }
     | { kind: 'adding'; progress: number }
-    | { kind: 'added'; attachment: AttachmentView }
+    | { kind: 'added'; attachment: AttachmentView; expiresAt: number }
     | { kind: 'failed'; message: string };
 };
+
+const PENDING_MS = PENDING_ATTACHMENT_HOURS * 60 * 60 * 1000;
 
 const isImageName = (filename: string) =>
   ALLOWED_ATTACHMENT_TYPES[fileExtension(filename)]?.isImage === true;
@@ -76,6 +79,7 @@ export function AttachmentPicker({
   onAddingChange,
   alreadyAttached = 0,
   describedBy,
+  onHold = false,
 }: {
   add: AddAttachment;
   /** How many Attachments the post already has, when editing: they count toward the 5. */
@@ -86,6 +90,8 @@ export function AttachmentPicker({
   onAddingChange(count: number): void;
   /** The field's error, when the server refused the Attachments. */
   describedBy?: string;
+  /** The composer is put away for now. Files that wait too long meanwhile must be added again. */
+  onHold?: boolean;
 }) {
   const inputId = useId();
   const hintId = `${inputId}-hint`;
@@ -118,6 +124,21 @@ export function AttachmentPicker({
     },
     [],
   );
+
+  // eslint-disable-next-line no-restricted-syntax -- syncs with the server's sweep of files never posted, by the clock: once the composer is back, the files swept meanwhile say so and aren't sent.
+  useEffect(() => {
+    if (onHold) return;
+    const expired = (item: Item) =>
+      item.state.kind === 'added' && item.state.expiresAt <= Date.now();
+    if (!itemsRef.current.some(expired)) return;
+    itemsRef.current = itemsRef.current.map((item) =>
+      expired(item)
+        ? { ...item, state: { kind: 'failed', message: ATTACHMENT_MESSAGES.expired } }
+        : item,
+    );
+    setItems(itemsRef.current);
+    onChange(addedIds(itemsRef.current));
+  }, [onHold, onChange]);
 
   /** Lists a picked file at once, in the order picked, and queues it to be sent. */
   function pick(picked: File) {
@@ -152,10 +173,12 @@ export function AttachmentPicker({
       );
     }
     try {
+      // Counted from before it's sent, so never later than the server counts it.
+      const expiresAt = Date.now() + PENDING_MS;
       const attachment = await add(file, (progress) => setState(key, { kind: 'adding', progress }));
       // Removed while it was being sent: leave it pending; it's swept after 24 hours.
       if (!itemsRef.current.some((item) => item.key === key)) return;
-      onChange(addedIds(setState(key, { kind: 'added', attachment })));
+      onChange(addedIds(setState(key, { kind: 'added', attachment, expiresAt })));
     } catch (error) {
       const message =
         error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
