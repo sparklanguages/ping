@@ -16,6 +16,7 @@ import { SidePanel } from '#/components/SidePanel';
 import { ThreadNumber } from '#/components/ThreadNumber';
 import { Button, buttonVariants } from '#/components/ui/button';
 import { ButtonSkeleton, SkeletonLine, ThreadPanelSkeleton } from '#/components/ViewSkeletons';
+import { ShareAvatars } from '#/design-round/ThreadHeaderVariants';
 import { useLaptop } from '#/lib/use-laptop';
 import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
@@ -178,6 +179,7 @@ function ThreadContent({
         </Link>
         <ThreadChannel channel={channel} />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <ShareAvatars threadId={threadId} />
           {thread.data ? (
             // On a phone, or in a panel under 32rem, only its icon shows, so the header fits.
             <SaveButton
