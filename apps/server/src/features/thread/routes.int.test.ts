@@ -90,6 +90,7 @@ describe('Thread routes', () => {
         mentionNames: {},
         edited: null,
         resolvedByName: null,
+        share: null,
         canRespond: true,
         canRespondOnceReopened: false,
         ping: null,
@@ -191,19 +192,6 @@ describe('Thread routes', () => {
         expect(started.map((t) => t.number).sort((a, b) => a - b)).toEqual([
           1, 2, 3, 4, 5, 6, 7, 8,
         ]);
-      });
-    });
-
-    it('tells a non-member of a Public channel to join first', async () => {
-      const channel = await insertChannel({ visibility: 'public' });
-      const request = await as(await createStaffMember());
-      const res = await request(`/api/channels/${channel.id}/threads`, {
-        method: 'POST',
-        body: JSON.stringify({ title: 'Hello' }),
-      });
-      expect(res.status).toBe(403);
-      expect(await res.json()).toEqual({
-        error: { code: 'forbidden', message: 'Join this Channel to start a Thread in it.' },
       });
     });
   });

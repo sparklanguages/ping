@@ -56,7 +56,10 @@ const share = (
     [row.threadId, row.channelId, row.staffId, row.sharedBy ?? row.staffId],
   );
 
-const react = (query: Query, target: { channelId: string; threadId?: string; responseId?: string }) =>
+const react = (
+  query: Query,
+  target: { channelId: string; threadId?: string; responseId?: string },
+) =>
   query(
     `insert into reaction (channel_id, thread_id, thread_response_id, staff_id, emoji)
      values ($1, $2, $3, current_setting('app.staff_id')::uuid, '👍')`,
@@ -424,7 +427,11 @@ describe('fan_out_pings and Shared Threads', () => {
 });
 
 describe('what happens to a share when access changes', () => {
-  const cleanUpAs = (actorId: string, channelId: string, change: (query: Query) => Promise<unknown>) =>
+  const cleanUpAs = (
+    actorId: string,
+    channelId: string,
+    change: (query: Query) => Promise<unknown>,
+  ) =>
     asOwner(async (query) => {
       await query('begin');
       await actAs(query, actorId);

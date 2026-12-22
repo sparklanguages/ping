@@ -32,10 +32,8 @@ describe('canAddAttachment', () => {
     expect(canAddAttachment(admin, channel({ isMember: false }))).toEqual(allow());
   });
 
-  it('refuses a non-member Member of a Public channel', () => {
-    expect(canAddAttachment(member, channel({ isMember: false }))).toEqual(
-      deny({ kind: 'refused', message: 'Join this Channel to attach files in it.' }),
-    );
+  it('allows a Member who hasn’t joined a Public channel: they can start a Thread there', () => {
+    expect(canAddAttachment(member, channel({ isMember: false }))).toEqual(allow());
   });
 
   it('hides a Private channel the actor isn’t in, Admins included', () => {

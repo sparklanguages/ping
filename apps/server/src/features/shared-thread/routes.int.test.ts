@@ -1,0 +1,359 @@
+// Shared Threads, through the real app: starting a Thread without joining, taking part in it,
+// removing yourself, the Shared Threads screen's list and count, and what joining, leaving,
+// archiving and Deactivation do to a share. Beyond the permission matrix's allow and deny
+// statuses.
+import type {
+  SharedThreadPage,
+  SharedThreadSummary,
+  SharedThreadsView,
+  ThreadPage,
+  ThreadResponseList,
+  ThreadView,
+} from '@ping/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  asOwner,
+  createStaffMember,
+  insertChannel,
+  insertThread,
+  insertThreadShare,
+  type StaffFixture,
+} from '../../db/test-support';
+import { liveHub } from '../../lib/sse/publish';
+import { createTestApp, jsonHeaders, startSession, type TestApp } from '../../test/test-app';
+
+const doc = (text: string) => ({
+  type: 'doc',
+  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+});
+
+/** staff ID → Ping count for the Thread, read as the owner. */
+const pingsOf = async (threadId: string) =>
+  Object.fromEntries(
+    (
+      await asOwner((query) =>
+        query<{ staff_id: string; count: number }>(
+          'select staff_id, count from ping where thread_id = $1',
+          [threadId],
+        ),
+      )
+    ).rows.map((row) => [row.staff_id, row.count]),
+  );
+
+describe('Shared Threads', () => {
+  let testApp: TestApp;
+  beforeAll(() => {
+    testApp = createTestApp();
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+
+  async function as(staff: StaffFixture) {
+    const cookie = await startSession(testApp, staff.id);
+    return (path: string, init: { method?: string; body?: unknown } = {}) =>
+      testApp.app.request(path, {
+        method: init.method ?? 'GET',
+        headers: jsonHeaders({ cookie }),
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      });
+  }
+  type Request = Awaited<ReturnType<typeof as>>;
+
+  const read = async <T>(request: Request, path: string) => {
+    const res = await request(path);
+    expect(res.status, path).toBe(200);
+    return (await res.json()) as T;
+  };
+  const list = (request: Request, view: Partial<SharedThreadsView> = {}) =>
+    read<SharedThreadPage>(
+      request,
+      `/api/shared-threads?${new URLSearchParams(
+        Object.entries(view).flatMap(([key, value]) => (value === null ? [] : [[key, value]])),
+      )}`,
+    );
+  const openCount = async (request: Request) =>
+    (await read<SharedThreadSummary>(request, '/api/shared-threads/summary')).openCount;
+
+  /** A Public channel with its Channel admin, and `guest`, who isn't in it. */
+  async function room() {
+    const [admin, guest] = await Promise.all([createStaffMember(), createStaffMember()]);
+    const channel = await insertChannel({ members: [{ staffId: admin.id, channelAdmin: true }] });
+    return { admin, guest, channel, base: `/api/channels/${channel.id}` };
+  }
+
+  /** As room(), with a Thread the guest started without joining. */
+  async function guestThread() {
+    const r = await room();
+    const [guest, admin] = await Promise.all([as(r.guest), as(r.admin)]);
+    const res = await guest(`${r.base}/threads`, {
+      method: 'POST',
+      body: { title: 'Projector', body: doc('It keeps switching off.') },
+    });
+    expect(res.status).toBe(201);
+    const view = (await res.json()) as ThreadView;
+    return {
+      ...r,
+      view,
+      thread: `${r.base}/threads/${view.id}`,
+      asGuest: guest,
+      asAdmin: admin,
+      respondAs: (request: Request) =>
+        request(`${r.base}/threads/${view.id}/responses`, {
+          method: 'POST',
+          body: { body: doc('On it.') },
+        }),
+    };
+  }
+
+  describe('starting a Thread without joining', () => {
+    it('shares it with the person who started it, and Pings the members', async () => {
+      const { admin, guest, view } = await guestThread();
+      expect(view).toMatchObject({
+        canRespond: true,
+        canReact: true,
+        canResolve: true,
+        share: { sharedBy: { staffId: guest.id, name: guest.name } },
+      });
+      expect(await pingsOf(view.id)).toEqual({ [admin.id]: 1 });
+    });
+
+    it('tells only the person who started it that it’s shared with them', async () => {
+      const events: unknown[] = [];
+      const stop = liveHub.watch((event) => events.push(event));
+      const { guest } = await guestThread();
+      stop();
+      expect(events).toContainEqual({ kind: 'share.changed', staffId: guest.id });
+    });
+
+    it('doesn’t share a member’s own Thread with them, even once they leave', async () => {
+      const { admin, base } = await room();
+      const other = await createStaffMember();
+      const request = await as(other);
+      expect((await request(`${base}/join`, { method: 'POST' })).status).toBe(200);
+      const started = (await (
+        await request(`${base}/threads`, { method: 'POST', body: { title: 'Rota' } })
+      ).json()) as ThreadView;
+      expect(started.share).toBeNull();
+      expect((await request(`${base}/leave`, { method: 'POST' })).status).toBeLessThan(300);
+      const after = await read<ThreadView>(request, `${base}/threads/${started.id}`);
+      expect(after).toMatchObject({ share: null, canRespond: false, canResolve: false });
+      expect(await openCount(request)).toBe(0);
+      expect(await pingsOf(started.id)).toEqual({ [admin.id]: 1 });
+    });
+  });
+
+  describe('taking part', () => {
+    it('gives rights in the Shared Thread and none in the Channel’s other Threads', async () => {
+      const { admin, channel, base, thread, asGuest, view, respondAs } = await guestThread();
+      const other = await insertThread({ channelId: channel.id, authorId: admin.id });
+      expect((await respondAs(asGuest)).status).toBe(201);
+      const page = await read<ThreadPage>(asGuest, `${base}/threads`);
+      expect(Object.fromEntries(page.threads.map((t) => [t.id, t.canReact]))).toEqual({
+        [view.id]: true,
+        [other.id]: false,
+      });
+      const responses = await read<ThreadResponseList>(asGuest, `${thread}/responses`);
+      expect(responses.responses.map((r) => r.canReact)).toEqual([true]);
+      expect(await read(asGuest, `${base}/threads/${other.id}`)).toMatchObject({
+        canRespond: false,
+        canReact: false,
+        canResolve: false,
+        share: null,
+      });
+    });
+
+    it('says per Thread whether they may react in the Pings and Saved lists', async () => {
+      const { admin, channel, base, asGuest, asAdmin, view, respondAs } = await guestThread();
+      const other = await insertThread({ channelId: channel.id, authorId: admin.id });
+      for (const id of [view.id, other.id]) {
+        await asGuest(`${base}/threads/${id}/saved`, { method: 'PUT' });
+      }
+      await respondAs(asAdmin);
+      const saved = await read<ThreadPage>(asGuest, '/api/saved');
+      expect(Object.fromEntries(saved.threads.map((t) => [t.id, t.canReact]))).toEqual({
+        [view.id]: true,
+        [other.id]: false,
+      });
+      const pings = await read<ThreadPage>(asGuest, '/api/pings');
+      expect(pings.threads.map((t) => [t.id, t.canReact])).toEqual([[view.id, true]]);
+    });
+
+    it('Pings them when someone resolves or reopens it', async () => {
+      const { guest, thread, asAdmin, view } = await guestThread();
+      await asAdmin(`${thread}/resolved`, { method: 'PUT', body: {} });
+      expect(await pingsOf(view.id)).toEqual({ [guest.id]: 1 });
+      await asAdmin(`${thread}/resolved`, { method: 'DELETE' });
+      expect(await pingsOf(view.id)).toEqual({ [guest.id]: 2 });
+    });
+  });
+
+  describe('Remove me', () => {
+    it('stops the Pings, keeps one already open, and takes the rights away', async () => {
+      const { guest, thread, asGuest, asAdmin, view, respondAs } = await guestThread();
+      await respondAs(asAdmin);
+      expect(await pingsOf(view.id)).toEqual({ [guest.id]: 1 });
+      const events: unknown[] = [];
+      const stop = liveHub.watch((event) => events.push(event));
+      expect((await asGuest(`${thread}/share`, { method: 'DELETE' })).status).toBe(204);
+      stop();
+      expect(events).toEqual([{ kind: 'share.changed', staffId: guest.id }]);
+      await respondAs(asAdmin);
+      expect((await pingsOf(view.id))[guest.id]).toBe(1);
+      expect(await read(asGuest, thread)).toMatchObject({
+        share: null,
+        canRespond: false,
+        canResolve: false,
+        // Still theirs to edit and delete.
+        canEdit: true,
+        canDelete: true,
+      });
+      expect((await list(asGuest)).threads).toEqual([]);
+      // Again changes nothing.
+      expect((await asGuest(`${thread}/share`, { method: 'DELETE' })).status).toBe(204);
+    });
+
+    it('works on a Resolved thread', async () => {
+      const { thread, asGuest } = await guestThread();
+      await asGuest(`${thread}/resolved`, { method: 'PUT', body: {} });
+      expect((await asGuest(`${thread}/share`, { method: 'DELETE' })).status).toBe(204);
+      expect((await list(asGuest, { status: 'all' })).threads).toEqual([]);
+    });
+  });
+
+  describe('the Shared Threads list', () => {
+    /** Threads in two Channels, all shared with `guest` by a member. */
+    async function several() {
+      const [guest, member] = await Promise.all([createStaffMember(), createStaffMember()]);
+      const suffix = crypto.randomUUID().slice(0, 8);
+      const [front, teaching] = await Promise.all(
+        ['Front desk', 'Teaching'].map((name) =>
+          insertChannel({
+            name: `${name} ${suffix}`,
+            members: [{ staffId: member.id, channelAdmin: true }],
+          }),
+        ),
+      );
+      if (!front || !teaching) throw new Error('channels');
+      const add = async (
+        channelId: string,
+        title: string,
+        days: [number, number],
+        resolved = false,
+      ) => {
+        const day = (n: number) => new Date(Date.UTC(2026, 0, n));
+        const thread = await insertThread({
+          channelId,
+          authorId: member.id,
+          title,
+          createdAt: day(days[0]),
+          latestActivityAt: day(days[1]),
+          resolved,
+        });
+        await insertThreadShare({ thread, staffId: guest.id, sharedBy: member.id });
+      };
+      await add(front.id, 'Old, busy', [1, 9]);
+      await add(teaching.id, 'New, quiet', [5, 5]);
+      await add(teaching.id, 'Done', [3, 3], true);
+      return { guest, member, front, teaching, request: await as(guest) };
+    }
+    const titles = (page: SharedThreadPage) => page.threads.map((t) => t.title);
+
+    it('shows Open ones by Latest activity, with the Channel each is in', async () => {
+      const { front, teaching, request } = await several();
+      const page = await list(request);
+      expect(page.threads.map((t) => [t.title, t.channelName])).toEqual([
+        ['Old, busy', front.name],
+        ['New, quiet', teaching.name],
+      ]);
+      expect(page.channels).toEqual([
+        { id: front.id, name: front.name },
+        { id: teaching.id, name: teaching.name },
+      ]);
+      expect(await openCount(request)).toBe(2);
+    });
+
+    it('filters by Status and Channel, and sorts by Date started', async () => {
+      const { teaching, request } = await several();
+      expect(titles(await list(request, { status: 'resolved' }))).toEqual(['Done']);
+      expect(titles(await list(request, { status: 'all', sort: 'date_started' }))).toEqual([
+        'New, quiet',
+        'Done',
+        'Old, busy',
+      ]);
+      const inTeaching = await list(request, { status: 'all', channelId: teaching.id });
+      expect(titles(inTeaching)).toEqual(['New, quiet', 'Done']);
+      // The filter still offers every Channel.
+      expect(inTeaching.channels).toHaveLength(2);
+    });
+
+    it('reads a Channel with nothing shared in it any more as all of them', async () => {
+      const { request } = await several();
+      expect(titles(await list(request, { channelId: crypto.randomUUID() }))).toHaveLength(2);
+    });
+
+    it('carries on after the last Thread of the page before', async () => {
+      const { request } = await several();
+      const [first] = (await list(request)).threads;
+      const rest = await read<SharedThreadPage>(request, `/api/shared-threads?after=${first?.id}`);
+      expect(titles(rest)).toEqual(['New, quiet']);
+    });
+
+    it('is empty, with nothing to filter by, when nothing is shared', async () => {
+      const request = await as(await createStaffMember());
+      expect(await list(request)).toEqual({ threads: [], nextCursor: null, channels: [] });
+      expect(await openCount(request)).toBe(0);
+    });
+  });
+
+  describe('when access changes', () => {
+    it('does nothing while they’re a member, and comes back when they leave', async () => {
+      const { guest, base, thread, asGuest, asAdmin, view, respondAs } = await guestThread();
+      await asGuest(`${base}/join`, { method: 'POST' });
+      expect((await list(asGuest)).threads).toEqual([]);
+      expect(await openCount(asGuest)).toBe(0);
+      expect(await read(asGuest, thread)).toMatchObject({ share: null, canRespond: true });
+      await respondAs(asAdmin);
+      expect((await pingsOf(view.id))[guest.id]).toBe(1);
+      await asGuest(`${base}/leave`, { method: 'POST' });
+      expect((await list(asGuest)).threads.map((t) => t.id)).toEqual([view.id]);
+      expect(await read(asGuest, thread)).toMatchObject({ canRespond: true });
+    });
+
+    it('is hidden while the Channel is Archived, and comes back after', async () => {
+      const { base, thread, asGuest, asAdmin, view } = await guestThread();
+      expect((await asAdmin(`${base}/archived`, { method: 'PUT' })).status).toBe(200);
+      expect(await list(asGuest)).toMatchObject({ threads: [], channels: [] });
+      expect(await openCount(asGuest)).toBe(0);
+      expect(await read(asGuest, thread)).toMatchObject({ share: null, canRespond: false });
+      expect((await asAdmin(`${base}/archived`, { method: 'DELETE' })).status).toBe(200);
+      expect((await list(asGuest)).threads.map((t) => t.id)).toEqual([view.id]);
+    });
+
+    it('is gone once the Channel turns Private, even if it’s joined later', async () => {
+      const { guest, channel, base, asGuest, asAdmin } = await guestThread();
+      const body = { visibility: 'private' };
+      expect((await asAdmin(base, { method: 'PATCH', body })).status).toBe(200);
+      expect((await list(asGuest)).threads).toEqual([]);
+      const left = await asOwner((query) =>
+        query('select 1 from thread_share where channel_id = $1 and staff_id = $2', [
+          channel.id,
+          guest.id,
+        ]),
+      );
+      expect(left.rowCount).toBe(0);
+    });
+
+    it('comes back when a Deactivated Staff member is reactivated', async () => {
+      const { guest, view } = await guestThread();
+      const admin = await as(await createStaffMember({ role: 'admin' }));
+      expect(
+        (await admin(`/api/staff/${guest.id}/deactivate`, { method: 'POST' })).status,
+      ).toBeLessThan(300);
+      expect(
+        (await admin(`/api/staff/${guest.id}/reactivate`, { method: 'POST' })).status,
+      ).toBeLessThan(300);
+      expect((await list(await as(guest))).threads.map((t) => t.id)).toEqual([view.id]);
+    });
+  });
+});

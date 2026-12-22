@@ -81,7 +81,7 @@ CREATE POLICY reaction_insert_as_member_or_shared ON "reaction" AS RESTRICTIVE F
 -- - Someone the Thread is shared with is Pinged for each new Thread Response in it.
 -- - What they do there (starting it, Thread Responses, reactions, resolving and reopening)
 --   Pings whoever a member's would.
--- - Saved no longer Pings anyone: it's only a bookmark.
+-- - Saved no longer Pings anyone.
 CREATE OR REPLACE FUNCTION public.fan_out_pings(target_thread_id uuid, target_response_id uuid DEFAULT NULL)
   RETURNS integer
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER

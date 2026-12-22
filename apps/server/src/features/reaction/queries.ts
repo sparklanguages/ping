@@ -6,12 +6,13 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import { reactionSummarySql } from '../../db/reaction-summary';
-import type { ThreadChannelAccess } from '../../permissions/thread';
+import { isSharedSql } from '../../db/thread-share';
+import type { ThreadChannelAccess, ThreadShareState } from '../../permissions/thread';
 
 const { channel, channelMember, ping, reaction, thread, threadResponse } = schema;
 
 /**
- * The Thread's Channel, as the permissions module needs it, when the Thread is in that
+ * The Thread's Channel, and whether the Thread is shared with the actor, when the Thread is in that
  * Channel. Undefined when either is missing or hidden. (The Thread feature has its own;
  * features don't share code.)
  */
@@ -19,12 +20,13 @@ export async function findReactionChannel(
   { tx, actor }: ActorTx,
   channelId: string,
   threadId: string,
-): Promise<ThreadChannelAccess | undefined> {
+): Promise<(ThreadChannelAccess & ThreadShareState) | undefined> {
   const [row] = await tx
     .select({
       visibility: channel.visibility,
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
+      isShared: isSharedSql(actor.staffId),
     })
     .from(thread)
     .innerJoin(channel, eq(channel.id, thread.channelId))

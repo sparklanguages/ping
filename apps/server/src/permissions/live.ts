@@ -28,11 +28,12 @@ export function canReceiveLiveEvent(
   // that just turned Private: they must hear it to drop it.
   if (event.kind === 'staff.changed' || event.kind === 'channel.made_private') return allow();
   // Only the Staff member it's about: their memberships (naming no Channel), their own
-  // Sidebar Sections, or their own Saved list.
+  // Sidebar Sections, their own Saved list, or a Thread shared with them or unshared.
   if (
     event.kind === 'membership.changed' ||
     event.kind === 'section.changed' ||
-    event.kind === 'attention.changed'
+    event.kind === 'attention.changed' ||
+    event.kind === 'share.changed'
   ) {
     return event.staffId === actor.staffId ? allow() : deny({ kind: 'hidden' });
   }

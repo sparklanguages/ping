@@ -146,6 +146,15 @@ export {
   scrubSentryLog,
 } from './sentry-scrub';
 export {
+  DEFAULT_SHARED_THREADS_VIEW,
+  listSharedThreadsQuery,
+  type SharedThreadPage,
+  type SharedThreadRow,
+  type SharedThreadSummary,
+  type SharedThreadsView,
+  sharedThreadsView,
+} from './shared-thread';
+export {
   type AcceptInviteBody,
   acceptInviteBody,
   type ChangeEmailBody,
@@ -186,6 +195,7 @@ export {
   type ThreadListView,
   type ThreadPage,
   type ThreadRow,
+  type ThreadShare,
   type ThreadView,
   threadListView,
   threadParams,

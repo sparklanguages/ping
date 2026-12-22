@@ -8,6 +8,7 @@ import {
   insertChannel,
   insertThread,
   insertThreadResponse,
+  insertThreadShare,
 } from '../../db/test-support';
 import { formHeaders, jsonHeaders, type TestApp } from '../test-app';
 import { CHANNEL_ROLE, createActor } from './actors';
@@ -180,6 +181,7 @@ export async function runRow(testApp: TestApp, row: MatrixRow): Promise<void> {
       : await channelFixtures(row.channel, { actor }, row.resolvePolicy);
   const target = row.target ? await targetFixtures[row.target]({ actor, channel }) : undefined;
   const thread = row.thread ? await threadFixture({ actor, channel }, row.thread) : undefined;
+  if (row.shared && thread) await insertThreadShare({ thread, staffId: actor.staff.id });
   const response = row.response ? await responseFixture({ actor, channel, thread }) : undefined;
   const section = row.section ? await sectionFixture(row.section, { actor }) : undefined;
   const attachment = row.attachment

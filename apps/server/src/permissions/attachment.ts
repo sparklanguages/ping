@@ -9,8 +9,9 @@ import { allow, type Decision, deny, requireAllowed } from './decision';
 import type { ThreadChannelAccess } from './thread';
 
 /**
- * "Whoever is posting": members start Threads and send Thread Responses, and company
- * Admins edit in any Channel they can read. Nobody posts or edits in an Archived channel.
+ * "Whoever is posting": anyone who can read the Channel, because they may start a Thread
+ * there. The file is pending, seen by nobody else, until a post is saved, and saving it
+ * checks the Thread. Nobody posts or edits in an Archived channel.
  */
 export function canAddAttachment(actor: Actor, channel: ThreadChannelAccess): Decision {
   const read = canReadChannel(actor, channel);
@@ -20,9 +21,6 @@ export function canAddAttachment(actor: Actor, channel: ThreadChannelAccess): De
       kind: 'refused',
       message: 'This Channel is archived, so nobody can attach files in it.',
     });
-  }
-  if (!channel.isMember && actor.role !== 'admin') {
-    return deny({ kind: 'refused', message: 'Join this Channel to attach files in it.' });
   }
   return allow();
 }

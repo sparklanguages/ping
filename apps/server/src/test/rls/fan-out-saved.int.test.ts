@@ -1,8 +1,9 @@
-// RLS suite: how Saved Threads change the system functions (product.md › Who gets a Ping,
-// › Losing access; data-model.md › The clean-up routine).
+// RLS suite: how Saved Threads meet the system functions (product.md › Who gets a Ping,
+// › Losing access; data-model.md › The clean-up routine). Saving never causes a Ping
+// (ADR 0014); losing access drops what was Saved.
 //
-// Who gets a Ping lives in fan_out_pings, because it reads other people's Saved rows,
-// which ping_app can't. So the who-gets-a-Ping rules are tested here, one case per
+// Who gets a Ping lives in fan_out_pings, because it reads other people's rows, which
+// ping_app can't. So the who-gets-a-Ping rules are tested here, one case per
 // rule, rather than through a TypeScript copy that could drift from the SQL.
 import { describe, expect, it } from 'vitest';
 import {

@@ -218,21 +218,21 @@ describe('Saved', () => {
   });
 
   describe('who gets a Ping for a new Thread Response', () => {
-    it('adds someone who Saved the Thread in a Public channel they aren’t in', async () => {
+    it('leaves out someone who Saved the Thread in a Public channel they aren’t in', async () => {
       const r = await room();
       const reader = await createStaffMember();
       await (await as(reader))(`${r.thread}/saved`, { method: 'PUT' });
       await r.respond();
-      expect(await pingsOf(r.threadId)).toEqual({ [r.member.id]: 2, [reader.id]: 1 });
+      expect(await pingsOf(r.threadId)).toEqual({ [r.member.id]: 2 });
     });
 
-    it('keeps Pinging someone who Saved the Thread after they leave a Public channel', async () => {
+    it('stops Pinging someone who Saved the Thread once they leave a Public channel', async () => {
       const r = await room();
       const member = await as(r.member);
       await member(`${r.thread}/saved`, { method: 'PUT' });
       expect((await member(`${r.base}/leave`, { method: 'POST' })).status).toBe(204);
       await r.respond();
-      expect(await pingsOf(r.threadId)).toEqual({ [r.member.id]: 1 });
+      expect(await pingsOf(r.threadId)).toEqual({});
     });
   });
 

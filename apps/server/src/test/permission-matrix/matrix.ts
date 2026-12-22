@@ -62,6 +62,8 @@ export type MatrixRow = {
    * a member): open, or Resolved by its author.
    */
   thread?: true | 'resolved';
+  /** Shares the row's Thread (which needs `thread`) with the actor, member or not. */
+  shared?: true;
   /** The row's Channel's "Who can resolve threads?" setting; `any_member` when unset. */
   resolvePolicy?: ResolvePolicy;
   /**
@@ -182,7 +184,7 @@ const contentChange =
 /**
  * Resolving or reopening, by the Channel's "Who can resolve threads?" setting: any member,
  * or only the Thread's author and Channel admins. Company Admins get no exception; a
- * non-member must join first (403), and a Private channel they aren't in is hidden (404).
+ * non-member the Thread isn't shared with is refused (403), and a Private channel they aren't in is hidden (404).
  * Nobody does it in an Archived channel.
  */
 const resolveChange =
@@ -612,9 +614,9 @@ export const MATRIX: MatrixRow[] = [
 
   // Threads. From "Start and read Threads" (#38).
 
-  // Start a Thread: Channel members only, company Admins included. A non-member of a
-  // Public channel must join first (403); a Private channel they aren't in is hidden
-  // (404). Nobody starts one in an Archived channel.
+  // Start a Thread: anyone who can read the Channel; a non-member of a Public channel
+  // doesn't join (#120). A Private channel they aren't in is hidden (404). Nobody starts
+  // one in an Archived channel.
   ...CHANNEL_KINDS.flatMap((channel) =>
     rowsFor(
       {
@@ -633,7 +635,7 @@ export const MATRIX: MatrixRow[] = [
           },
         }),
       },
-      membershipChange(channel, 201, (actor) => CHANNEL_ROLE[actor] !== null),
+      membershipChange(channel, 201, () => true),
     ),
   ),
 
@@ -666,8 +668,8 @@ export const MATRIX: MatrixRow[] = [
   // Thread Responses, editing and deleting. From "Thread Responses, editing and deleting"
   // (#39).
 
-  // Send a Thread Response: Channel members only, company Admins included; not in an
-  // Archived channel.
+  // Send a Thread Response in a Thread that isn't shared with them: Channel members only,
+  // company Admins included; not in an Archived channel.
   ...CHANNEL_KINDS.flatMap((channel) =>
     rowsFor(
       {
@@ -761,9 +763,9 @@ export const MATRIX: MatrixRow[] = [
 
   // Reactions. From "Reactions" (#40).
 
-  // React to a Thread or a Thread Response, and take a reaction back: Channel members
-  // only, company Admins included. A non-member of a Public channel must join first
-  // (403); a Private channel they aren't in is hidden (404). Nobody reacts in an
+  // React to a Thread or a Thread Response, and take a reaction back, in a Thread that
+  // isn't shared with them: Channel members only, company Admins included. A non-member of
+  // a Public channel is refused (403); a Private channel they aren't in is hidden (404). Nobody reacts in an
   // Archived channel.
   ...CHANNEL_KINDS.flatMap((channel) => {
     const reacts = membershipChange(channel, 200, (actor) => CHANNEL_ROLE[actor] !== null);
@@ -1212,6 +1214,122 @@ export const MATRIX: MatrixRow[] = [
     }),
   ),
 
+  // A Shared Thread: someone it's shared with takes part without joining the Public channel,
+  // and resolves and reopens it whatever the Channel's setting. A member's share does
+  // nothing; so does one left in a Private channel. From "Start a Thread in a Public channel
+  // without joining it" (#120).
+  ...CHANNEL_KINDS.flatMap((channel) => {
+    const where = `shared with them in a ${CHANNEL_KIND_NAME[channel]} channel`;
+    const onThread = { channel, thread: true, shared: true } as const;
+    const thumbsUp = encodeURIComponent('👍');
+    return [
+      ...rowsFor(
+        {
+          route: 'POST /api/channels/:channelId/threads/:threadId/responses',
+          action: `send a Thread Response in a Thread ${where}`,
+          ...onThread,
+          request: (ctx) => ({
+            path: `${threadPath(ctx)}/responses`,
+            method: 'POST',
+            body: { body: doc('On my way.') },
+          }),
+        },
+        membershipChange(channel, 201, () => true),
+      ),
+      ...rowsFor(
+        {
+          route: 'POST /api/channels/:channelId/threads/:threadId/responses',
+          action: `send a Thread Response in a Resolved thread ${where}`,
+          ...onThread,
+          thread: 'resolved',
+          request: (ctx) => ({
+            path: `${threadPath(ctx)}/responses`,
+            method: 'POST',
+            body: { body: doc('On my way.') },
+          }),
+        },
+        membershipChange(channel, 201, () => false),
+      ),
+      ...(['PUT', 'DELETE'] as const).flatMap((method) => [
+        ...rowsFor(
+          {
+            route: `${method} /api/channels/:channelId/threads/:threadId/reactions/:emoji`,
+            action: `${method === 'PUT' ? 'react' : 'take back a reaction'} to a Thread ${where}`,
+            ...onThread,
+            request: (ctx) => ({ path: `${threadPath(ctx)}/reactions/${thumbsUp}`, method }),
+          },
+          membershipChange(channel, 200, () => true),
+        ),
+        ...rowsFor(
+          {
+            route: `${method} /api/channels/:channelId/threads/:threadId/responses/:threadResponseId/reactions/:emoji`,
+            action: `${method === 'PUT' ? 'react' : 'take back a reaction'} to a Thread Response in a Thread ${where}`,
+            ...onThread,
+            response: true,
+            request: (ctx) => ({
+              path: `${threadPath(ctx)}/responses/${ctx.response?.id}/reactions/${thumbsUp}`,
+              method,
+            }),
+          },
+          membershipChange(channel, 200, () => true),
+        ),
+        ...(['any_member', 'author_and_channel_admins'] as const).flatMap((resolvePolicy) =>
+          rowsFor(
+            {
+              route: `${method} /api/channels/:channelId/threads/:threadId/resolved`,
+              action: `${method === 'PUT' ? 'resolve' : 'reopen'} a Thread ${where} where the setting is ${resolvePolicy}`,
+              ...onThread,
+              thread: method === 'PUT' ? true : 'resolved',
+              resolvePolicy,
+              request: (ctx) => ({
+                path: `${threadPath(ctx)}/resolved`,
+                method,
+                ...(method === 'PUT' ? { body: {} } : {}),
+              }),
+            },
+            (actor) =>
+              channel === 'public' && !CHANNEL_ROLE[actor]
+                ? { allow: true, status: 200 }
+                : resolveChange(channel, resolvePolicy)(actor),
+          ),
+        ),
+      ]),
+      // Remove yourself, from a Resolved thread too. An Archived channel keeps its shares.
+      ...([true, 'resolved'] as const).flatMap((thread) =>
+        rowsFor(
+          {
+            route: 'DELETE /api/channels/:channelId/threads/:threadId/share',
+            action: `remove themself from ${thread === true ? 'a Thread' : 'a Resolved thread'} ${where}`,
+            ...onThread,
+            thread,
+            request: (ctx) => ({ path: `${threadPath(ctx)}/share`, method: 'DELETE' }),
+          },
+          membershipChange(channel, 204, () => true),
+        ),
+      ),
+    ];
+  }),
+
+  // The Shared Threads screen and its count: everyone lists their own.
+  ...rowsFor(
+    {
+      route: 'GET /api/shared-threads',
+      action: 'list the Threads shared with them',
+      channel: null,
+      request: () => ({ path: '/api/shared-threads' }),
+    },
+    allowed(200),
+  ),
+  ...rowsFor(
+    {
+      route: 'GET /api/shared-threads/summary',
+      action: 'count the Open Threads shared with them',
+      channel: null,
+      request: () => ({ path: '/api/shared-threads/summary' }),
+    },
+    allowed(200),
+  ),
+
   // A Resolved thread is locked: nobody sends a Thread Response in it, and no edit adds a
   // Mention or an Attachment, Admins included. Reacting, editing the text and deleting stay
   // as they are on an open Thread. From "Lock Resolved threads" (#242).
@@ -1525,7 +1643,7 @@ export const MATRIX: MatrixRow[] = [
           body: { title: 'Heater broken in room 2', body: mentionDoc(ctx.target?.id) },
         }),
       },
-      membershipChange(channel, 201, (actor) => CHANNEL_ROLE[actor] !== null),
+      membershipChange(channel, 201, () => true),
     ),
   ),
   ...rowsFor(
@@ -1654,8 +1772,8 @@ export const MATRIX: MatrixRow[] = [
     ),
   ),
 
-  // Add an Attachment while writing: whoever may post or edit there, so Channel members,
-  // and company Admins in a Channel they can read. Nobody in an Archived channel.
+  // Add an Attachment while writing: anyone who can read the Channel, because they may
+  // start a Thread there. Nobody in an Archived channel.
   ...(['public', 'private', 'archived'] as const).flatMap((channel) =>
     rowsFor(
       {
@@ -1668,7 +1786,7 @@ export const MATRIX: MatrixRow[] = [
           form: { filename: 'rota.csv', content: 'name,room\nMarta,2\n' },
         }),
       },
-      membershipChange(channel, 201, (actor) => CHANNEL_ROLE[actor] !== null || ADMINS.has(actor)),
+      membershipChange(channel, 201, () => true),
     ),
   ),
 
@@ -1774,7 +1892,7 @@ export const MATRIX: MatrixRow[] = [
           body: { title: 'Rota', body: doc('Attached.'), attachmentIds: [ctx.attachment?.id] },
         }),
       },
-      membershipChange(channel, 201, (actor) => CHANNEL_ROLE[actor] !== null),
+      membershipChange(channel, 201, () => true),
     ),
     ...rowsFor(
       {

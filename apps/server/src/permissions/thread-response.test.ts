@@ -11,8 +11,8 @@ const member: Actor = { staffId: '00000000-0000-4000-8000-0000000000a1', role: '
 const admin: Actor = { staffId: '00000000-0000-4000-8000-0000000000a2', role: 'admin' };
 const someoneElse = '00000000-0000-4000-8000-0000000000b1';
 
-const open = { isResolved: false };
-const resolved = { isResolved: true };
+const open = { isResolved: false, isShared: false };
+const resolved = { isResolved: true, isShared: false };
 
 const channel = (visibility: 'public' | 'private', isMember: boolean, isArchived = false) => ({
   visibility,
@@ -35,6 +35,23 @@ describe('canSendThreadResponse', () => {
     expect(canSendThreadResponse(actor, channel('public', false), open)).toEqual(
       deny({ kind: 'refused', message: 'Join this Channel to send a Thread Response.' }),
     );
+  });
+
+  it('allows someone who isn’t a member when the Thread is shared with them', () => {
+    expect(
+      canSendThreadResponse(member, channel('public', false), { ...open, isShared: true }),
+    ).toEqual(allow());
+  });
+
+  it.each([
+    ['a Resolved thread', channel('public', false), { ...resolved, isShared: true }, 'refused'],
+    ['an Archived channel', channel('public', false, true), { ...open, isShared: true }, 'refused'],
+    ['a Private channel', channel('private', false), { ...open, isShared: true }, 'hidden'],
+  ] as const)('gives a share nothing in %s', (_where, target, thread, kind) => {
+    expect(canSendThreadResponse(member, target, thread)).toMatchObject({
+      allow: false,
+      reason: { kind },
+    });
   });
 
   it('hides a Private channel from a non-member', () => {

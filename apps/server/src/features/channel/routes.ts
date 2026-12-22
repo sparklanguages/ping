@@ -14,6 +14,7 @@ import { Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
+import { lockChannelMembership } from '../../db/lock-channel-membership';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
@@ -53,7 +54,6 @@ import {
   listMemberCandidates,
   listMemberChannels,
   listPublicChannels,
-  lockChannelMembership,
   recordChannelMadePrivate,
   recordMembershipChange,
   removeChannelMember,
@@ -127,7 +127,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
           const result = await withActorTx(c, async (ctx) => {
             // Turning Private changes who may be in it, so it takes the membership lock:
             // a join or add racing it waits, then finds the Channel Private.
-            if (visibility === 'private') await lockChannelMembership(ctx, channelId);
+            if (visibility === 'private') await lockChannelMembership(ctx.tx, channelId);
             const found = await findChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
             requireCanChangeChannelSettings(ctx.actor, found, { visibility });
@@ -162,7 +162,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
       .put('/:channelId/archived', signedIn(auth), validate('param', channelParams), async (c) => {
         const { channelId } = c.req.valid('param');
         const result = await withActorTx(c, async (ctx) => {
-          await lockChannelMembership(ctx, channelId);
+          await lockChannelMembership(ctx.tx, channelId);
           const found = await findChannel(ctx, channelId);
           if (!found) throw new NotFoundError();
           requireCanArchiveChannel(ctx.actor, found);
@@ -190,7 +190,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         async (c) => {
           const { channelId } = c.req.valid('param');
           const result = await withActorTx(c, async (ctx) => {
-            await lockChannelMembership(ctx, channelId);
+            await lockChannelMembership(ctx.tx, channelId);
             const found = await findChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
             requireCanUnarchiveChannel(ctx.actor, found);
@@ -215,7 +215,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         const joined = await withActorTx(c, async (ctx) => {
           // The membership lock first, so a Channel turning Private at the same moment
           // can't let this join through.
-          await lockChannelMembership(ctx, channelId);
+          await lockChannelMembership(ctx.tx, channelId);
           const found = await findChannel(ctx, channelId);
           if (!found) throw new NotFoundError();
           requireCanJoinChannel(ctx.actor, found);
@@ -236,7 +236,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
       .post('/:channelId/leave', signedIn(auth), validate('param', channelParams), async (c) => {
         const { channelId } = c.req.valid('param');
         await withActorTx(c, async (ctx) => {
-          await lockChannelMembership(ctx, channelId);
+          await lockChannelMembership(ctx.tx, channelId);
           const found = await findChannel(ctx, channelId);
           if (!found) throw new NotFoundError();
           const others = await countOthersInChannel(ctx, channelId);
@@ -300,7 +300,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
           const { staffId } = c.req.valid('json');
           const changed = await withActorTx(c, async (ctx) => {
             // As for joining: a Channel turning Private can't let this add through.
-            await lockChannelMembership(ctx, channelId);
+            await lockChannelMembership(ctx.tx, channelId);
             const found = await findChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
             const target = await findMemberTarget(ctx, channelId, staffId);
@@ -324,7 +324,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         async (c) => {
           const { channelId, staffId } = c.req.valid('param');
           await withActorTx(c, async (ctx) => {
-            await lockChannelMembership(ctx, channelId);
+            await lockChannelMembership(ctx.tx, channelId);
             const found = await findChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
             const target = await findMemberTarget(ctx, channelId, staffId);
@@ -353,7 +353,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
           const { channelId, staffId } = c.req.valid('param');
           const { isChannelAdmin } = c.req.valid('json');
           const changed = await withActorTx(c, async (ctx) => {
-            await lockChannelMembership(ctx, channelId);
+            await lockChannelMembership(ctx.tx, channelId);
             const found = await findChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
             const target = await findMemberTarget(ctx, channelId, staffId);
