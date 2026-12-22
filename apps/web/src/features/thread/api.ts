@@ -528,6 +528,7 @@ export function useReact(channelId: string, threadId: string, target: ReactionTa
         queryClient.invalidateQueries({ queryKey: threadKeys.responses(channelId, threadId) }),
         queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
         queryClient.invalidateQueries({ queryKey: pingKeys.all }),
+        queryClient.invalidateQueries({ queryKey: sharedThreadKeys.list() }),
       ]),
   });
 }

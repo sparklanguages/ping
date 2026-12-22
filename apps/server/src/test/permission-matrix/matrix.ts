@@ -1239,6 +1239,20 @@ export const MATRIX: MatrixRow[] = [
       ...rowsFor(
         {
           route: 'POST /api/channels/:channelId/threads/:threadId/responses',
+          action: `send a Thread Response with your pending Attachment in a Thread ${where}`,
+          ...onThread,
+          attachment: 'ownPending',
+          request: (ctx) => ({
+            path: `${threadPath(ctx)}/responses`,
+            method: 'POST',
+            body: { body: doc('Attached.'), attachmentIds: [ctx.attachment?.id] },
+          }),
+        },
+        membershipChange(channel, 201, () => true),
+      ),
+      ...rowsFor(
+        {
+          route: 'POST /api/channels/:channelId/threads/:threadId/responses',
           action: `send a Thread Response in a Resolved thread ${where}`,
           ...onThread,
           thread: 'resolved',
