@@ -19,6 +19,14 @@ import {
   type Query,
 } from '../../db/test-support';
 
+type PlanNode = {
+  'Parent Relationship'?: string;
+  'Actual Loops': number;
+  'Actual Rows': number;
+  Plans?: PlanNode[];
+};
+const planNodes = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(planNodes)];
+
 const emptyDoc = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] });
 
 const actAs = (query: Query, staffId: string | null) =>
@@ -155,6 +163,34 @@ describe('thread_share SELECT', () => {
         expect(await seesShare(query, thread.id)).toBe(false);
       });
     }
+  });
+
+  it('evaluates the membership helper once per statement, not once per row', async () => {
+    const guest = await createStaffMember();
+    for (let i = 0; i < 4; i++) {
+      const { thread } = await sharedThread();
+      await insertThreadShare({ thread, staffId: guest.id });
+    }
+    await asPingApp(guest.id, async (query) => {
+      const result = await query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
+        'explain (analyze, verbose, format json) select thread_id from thread_share',
+      );
+      const root = result.rows[0]?.['QUERY PLAN'][0]?.Plan;
+      if (!root) throw new Error('no plan');
+      expect(root['Actual Rows']).toBe(4);
+      const mentionsHelper = (node: PlanNode) =>
+        JSON.stringify({ ...node, Plans: undefined }).includes('current_staff_channel_ids');
+      const initPlans = planNodes(root).filter((n) => n['Parent Relationship'] === 'InitPlan');
+      const helperPlans = initPlans.filter((n) => planNodes(n).some(mentionsHelper));
+      expect(helperPlans.length).toBeGreaterThan(0);
+      for (const node of helperPlans.flatMap(planNodes)) {
+        expect(node['Actual Loops']).toBe(1);
+      }
+      const outside = planNodes(root).filter(
+        (n) => !initPlans.some((p) => planNodes(p).includes(n)),
+      );
+      expect(outside.some(mentionsHelper)).toBe(false);
+    });
   });
 
   it('is never granted to ping_reader', async () => {

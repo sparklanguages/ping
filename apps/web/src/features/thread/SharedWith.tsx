@@ -66,7 +66,7 @@ export function SharedWith({
               disabled={removeMe.isPending}
               onClick={() => removeMe.mutate()}
             >
-              Remove me
+              {removeMe.isPending ? 'Removing…' : 'Remove me'}
             </Button>
           </li>
         </ul>
