@@ -1,20 +1,9 @@
 import type { ThreadListView } from '@ping/shared';
-import { ChevronDownIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Button } from '#/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '#/components/ui/dropdown-menu';
+import { DropdownMenuSeparator } from '#/components/ui/dropdown-menu';
 import { useThreads } from './api';
+import { ChoiceMenu, RadioChoices } from './ChoiceMenu';
 
-const STATUS_LABEL: Record<ThreadListView['status'], string> = {
+export const STATUS_LABEL: Record<ThreadListView['status'], string> = {
   open: 'Open',
   resolved: 'Resolved',
   all: 'All',
@@ -23,7 +12,7 @@ const PINGS_LABEL: Record<ThreadListView['pings'], string> = {
   all: 'All',
   with: 'With Pings',
 };
-const SORT_LABEL: Record<ThreadListView['sort'], string> = {
+export const SORT_LABEL: Record<ThreadListView['sort'], string> = {
   latest_activity: 'Latest activity',
   date_started: 'Date started',
 };
@@ -84,53 +73,5 @@ export function ThreadListControls({
         <p className="text-small text-muted-foreground">{hidden} Resolved hidden</p>
       ) : null}
     </div>
-  );
-}
-
-/** One control: a small button naming the choice, opening its options. */
-function ChoiceMenu({
-  label,
-  summary,
-  children,
-}: {
-  label: string;
-  summary: string;
-  children: ReactNode;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-        <span className="text-muted-foreground">{label}:</span>
-        {summary}
-        <ChevronDownIcon aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        </DropdownMenuGroup>
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** One choice's options, from its labels, with the current one checked. */
-function RadioChoices<T extends string>({
-  labels,
-  value,
-  onChange,
-}: {
-  labels: Record<T, string>;
-  value: T;
-  onChange(next: T): void;
-}) {
-  return (
-    <DropdownMenuRadioGroup value={value} onValueChange={(next: T) => onChange(next)}>
-      {(Object.keys(labels) as T[]).map((option) => (
-        <DropdownMenuRadioItem key={option} value={option}>
-          {labels[option]}
-        </DropdownMenuRadioItem>
-      ))}
-    </DropdownMenuRadioGroup>
   );
 }

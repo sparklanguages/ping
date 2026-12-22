@@ -63,15 +63,15 @@ test('a member starts a Thread with formatting, and it opens beside the feed', a
   await expect(page.getByRole('region', { name: title })).toBeVisible();
 });
 
-test('a Staff member reading a Public channel they haven’t joined sees Join, not New Thread', async ({
+test('a Staff member reading a Public channel they haven’t joined sees New Thread and Join', async ({
   page,
 }) => {
   // Marta isn't in Teaching.
   await signIn(page, 'marta.ruiz@example.com');
   await page.goto(`/channels/${SEED.teaching}`);
   const bar = page.getByRole('region', { name: 'Channel' });
+  await expect(bar.getByRole('button', { name: 'New Thread' })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Join' })).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'New Thread' })).toHaveCount(0);
 });
 
 test('a description over the limit is shown on the editor, which takes focus', async ({ page }) => {

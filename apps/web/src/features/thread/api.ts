@@ -10,6 +10,9 @@ import type {
   ResolveThreadBody,
   SavedPage,
   SavedSummary,
+  SharedThreadPage,
+  SharedThreadSummary,
+  SharedThreadsView,
   StartThreadBody,
   ThreadListView,
   ThreadPage,
@@ -18,13 +21,20 @@ import type {
   ThreadResponseView,
   ThreadView,
 } from '@ping/shared';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { ApiError, call, callNoContent, sendFormWithProgress } from '../../lib/api-client';
 
 const threads = api.api.channels[':channelId'].threads;
 const pings = api.api.pings;
 const saved = api.api.saved;
+const sharedThreads = api.api['shared-threads'];
 const responses = threads[':threadId'].responses;
 const mentionCandidates = api.api.channels[':channelId']['mention-candidates'];
 const attachments = api.api.attachments;
@@ -112,6 +122,76 @@ export const savedKeys = {
   summary: () => [...savedKeys.all, 'summary'] as const,
 };
 
+/**
+ * The query keys for the Shared Threads screen and its count. What changes who a Thread is
+ * shared with, or whether it's Resolved, invalidates `all`; live updates do too.
+ */
+export const sharedThreadKeys = {
+  all: ['shared-threads'] as const,
+  /** Every view of the list: invalidating this refetches them all. */
+  list: () => [...sharedThreadKeys.all, 'list'] as const,
+  listView: (view: SharedThreadsView) => [...sharedThreadKeys.list(), view] as const,
+  summary: () => [...sharedThreadKeys.all, 'summary'] as const,
+};
+
+/** How many Open Threads are shared with the Staff member: the count in the sidebar. */
+export function useSharedThreadSummary() {
+  return useQuery({
+    queryKey: sharedThreadKeys.summary(),
+    queryFn: (): Promise<SharedThreadSummary> => call(() => sharedThreads.summary.$get()),
+  });
+}
+
+/**
+ * One view of the Threads shared with the Staff member, 50 at a time. The last view stays as
+ * placeholder data while the next one loads.
+ */
+export function useSharedThreads(view: SharedThreadsView) {
+  const { status, sort, channelId } = view;
+  return useInfiniteQuery({
+    queryKey: sharedThreadKeys.listView(view),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }): Promise<SharedThreadPage> =>
+      call(() =>
+        sharedThreads.$get({
+          query: {
+            status,
+            sort,
+            ...(channelId ? { channelId } : {}),
+            ...(pageParam ? { after: pageParam } : {}),
+          },
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Stops the Thread being shared with the viewer. `onRemoved` runs before the refetch that
+ * takes the control away. Refetches what shows it, or what they may do in it.
+ */
+export function useRemoveMe(
+  channelId: string,
+  threadId: string,
+  { onRemoved }: { onRemoved(): void },
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (): Promise<void> =>
+      callNoContent(() => threads[':threadId'].share.$delete({ param: { channelId, threadId } })),
+    onSuccess: () => {
+      onRemoved();
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: sharedThreadKeys.all }),
+        queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) }),
+        queryClient.invalidateQueries({ queryKey: threadKeys.responses(channelId, threadId) }),
+        queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
+      ]);
+    },
+  });
+}
+
 /** How many Threads the Staff member has Saved: the Saved count on the home screen. */
 export function useSavedSummary() {
   return useQuery({
@@ -155,6 +235,7 @@ export function useSaveThread() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: savedKeys.all }),
         queryClient.invalidateQueries({ queryKey: pingKeys.all }),
+        queryClient.invalidateQueries({ queryKey: sharedThreadKeys.list() }),
         queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
         queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) }),
       ]),
@@ -189,6 +270,7 @@ export function useMarkRead() {
     onSuccess: (_data, { channelId, threadId }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: pingKeys.all }),
+        queryClient.invalidateQueries({ queryKey: sharedThreadKeys.list() }),
         queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
         queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) }),
       ]),
@@ -240,7 +322,11 @@ export function useStartThread(channelId: string) {
       call(() => threads.$post({ param: { channelId }, json: body })),
     onSuccess: (thread) => {
       queryClient.setQueryData(threadKeys.detail(channelId, thread.id), thread);
-      return queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
+        // It's shared with someone who starts it without being a member.
+        queryClient.invalidateQueries({ queryKey: sharedThreadKeys.all }),
+      ]);
     },
   });
 }
@@ -253,7 +339,10 @@ export function useEditThread(channelId: string, threadId: string) {
       call(() => threads[':threadId'].$patch({ param: { channelId, threadId }, json: body })),
     onSuccess: (thread) => {
       queryClient.setQueryData(threadKeys.detail(channelId, threadId), thread);
-      return queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
+        queryClient.invalidateQueries({ queryKey: sharedThreadKeys.list() }),
+      ]);
     },
   });
 }
@@ -269,6 +358,8 @@ function useOnResolvedChange(channelId: string, threadId: string) {
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
       queryClient.invalidateQueries({ queryKey: threadKeys.responses(channelId, threadId) }),
+      // Shared Threads counts the Open ones.
+      queryClient.invalidateQueries({ queryKey: sharedThreadKeys.all }),
       // The Pings and Saved views show Resolved threads too, marked.
       queryClient.invalidateQueries({ queryKey: pingKeys.list() }),
       queryClient.invalidateQueries({ queryKey: savedKeys.list() }),
@@ -312,6 +403,7 @@ export function useDeleteThread(
       queryClient.removeQueries({ queryKey: threadKeys.responses(channelId, threadId) });
       void queryClient.invalidateQueries({ queryKey: pingKeys.all });
       void queryClient.invalidateQueries({ queryKey: savedKeys.all });
+      void queryClient.invalidateQueries({ queryKey: sharedThreadKeys.all });
       return queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) });
     },
   });
@@ -329,6 +421,7 @@ function useRefreshResponses(channelId: string, threadId: string) {
       queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
       queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) }),
       queryClient.invalidateQueries({ queryKey: pingKeys.all }),
+      queryClient.invalidateQueries({ queryKey: sharedThreadKeys.list() }),
     ]);
 }
 

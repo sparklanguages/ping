@@ -6,7 +6,7 @@ import type { QueryKey } from '@tanstack/react-query';
 import { channelKeys } from '../features/channel/api';
 import { sectionKeys } from '../features/section/api';
 import { staffKeys } from '../features/staff/api';
-import { pingKeys, savedKeys, threadKeys } from '../features/thread/api';
+import { pingKeys, savedKeys, sharedThreadKeys, threadKeys } from '../features/thread/api';
 
 export function liveInvalidations(event: LiveEvent): QueryKey[] {
   switch (event.kind) {
@@ -15,13 +15,14 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
     case 'channel.changed':
       // Includes losing access, which drops the Channel's Pings and Saved Threads. Joining,
       // leaving and archiving change what the viewer may do on its Threads (react, respond,
-      // edit).
+      // edit), and which of them count as Shared Threads.
       return [
         channelKeys.detail(event.channelId),
         channelKeys.mine(),
         channelKeys.browse(),
         pingKeys.all,
         savedKeys.all,
+        sharedThreadKeys.all,
         threadKeys.list(event.channelId),
         threadKeys.detailsIn(event.channelId),
         threadKeys.responsesIn(event.channelId),
@@ -29,27 +30,31 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
     case 'membership.changed':
       // Left or removed: the Channel may now be hidden, wherever it shows. Leaving a Private
       // channel drops their Saved Threads in it.
-      return [channelKeys.all, threadKeys.all, pingKeys.all, savedKeys.all];
+      return [channelKeys.all, threadKeys.all, pingKeys.all, savedKeys.all, sharedThreadKeys.all];
     case 'channel.made_private':
-      // Non-members lose it everywhere at once: the sidebar, Browse, its feed, Pings, Saved.
-      return [channelKeys.all, threadKeys.all, pingKeys.all, savedKeys.all];
+      // Non-members lose it everywhere at once: the sidebar, Browse, its feed, Pings, Saved,
+      // Shared Threads.
+      return [channelKeys.all, threadKeys.all, pingKeys.all, savedKeys.all, sharedThreadKeys.all];
     case 'thread.created':
       return [threadKeys.list(event.channelId)];
     case 'thread.changed':
-      // The Pings and Saved views list the Thread too: a new title, or Resolved.
+      // The Pings, Saved and Shared Threads views list the Thread too: a new title, or
+      // Resolved, which Shared Threads doesn't count.
       return [
         threadKeys.list(event.channelId),
         threadKeys.detail(event.channelId, event.threadId),
         pingKeys.list(),
         savedKeys.list(),
+        sharedThreadKeys.all,
       ];
     case 'thread.deleted':
-      // Deleting a Thread drops its Pings and every Saved copy of it.
+      // Deleting a Thread drops its Pings, every Saved copy of it and who it's shared with.
       return [
         threadKeys.list(event.channelId),
         threadKeys.detail(event.channelId, event.threadId),
         pingKeys.all,
         savedKeys.all,
+        sharedThreadKeys.all,
       ];
     case 'thread_response.created':
     case 'thread_response.changed':
@@ -57,10 +62,12 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
         threadKeys.responses(event.channelId, event.threadId),
         threadKeys.detail(event.channelId, event.threadId),
         threadKeys.list(event.channelId),
+        sharedThreadKeys.list(),
       ];
     case 'ping.changed':
       return [
         pingKeys.all,
+        sharedThreadKeys.list(),
         threadKeys.list(event.channelId),
         ...(event.threadId ? [threadKeys.detail(event.channelId, event.threadId)] : []),
       ];
@@ -68,7 +75,11 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
       return [sectionKeys.mine()];
     case 'attention.changed':
       // Saving Acknowledges a Ping, and Saved shows on Thread rows and the Thread.
-      return [savedKeys.all, pingKeys.all, threadKeys.all];
+      return [savedKeys.all, pingKeys.all, threadKeys.all, sharedThreadKeys.list()];
+    case 'share.changed':
+      // A Thread shared with them, or no longer: what they may do in it changes wherever it
+      // shows.
+      return [sharedThreadKeys.all, threadKeys.all, pingKeys.list(), savedKeys.list()];
     case 'staff.changed':
       // Names and roles show in the Staff members list, member lists and bylines.
       return [staffKeys.all, channelKeys.all, threadKeys.all];

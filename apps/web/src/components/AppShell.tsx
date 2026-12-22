@@ -9,6 +9,7 @@ import {
   PlusIcon,
   UserPenIcon,
   UsersIcon,
+  UsersRoundIcon,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { DropdownMenuItem, DropdownMenuLinkItem } from '#/components/ui/dropdown-menu';
@@ -31,7 +32,7 @@ import { useSections } from '../features/section/api';
 import { NewSectionButton, SidebarSections } from '../features/section/SidebarSections';
 import { useCurrentStaffMember } from '../features/staff/api';
 import { ProfileDialog } from '../features/staff/ProfileDialog';
-import { usePingSummary } from '../features/thread/api';
+import { usePingSummary, useSharedThreadSummary } from '../features/thread/api';
 import { authClient } from '../lib/auth-client';
 import { AvatarMenu } from './AvatarMenu';
 import { ShellFrame, TopBarFrame, TopBarLogo, Wordmark } from './ShellFrame';
@@ -121,6 +122,7 @@ function ChannelNav({ onCreate }: { onCreate(): void }) {
   // isPending: a later retry of a failed load must not empty the list again.
   const sections = useSections();
   const summary = usePingSummary();
+  const openShared = useSharedThreadSummary().data?.openCount ?? 0;
   const countIn = (channelId: string) =>
     summary.data?.channels.find((c) => c.channelId === channelId)?.count ?? 0;
   return (
@@ -152,6 +154,21 @@ function ChannelNav({ onCreate }: { onCreate(): void }) {
               >
                 <BookmarkIcon aria-hidden="true" />
                 <span>Saved</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                render={<Link to="/shared" activeProps={{ 'aria-current': 'page' }} />}
+              >
+                <UsersRoundIcon aria-hidden="true" />
+                <span>Shared Threads</span>
+                {/* Quiet: how many are Open, not something that needs you. */}
+                {openShared > 0 ? (
+                  <span className="ml-auto px-1.5 text-xs text-sidebar-muted-foreground tabular-nums in-aria-[current=page]:text-inherit">
+                    {openShared}
+                    <span className="sr-only"> Open</span>
+                  </span>
+                ) : null}
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

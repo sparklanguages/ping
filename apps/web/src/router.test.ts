@@ -34,6 +34,10 @@ describe('routes', () => {
     expect(await resolve('/')).toMatchObject({ notFound: false, routeId: '/' });
   });
 
+  it('reads the Shared Threads path', async () => {
+    expect(await resolve('/shared')).toMatchObject({ notFound: false, routeId: '/shared' });
+  });
+
   it('reads a Channel path', async () => {
     expect(await resolve(`/channels/${id}`)).toMatchObject({
       notFound: false,

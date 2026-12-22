@@ -23,6 +23,7 @@ describe('liveInvalidations', () => {
       ['channels', 'browse'],
       ['pings'],
       ['saved'],
+      ['shared-threads'],
       ['threads', 'list', channelId],
       ['threads', 'detail', channelId],
       ['threads', 'responses', channelId],
@@ -36,6 +37,7 @@ describe('liveInvalidations', () => {
       ['threads'],
       ['pings'],
       ['saved'],
+      ['shared-threads'],
     ]);
   });
 
@@ -52,6 +54,7 @@ describe('liveInvalidations', () => {
       ['threads', 'detail', channelId, threadId],
       ['pings', 'list'],
       ['saved', 'list'],
+      ['shared-threads'],
     ]);
   });
 
@@ -62,6 +65,7 @@ describe('liveInvalidations', () => {
       ['threads', 'detail', channelId, threadId],
       ['pings'],
       ['saved'],
+      ['shared-threads'],
     ]);
   });
 
@@ -72,6 +76,7 @@ describe('liveInvalidations', () => {
         ['threads', 'responses', channelId, threadId],
         ['threads', 'detail', channelId, threadId],
         ['threads', 'list', channelId],
+        ['shared-threads', 'list'],
       ]);
     },
   );
@@ -79,6 +84,7 @@ describe('liveInvalidations', () => {
   it('refetches the Pings view, its counts, the feed and the Thread for a Ping change', () => {
     expect(liveInvalidations({ kind: 'ping.changed', channelId, threadId })).toEqual([
       ['pings'],
+      ['shared-threads', 'list'],
       ['threads', 'list', channelId],
       ['threads', 'detail', channelId, threadId],
     ]);
@@ -87,6 +93,7 @@ describe('liveInvalidations', () => {
   it('refetches the Pings view, its counts and the feed when Pings change with no one Thread', () => {
     expect(liveInvalidations({ kind: 'ping.changed', channelId })).toEqual([
       ['pings'],
+      ['shared-threads', 'list'],
       ['threads', 'list', channelId],
     ]);
   });
@@ -98,6 +105,7 @@ describe('liveInvalidations', () => {
       ['threads'],
       ['pings'],
       ['saved'],
+      ['shared-threads'],
     ]);
   });
 
@@ -111,6 +119,17 @@ describe('liveInvalidations', () => {
       ['saved'],
       ['pings'],
       ['threads'],
+      ['shared-threads', 'list'],
+    ]);
+  });
+
+  it('refetches Shared Threads, and Threads wherever they show, when one is shared with them or no longer', () => {
+    // What they may do in the Thread changes too.
+    expect(liveInvalidations({ kind: 'share.changed', staffId })).toEqual([
+      ['shared-threads'],
+      ['threads'],
+      ['pings', 'list'],
+      ['saved', 'list'],
     ]);
   });
 

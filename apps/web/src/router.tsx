@@ -24,6 +24,7 @@ import { HomePage } from './features/thread/HomePage';
 import { useThreadListView } from './features/thread/list-view';
 import { PingsPage } from './features/thread/PingsPage';
 import { SavedPage } from './features/thread/SavedPage';
+import { SharedThreadsPage } from './features/thread/SharedThreadsPage';
 import { StartThreadButton } from './features/thread/StartThreadDialog';
 import { ThreadList } from './features/thread/ThreadList';
 import { ThreadListControls } from './features/thread/ThreadListControls';
@@ -147,6 +148,13 @@ const savedRoute = createRoute({
   component: SavedPage,
 });
 
+// The Shared Threads screen: Threads shared with the Staff member, from the sidebar.
+const sharedThreadsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shared',
+  component: SharedThreadsPage,
+});
+
 // Search: Channels and Threads the Staff member can read. The text, tab and chips live in
 // the URL, so Back returns to the same results.
 const searchRoute = createRoute({
@@ -169,6 +177,7 @@ const routeTree = rootRoute.addChildren([
   browseRoute,
   pingsRoute,
   savedRoute,
+  sharedThreadsRoute,
   searchRoute,
   channelRoute.addChildren([threadRoute]),
   channelMembersRoute,
