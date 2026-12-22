@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { SEED, signIn, startThread, useOwnClientIp } from './support';
+import { SEED, signedInAs, signIn, startThread, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
@@ -71,4 +71,36 @@ test('Enter opens every result, and the × returns to the Channel', async ({ pag
   await expect(again).toHaveValue(word);
   await page.keyboard.type('x');
   await expect(again).toHaveValue('x');
+});
+
+test('a Public channel they haven’t joined is one step away: Search Public channels too', async ({
+  page,
+  browser,
+}) => {
+  const word = uniqueWord();
+  const title = `Spare ${word}`;
+  // Pablo isn't in Teaching, so My Channels leaves its Threads out.
+  const laura = await signedInAs(browser, 'laura.gomez@example.com');
+  await startThread(laura, title, { channelId: SEED.teaching });
+  await signIn(page, 'pablo.serra@example.com');
+
+  const input = await openSearch(page);
+  await input.fill(word);
+  await expect(page.getByText('No Channels or Threads match')).toBeVisible();
+
+  // Enter keeps to My Channels; the search screen offers the wider scope.
+  await input.press('Enter');
+  await expect(page.getByText('No Threads match')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Scope: My Channels$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Search Public channels too' }).click();
+  const result = page.getByRole('heading', { name: title });
+  await expect(result).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Scope: My Channels + Public' })).toBeVisible();
+
+  // Opened from the dialog again, it starts from My Channels, or goes straight to the wider scope.
+  await page.getByRole('button', { name: 'Close search' }).click();
+  await openSearch(page);
+  await page.getByRole('option', { name: 'Search Public channels too' }).click();
+  await expect(page).toHaveURL(/scope=my_channels_and_public/);
+  await expect(result).toBeVisible();
 });

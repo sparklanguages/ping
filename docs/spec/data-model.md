@@ -51,7 +51,7 @@ Password-reset tokens use Better Auth's own `verification` table.
 - `resolve_policy`: `any_member` (default) or `author_and_channel_admins`.
 - `created_at`, `created_by`, `archived_at`, `archived_by`.
 - `last_thread_number`: the highest Thread number handed out in the Channel, 0 before its first Thread. Only the `thread_assign_number` trigger moves it (see `thread.number`).
-- Search: a generated `search` tsvector (English) over name and description, with a GIN index.
+- Search: a generated `search` tsvector (English) over name (weight A) and description (weight D), so a match in the name ranks higher, with a GIN index.
 - Created only through the `create_channel` system function, which inserts the Channel and its first Channel admin together. `ping_app` can't insert a Channel directly, so no Channel is ever made without a Channel admin or with a made-up `created_by`. See [permissions.md](permissions.md#system-functions).
 
 **`channel_member`**
@@ -89,7 +89,7 @@ Both tables are visible only to their owner.
 - `number`: the Thread number, 1, 2, 3… per Channel in the order Threads were started, System threads included, with `unique (channel_id, number)`. The `thread_assign_number` trigger sets it on every insert from `channel.last_thread_number`, which only it moves and only forward, so a deleted Thread leaves a gap and no number is reused ([ADR 0013](../adr/0013-thread-numbers-from-a-channel-counter.md)). `ping_app` can't choose, change or renumber it.
 - Check: a System thread has no author and has a kind and payload; an ordinary Thread is the other way round.
 - `latest_activity_at` only moves forward. It starts at `created_at`, and each new Thread Response sets it to that Thread Response's `created_at`. Deleting a Thread Response doesn't move it back.
-- Search: a generated `search` tsvector over `title` and `body_text` with its Mentions taken out (`text_without_mentions()`, so search never matches a person's name), with a GIN index.
+- Search: a generated `search` tsvector over `title` (weight A, so a match there ranks higher) and `body_text` (weight D) with its Mentions taken out (`text_without_mentions()`, so search never matches a person's name), with a GIN index.
 - Indexes: `(channel_id, latest_activity_at)` and `(channel_id, created_at)`.
 - Deleting a Thread is a real delete that cascades to its Thread Responses, reactions, Mentions, Attachments, Pings and Saved entries. Its file objects go through `pending_file_deletion`.
 
@@ -97,7 +97,7 @@ Both tables are visible only to their owner.
 
 - `id`, `thread_id`, `channel_id` (composite foreign key), `author_id`, `body` (`jsonb`), `body_text`, `created_at`, `edited_at/by`, `deleted_at/by`.
 - Deleting a Thread Response keeps the row as the "Thread Response deleted" placeholder: its `body` and `body_text` are nulled (check: deleted ⇒ both are null), which also empties its `search` vector, and its Attachments, reactions and Mentions are removed.
-- Search: a generated `search` tsvector over `body_text` with its Mentions taken out, like `thread`'s, with a GIN index. Search excludes deleted Thread Responses.
+- Search: a generated `search` tsvector over `body_text` with its Mentions taken out, like `thread`'s and at the same weight as its text, with a GIN index. Search excludes deleted Thread Responses.
 - Index: `(thread_id, created_at)`.
 
 ## On Threads and Thread Responses

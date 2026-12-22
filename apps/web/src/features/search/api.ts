@@ -3,6 +3,7 @@
 import type {
   ChannelSearchResults,
   ChannelView,
+  SearchChannelsQuery,
   SearchPeople,
   SearchThreadsQuery,
   ThreadSearchPage,
@@ -28,9 +29,12 @@ const QUICK_PAUSE_MS = 150;
 /** What the Threads tab searches for: the text and the chips. */
 type ThreadSearch = Omit<SearchThreadsQuery, 'after' | 'limit'>;
 
+/** The search dialog's Scope and Sort: it has no chips, so always the defaults. */
+const QUICK_VIEW = { scope: 'my_channels', sort: 'best_match' } as const;
+
 const searchKeys = {
   all: ['search'] as const,
-  channels: (q: string) => [...searchKeys.all, 'channels', q] as const,
+  channels: (search: SearchChannelsQuery) => [...searchKeys.all, 'channels', search] as const,
   threads: (search: ThreadSearch) => [...searchKeys.all, 'threads', search] as const,
   /** The dialog's few Threads: kept apart from the screen's pages of 50. */
   quickThreads: (q: string, channelId: string | undefined) =>
@@ -44,12 +48,15 @@ const searchKeys = {
  * Channels whose name or description match. Waits until something is typed, then for
  * typing to pause: the search dialog waits less.
  */
-export function useChannelSearch(q: string, pauseMs = TYPING_PAUSE_MS) {
+export function useChannelSearch(
+  { q, scope, sort }: SearchChannelsQuery,
+  pauseMs = TYPING_PAUSE_MS,
+) {
   return useQuery({
-    queryKey: searchKeys.channels(q),
+    queryKey: searchKeys.channels({ q, scope, sort }),
     queryFn: async ({ signal }): Promise<ChannelSearchResults> => {
       await delay(pauseMs, signal);
-      return call(() => search.channels.$get({ query: { q } }));
+      return call(() => search.channels.$get({ query: { q, scope, sort } }));
     },
     enabled: q.trim() !== '',
     // Typing changes the text on every key: keep the last results until the next arrive.
@@ -57,7 +64,7 @@ export function useChannelSearch(q: string, pauseMs = TYPING_PAUSE_MS) {
   });
 }
 
-/** Threads that match, 50 at a time, newest activity first. Waits until something is typed. */
+/** Threads that match, 50 at a time, in the chosen order. Waits until something is typed. */
 export function useThreadSearch(threadSearch: ThreadSearch) {
   return useInfiniteQuery({
     queryKey: searchKeys.threads(threadSearch),
@@ -70,6 +77,8 @@ export function useThreadSearch(threadSearch: ThreadSearch) {
           query: {
             q: threadSearch.q,
             status: threadSearch.status,
+            scope: threadSearch.scope,
+            sort: threadSearch.sort,
             ...(threadSearch.in ? { in: threadSearch.in } : {}),
             ...(threadSearch.from ? { from: threadSearch.from } : {}),
             ...(pageParam ? { after: pageParam } : {}),
@@ -84,7 +93,7 @@ export function useThreadSearch(threadSearch: ThreadSearch) {
 }
 
 /**
- * The search dialog's first few Threads, from every Channel or only `channelId`'s. Waits
+ * The search dialog's first few Threads, from My Channels or only `channelId`'s. Waits
  * until something is typed, then for typing to pause.
  */
 export function useQuickThreadSearch(q: string, channelId: string | undefined) {
@@ -94,7 +103,12 @@ export function useQuickThreadSearch(q: string, channelId: string | undefined) {
       await delay(QUICK_PAUSE_MS, signal);
       return call(() =>
         search.threads.$get({
-          query: { q, limit: String(QUICK_THREADS), ...(channelId ? { in: channelId } : {}) },
+          query: {
+            q,
+            ...QUICK_VIEW,
+            limit: String(QUICK_THREADS),
+            ...(channelId ? { in: channelId } : {}),
+          },
         }),
       );
     },
@@ -105,7 +119,7 @@ export function useQuickThreadSearch(q: string, channelId: string | undefined) {
 
 /** The search dialog's first few Channels. */
 export function useQuickChannelSearch(q: string) {
-  return useChannelSearch(q, QUICK_PAUSE_MS);
+  return useChannelSearch({ q, ...QUICK_VIEW }, QUICK_PAUSE_MS);
 }
 
 /** Everyone the From chip offers, Deactivated included. */

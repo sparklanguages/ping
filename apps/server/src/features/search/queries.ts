@@ -1,21 +1,24 @@
 // The search feature's queries (product.md › Search). Each takes the request's ActorTx from
 // withActorTx, so row-level security applies to every one, and is the only thing deciding
-// reach: Public channels and the Private channels the actor is in, Admins included. Matching
+// reach: Public channels and the Private channels the actor is in, Admins included. Scope
+// only narrows that. Matching
 // uses the generated `search` vectors and their GIN indexes, which leave out Mentions, so a
 // person's name never matches; deleted Thread Responses are left out by hand, and deleted
 // Threads are gone.
 import type {
   ChannelSearchResult,
+  SearchChannelsQuery,
   SearchPerson,
   SearchStatus,
   SearchThreadsQuery,
   ThreadAuthor,
   ThreadSearchPage,
 } from '@ping/shared';
-import { and, asc, desc, eq, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import { threadRowColumns, toThreadRow } from '../../db/thread-row';
+import { isSharedSql } from '../../db/thread-share';
 import type { ChannelAccess } from '../../permissions/channel';
 import type { SearchTerms } from './search-terms';
 import { MATCH_START, MATCH_STOP, toSnippet } from './snippet';
@@ -42,6 +45,19 @@ const tsquery = ({ words, last }: SearchTerms) =>
 const headlineSql = (text: SQL | typeof thread.bodyText, query: SearchTerms) =>
   sql<string>`ts_headline('english', translate(${text}, ${MATCH_START + MATCH_STOP}, ''), ${tsquery(query)}, ${HEADLINE_OPTIONS})`;
 
+/** My Channels, for a query that reads `channel`: whether the actor is a member of it. */
+const isMemberSql = (actorId: string) => sql`${channel.id} in (
+  select ${channelMember.channelId} from ${channelMember}
+   where ${channelMember.staffId} = ${actorId}::uuid)`;
+
+/**
+ * A Thread shared with the actor counts as My Channels while the share does
+ * (permissions/thread-share.ts), and not in an Archived channel, as on the Shared Threads
+ * screen.
+ */
+const isSharedNowSql = (actorId: string) =>
+  and(isSharedSql(actorId), eq(channel.visibility, 'public'), isNull(channel.archivedAt));
+
 /**
  * The Channel In names, as the permissions module needs it. Undefined when it's missing or
  * hidden.
@@ -64,11 +80,15 @@ export async function findSearchChannel(
   return row;
 }
 
-/** Channels whose name or description match, by Latest activity, newest first. */
+/**
+ * Channels whose name or description match, best match or newest Latest activity first. A
+ * match in the name ranks above one in the description, and ties go by Latest activity.
+ */
 export async function searchChannels(
   { tx, actor }: ActorTx,
-  query: SearchTerms,
+  { query, scope, sort }: Omit<SearchChannelsQuery, 'q'> & { query: SearchTerms },
 ): Promise<ChannelSearchResult[]> {
+  const q = tsquery(query);
   const latestActivityAt = sql<Date>`coalesce((
     select max(${thread.latestActivityAt}) from ${thread} where ${thread.channelId} = ${channel.id}),
     ${channel.createdAt})`;
@@ -87,8 +107,17 @@ export async function searchChannels(
       channelMember,
       and(eq(channelMember.channelId, channel.id), eq(channelMember.staffId, actor.staffId)),
     )
-    .where(sql`${channel.search} @@ ${tsquery(query)}`)
-    .orderBy(desc(latestActivityAt), desc(channel.id))
+    .where(
+      and(
+        sql`${channel.search} @@ ${q}`,
+        scope === 'my_channels' ? isMemberSql(actor.staffId) : undefined,
+      ),
+    )
+    .orderBy(
+      ...(sort === 'best_match' ? [desc(sql`ts_rank(${channel.search}, ${q})`)] : []),
+      desc(latestActivityAt),
+      desc(channel.id),
+    )
     .limit(CHANNEL_RESULTS_MAX);
   return rows.map((row) => ({ ...row, latestActivityAt: row.latestActivityAt.toISOString() }));
 }
@@ -114,10 +143,12 @@ type ResponseHit = {
 
 /**
  * A page of Threads whose title and description, or one of whose Thread Responses, match,
- * one result each, by Latest activity, newest first (ties by Thread ID). From narrows the
- * match to what that person wrote. A Thread's own match comes first; otherwise the result
- * carries its latest matching Thread Response. `after` is the last Thread of the page
- * before, and `limit` the page's size.
+ * one result each. Best match orders them by rank, then Latest activity; Newest first by
+ * Latest activity alone (ties by Thread ID). A Thread's rank is the best of its own text's
+ * and its matching Thread Responses'. From narrows the match, and so the rank, to what that
+ * person wrote. A Thread's own match is the one shown; otherwise the result carries its
+ * best-matching Thread Response. `after` is the last Thread of the page before, and `limit`
+ * the page's size.
  */
 export async function searchThreads(
   { tx, actor }: ActorTx,
@@ -143,12 +174,25 @@ export async function searchThreads(
       join ${user} u on u.id = r.author_id
       join ${staffMember} s on s.id = r.author_id
      where ${responseMatches}
-     order by r.created_at desc, r.id desc
+     order by ts_rank(r.search, ${q}) desc, r.created_at desc, r.id desc
      limit 1) end`;
+  // 0, never null, for a Thread that no longer matches: it may still be the cursor.
+  const rank = sql`coalesce(greatest(
+    case when ${threadMatches} then ts_rank(${thread.search}, ${q}) end,
+    (select max(ts_rank(r.search, ${q})) from ${threadResponse} r where ${responseMatches})), 0)`;
+  const position =
+    search.sort === 'best_match'
+      ? [rank, thread.latestActivityAt, thread.id]
+      : [thread.latestActivityAt, thread.id];
+  // The cursor's own position, read again. Its `thread` is the subquery's, not the outer one.
   const beyond = search.after
-    ? sql`(${thread.latestActivityAt}, ${thread.id}) < (
-        select t.latest_activity_at, t.id from ${thread} t where t.id = ${search.after})`
+    ? sql`(${sql.join(position, sql`, `)}) < (
+        select ${sql.join(position, sql`, `)} from ${thread} where ${thread.id} = ${search.after})`
     : undefined;
+  const inScope =
+    search.scope === 'my_channels' && !search.in
+      ? or(isMemberSql(actor.staffId), isSharedNowSql(actor.staffId))
+      : undefined;
   const rows = await tx
     .select({
       ...threadRowColumns(actor.staffId),
@@ -165,11 +209,12 @@ export async function searchThreads(
       and(
         sql`(${threadMatches} or exists (select 1 from ${threadResponse} r where ${responseMatches}))`,
         search.in ? eq(thread.channelId, search.in) : undefined,
+        inScope,
         STATUS[search.status],
         beyond,
       ),
     )
-    .orderBy(desc(thread.latestActivityAt), desc(thread.id))
+    .orderBy(...position.map((part) => desc(part)))
     .limit(search.limit + 1);
   const page = rows.slice(0, search.limit);
   return {

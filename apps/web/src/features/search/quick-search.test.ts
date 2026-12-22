@@ -84,7 +84,7 @@ const channels = ['c1', 'c2', 'c3', 'c4'].map(channel);
 const threads = ['t1', 't2', 't3', 't4', 't5', 't6'].map(thread);
 
 describe('quickRows', () => {
-  it('lists All results, then up to 3 Channels and 5 Threads', () => {
+  it('lists All results, up to 3 Channels and 5 Threads, then Search Public channels too', () => {
     expect(kinds(quickRows({ scoped: false, channels, threads }))).toEqual([
       'all',
       'c1',
@@ -95,6 +95,7 @@ describe('quickRows', () => {
       't3',
       't4',
       't5',
+      'wider',
     ]);
   });
 
@@ -102,18 +103,19 @@ describe('quickRows', () => {
     expect(kinds(quickRows({ scope: SCOPE, scoped: false, channels: [], threads: [] }))).toEqual([
       'all',
       'only',
+      'wider',
     ]);
   });
 
-  it('marks All results and Only in as the rows that open the search screen', () => {
+  it('marks All results, Only in and Search Public channels too as the rows that open the search screen', () => {
     const rows = quickRows({ scope: SCOPE, scoped: false, channels, threads });
-    expect(rows.filter(isActionRow).map((row) => row.kind)).toEqual(['all', 'only']);
+    expect(rows.filter(isActionRow).map((row) => row.kind)).toEqual(['all', 'only', 'wider']);
   });
 
   it('shows only Threads while Only in is chosen', () => {
     expect(
       kinds(quickRows({ scope: SCOPE, scoped: true, channels, threads: threads.slice(0, 2) })),
-    ).toEqual(['all', 'only', 't1', 't2']);
+    ).toEqual(['all', 'only', 't1', 't2', 'wider']);
   });
 });
 
@@ -141,7 +143,7 @@ describe('moveHighlight', () => {
   });
 
   it('wraps at either end', () => {
-    expect(moveHighlight(FRESH_HIGHLIGHT, rows, -1)).toEqual({ index: 2, scoped: false });
-    expect(moveHighlight({ index: 2, scoped: false }, rows, 1)).toEqual(FRESH_HIGHLIGHT);
+    expect(moveHighlight(FRESH_HIGHLIGHT, rows, -1)).toEqual({ index: 3, scoped: false });
+    expect(moveHighlight({ index: 3, scoped: false }, rows, 1)).toEqual(FRESH_HIGHLIGHT);
   });
 });

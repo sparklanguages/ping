@@ -13,15 +13,18 @@ export type QuickRow =
   | { kind: 'all' }
   | ({ kind: 'only' } & QuickScope)
   | { kind: 'channel'; channel: ChannelSearchResult }
-  | { kind: 'thread'; thread: ThreadSearchResult };
+  | { kind: 'thread'; thread: ThreadSearchResult }
+  | { kind: 'wider' };
 
-/** All results or Only in: the rows that hand off to the search screen. */
-export const isActionRow = (row: QuickRow) => row.kind === 'all' || row.kind === 'only';
+/** All results, Only in or Search Public channels too: the rows that open the search screen. */
+export const isActionRow = (row: QuickRow) =>
+  row.kind === 'all' || row.kind === 'only' || row.kind === 'wider';
 
 /**
  * The rows, in order: All results, Only in (when opened from a Channel), then the top
- * Channels and Threads. While Only in is chosen, `threads` are that Channel's and the
- * Channels are left out.
+ * Channels and Threads, then Search Public channels too, last so it's never between Only in
+ * and its Threads. While Only in is chosen, `threads` are that Channel's and the Channels
+ * are left out.
  */
 export function quickRows({
   scope,
@@ -42,6 +45,7 @@ export function quickRows({
       channel,
     })),
     ...threads.slice(0, QUICK_THREADS).map((thread) => ({ kind: 'thread' as const, thread })),
+    { kind: 'wider' },
   ];
 }
 

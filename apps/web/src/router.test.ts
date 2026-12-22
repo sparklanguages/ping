@@ -96,16 +96,35 @@ describe('routes', () => {
   });
 
   it('reads the search path with its text, tab and chips', () => {
-    expect(searchOf(`/search?q=rota&tab=threads&in=${id}&status=open&near=${id}`)).toEqual({
+    expect(
+      searchOf(
+        `/search?q=rota&tab=threads&in=${id}&status=open&scope=my_channels_and_public&sort=newest_first&near=${id}`,
+      ),
+    ).toEqual({
       routeId: '/search',
-      search: { q: 'rota', tab: 'threads', in: id, status: 'open', near: id },
+      search: {
+        q: 'rota',
+        tab: 'threads',
+        in: id,
+        status: 'open',
+        scope: 'my_channels_and_public',
+        sort: 'newest_first',
+        near: id,
+      },
     });
   });
 
   it('reads a garbled search path with the defaults', () => {
-    expect(searchOf('/search?tab=people&in=x&status=z')).toMatchObject({
+    expect(searchOf('/search?tab=people&in=x&status=z&scope=y&sort=w')).toMatchObject({
       routeId: '/search',
-      search: { q: '', tab: 'all', status: 'all', in: undefined },
+      search: {
+        q: '',
+        tab: 'all',
+        status: 'all',
+        scope: 'my_channels',
+        sort: 'best_match',
+        in: undefined,
+      },
     });
   });
 

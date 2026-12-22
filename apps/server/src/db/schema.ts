@@ -194,8 +194,9 @@ export const channel = pgTable(
     // The highest Thread number handed out in this Channel. Only the thread_assign_number
     // trigger moves it, and only forward, so a deleted Thread's number is never reused (0024).
     lastThreadNumber: integer('last_thread_number').notNull().default(0),
+    // Weighted, so a match in the name ranks above one in the description (0030).
     search: tsvector('search').generatedAlwaysAs(
-      sql`to_tsvector('english', name || ' ' || description)`,
+      sql`setweight(to_tsvector('english', name), 'A') || setweight(to_tsvector('english', description), 'D')`,
     ),
   },
   (t) => [
@@ -269,9 +270,10 @@ export const thread = pgTable(
     // null default only makes it optional on insert here; the trigger fills it in before
     // NOT NULL is checked.
     number: integer('number').notNull().default(sql`null`),
-    // Mentions are taken out, so search never matches a person's name (0019).
+    // Mentions are taken out, so search never matches a person's name (0019). Weighted, so a
+    // match in the title ranks above one in the text (0030).
     search: tsvector('search').generatedAlwaysAs(
-      sql`to_tsvector('english', title || ' ' || public.text_without_mentions(body_text, body))`,
+      sql`setweight(to_tsvector('english', title), 'A') || setweight(to_tsvector('english', public.text_without_mentions(body_text, body)), 'D')`,
     ),
   },
   (t) => [
