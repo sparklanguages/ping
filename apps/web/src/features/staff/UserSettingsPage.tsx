@@ -21,7 +21,7 @@ type Me = { id: string; name: string; email: string };
  * The User settings page, from the avatar menu (screens.md › User settings): your display
  * name and your email. A new email takes effect only when you open the link sent to it.
  */
-export function SettingsPage() {
+export function UserSettingsPage() {
   const { data: session, refetch: refetchSession } = authClient.useSession();
   return (
     <>

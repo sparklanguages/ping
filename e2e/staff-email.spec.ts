@@ -8,7 +8,7 @@ import {
   test,
 } from '@playwright/test';
 import { linkFor } from './outbox';
-import { PASSWORD, signIn, signInHere, useOwnClientIp } from './support';
+import { joinAs, signIn, signInHere, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
@@ -50,18 +50,8 @@ test('an Admin changes a Member’s email: the link changes it, and the Member s
 
   // Marta invites Rosa, who joins and stays signed in on her own browser.
   await signIn(page, 'marta.ruiz@example.com');
-  await page.goto('/staff');
-  await page.getByRole('button', { name: 'Invite', exact: true }).click();
-  const invite = page.getByRole('dialog', { name: 'Invite a Staff member' });
-  await invite.getByLabel('Name').fill(name);
-  await invite.getByLabel('Email').fill(oldEmail);
-  await invite.getByRole('button', { name: 'Send invite' }).click();
-  await expect(invite).toBeHidden();
   const rosa = await ownBrowser(browser, testInfo);
-  await rosa.goto(await linkFor(oldEmail, '/accept-invite'));
-  await rosa.getByLabel('Password').fill(PASSWORD);
-  await rosa.getByRole('button', { name: 'Set password and join' }).click();
-  await expect(rosa.getByRole('button', { name: `Account: ${name}` })).toBeVisible();
+  await joinAs(rosa, page, name, oldEmail);
 
   // Marta changes Rosa's email from her row's Manage menu.
   await page.reload();

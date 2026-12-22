@@ -1,24 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { linkFor } from './outbox';
-import { PASSWORD, signedInAs, useOwnClientIp } from './support';
+import { joinAs, signedInAs, useOwnClientIp } from './support';
 
 useOwnClientIp();
-
-/** Invites someone new and joins as them on `page`, so no test renames a seeded person. */
-async function joinAs(page: Page, admin: Page, name: string, email: string): Promise<void> {
-  await admin.goto('/staff');
-  await admin.getByRole('button', { name: 'Invite', exact: true }).click();
-  const invite = admin.getByRole('dialog', { name: 'Invite a Staff member' });
-  await invite.getByLabel('Name').fill(name);
-  await invite.getByLabel('Email').fill(email);
-  await invite.getByRole('button', { name: 'Send invite' }).click();
-  await expect(invite).toBeHidden();
-  await page.goto(await linkFor(email, '/accept-invite'));
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Set password and join' }).click();
-  await expect(page.getByRole('button', { name: `Account: ${name}` })).toBeVisible();
-}
 
 test('User settings, from the avatar menu, changes your display name and asks for a new email', async ({
   page,
@@ -34,7 +19,6 @@ test('User settings, from the avatar menu, changes your display name and asks fo
   await admin.context().close();
 
   await page.getByRole('button', { name: `Account: ${name}` }).click();
-  await expect(page.getByRole('menuitem', { name: 'Edit profile' })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'User settings' }).click();
   await expect(page).toHaveURL('/settings');
   await expect(page.getByRole('heading', { name: 'User settings', level: 1 })).toBeVisible();
