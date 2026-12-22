@@ -5,6 +5,7 @@ import { Link, useCanGoBack, useNavigate, useRouter, useSearch } from '@tanstack
 import { XIcon } from 'lucide-react';
 import { Button } from '#/components/ui/button';
 import { LoadingRegion, SkeletonLine } from '#/components/ViewSkeletons';
+import { FormError } from '../../components/FormError';
 import { useChannelSearch, useThreadSearch } from './api';
 import { SearchChips } from './SearchChips';
 import { SearchField } from './SearchField';
@@ -187,18 +188,26 @@ function ThreadResults({ search }: { search: SearchRouteSearch }) {
       </LoadingRegion>
     );
   }
-  if (threads.isError) return <Failure message={threads.error.message} />;
+  if (!threads.data) return <Failure message={threads.error.message} />;
   const rows = threads.data.pages.flatMap((page) => page.threads);
+  // A failed Load more or refetch keeps the rows already loaded, with its error below.
+  const failure =
+    threads.isError && !threads.isFetchingNextPage ? (
+      <FormError className="mt-3">{threads.error.message}</FormError>
+    ) : null;
   if (rows.length === 0) {
     return (
-      <Empty
-        title="No Threads match"
-        note={
-          isFiltered(search)
-            ? 'Try removing a filter.'
-            : 'Every word must match. Try fewer or different words.'
-        }
-      />
+      <>
+        <Empty
+          title="No Threads match"
+          note={
+            isFiltered(search)
+              ? 'Try removing a filter.'
+              : 'Every word must match. Try fewer or different words.'
+          }
+        />
+        {failure}
+      </>
     );
   }
   return (
@@ -224,6 +233,7 @@ function ThreadResults({ search }: { search: SearchRouteSearch }) {
           </Button>
         </div>
       ) : null}
+      {failure}
     </section>
   );
 }

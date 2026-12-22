@@ -11,6 +11,7 @@ import { Badge } from '#/components/ui/badge';
 import { Button } from '#/components/ui/button';
 import { ThreadCardsSkeleton } from '#/components/ViewSkeletons';
 import { cn } from '#/lib/utils';
+import { FormError } from '../../components/FormError';
 import { useThreads } from './api';
 import { Byline } from './Byline';
 import { MarkReadButton } from './MarkReadButton';
@@ -36,7 +37,7 @@ export function ThreadList({
   if (threads.isPending) {
     return <ThreadCardsSkeleton label="Loading Threads" />;
   }
-  if (threads.isError) {
+  if (!threads.data) {
     return (
       <p className="px-6 py-10 text-center text-destructive" role="alert">
         {threads.error.message}
@@ -44,13 +45,21 @@ export function ThreadList({
     );
   }
   const rows = threads.data.pages.flatMap((page) => page.threads);
+  // A failed Load more or refetch keeps the rows already loaded, with its error below.
+  const failure =
+    threads.isError && !threads.isFetchingNextPage ? (
+      <FormError className="mt-3">{threads.error.message}</FormError>
+    ) : null;
   if (rows.length === 0) {
     const empty = emptyList(view, threads.data.pages[0]?.resolvedHidden ?? 0);
     return (
-      <div className="mx-auto my-12 max-w-md text-center">
-        <p className="font-semibold">{empty.title}</p>
-        <p className="text-muted-foreground">{empty.note}</p>
-      </div>
+      <>
+        <div className="mx-auto my-12 max-w-md text-center">
+          <p className="font-semibold">{empty.title}</p>
+          <p className="text-muted-foreground">{empty.note}</p>
+        </div>
+        {failure}
+      </>
     );
   }
   return (
@@ -73,6 +82,7 @@ export function ThreadList({
           </Button>
         </div>
       ) : null}
+      {failure}
     </>
   );
 }
