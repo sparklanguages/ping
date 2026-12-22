@@ -134,6 +134,7 @@ scripts/           check:terms, the @ts-expect-error check and the memory load s
 docs/spec/         the MVP spec
 docs/deploy-runbook.md  accounts, secrets, DNS and deploys for staging and prod
 docs/backup-runbook.md  prod's Neon backups: restoring, the monthly restore check and the drill
+docs/threat-model.md  who can attack Ping, what must hold, and what security reviews look for
 docs/adr/          architecture decisions
 DESIGN.md          the visual design system: colours, type, layout, components
 .claude/           Claude Code settings, hooks and path-scoped rules
