@@ -20,12 +20,17 @@ import {
 } from '#/components/ui/dialog';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
-import { useAddAttachment, useEditThread, useMentionCandidates } from './api';
+import { useAddAttachment, useEditThread } from './api';
+import { useEditAdditions } from './use-edit-additions';
 
 /** Edit a Thread's title and description. Only the latest text is kept. */
 export function EditThreadDialog({ thread, onClose }: { thread: ThreadView; onClose(): void }) {
   const edit = useEditThread(thread.channelId, thread.id);
-  const mentionCandidates = useMentionCandidates(thread.channelId).data ?? [];
+  const additions = useEditAdditions(
+    thread.channelId,
+    thread.resolvedAt !== null,
+    thread.mentionNames,
+  );
   const addAttachment = useAddAttachment(thread.channelId);
   const attaching = useAttachingCount();
   // A failure no field explains: the network, or a refusal.
@@ -78,18 +83,23 @@ export function EditThreadDialog({ thread, onClose }: { thread: ThreadView; onCl
             </form.AppField>
             <form.AppField name="body">
               {(field) => (
-                <field.RichTextField label="Description" mentionCandidates={mentionCandidates} />
-              )}
-            </form.AppField>
-            <form.AppField name="attachmentIds">
-              {(field) => (
-                <field.AttachmentsField
-                  add={addAttachment}
-                  onAddingChange={attaching.onAddingChange}
-                  alreadyAttached={thread.attachments.length}
+                <field.RichTextField
+                  label="Description"
+                  mentionCandidates={additions.mentionCandidates}
                 />
               )}
             </form.AppField>
+            {additions.canAttach ? (
+              <form.AppField name="attachmentIds">
+                {(field) => (
+                  <field.AttachmentsField
+                    add={addAttachment}
+                    onAddingChange={attaching.onAddingChange}
+                    alreadyAttached={thread.attachments.length}
+                  />
+                )}
+              </form.AppField>
+            ) : null}
             {formError ? <FormError>{formError}</FormError> : null}
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>

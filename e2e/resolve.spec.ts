@@ -1,11 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { SEED, signIn, useOwnClientIp } from './support';
+import {
+  SEED,
+  sendThreadResponse,
+  signedInAs,
+  signIn,
+  startThread,
+  useOwnClientIp,
+} from './support';
 
 useOwnClientIp();
 
 // From "Resolved Thread improvements" (#113) and "Require a reason when resolving a
-// Thread" (#119).
-test('a member resolves a Thread with a reason, responds without reopening it, and reopens it', async ({
+// Thread" (#119), and "Lock Resolved threads" (#242).
+test('a member resolves a Thread with a reason, can’t respond until it’s reopened, and reopens it', async ({
   page,
 }) => {
   // Laptop and phone share the database, so each run's Thread has its own title.
@@ -24,7 +31,7 @@ test('a member resolves a Thread with a reason, responds without reopening it, a
     .getByRole('listitem')
     .filter({ has: page.getByRole('heading', { name: title }) });
   const strip = panel.getByText(/^Resolved by Jordi Puig · /);
-  const note = panel.getByText('This Thread is Resolved. Your Thread Response won’t reopen it.');
+  const note = panel.getByText('This Thread is Resolved. Reopen it to respond.');
 
   const responses = panel.getByRole('region', { name: 'Thread Responses' });
 
@@ -43,19 +50,124 @@ test('a member resolves a Thread with a reason, responds without reopening it, a
   // The Channel's Thread list shows open Threads by default.
   await expect(row).toHaveCount(0);
 
-  // A Thread Response leaves it Resolved.
-  await panel.getByRole('textbox', { name: 'Thread Response' }).click();
-  await page.keyboard.type('Fixed the cable.');
-  await panel.getByRole('button', { name: 'Send' }).click();
-  await expect(responses.getByText('Fixed the cable.')).toBeVisible();
-  await expect(strip).toBeVisible();
+  // The note takes the composer's place.
+  const composer = panel.getByRole('textbox', { name: 'Thread Response' });
+  await expect(composer).toBeHidden();
+  await expect(panel.getByRole('button', { name: 'Send' })).toBeHidden();
 
-  // Reopen: no dialog. The strip and the note go, Resolve returns, the reopen is posted,
-  // and the row is listed again.
-  await panel.getByRole('button', { name: 'Reopen' }).click();
+  // Editing still works, without Attach files: that would continue the conversation.
+  await responses.getByRole('button', { name: 'Thread Response actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await expect(responses.getByRole('textbox', { name: 'Edit Thread Response' })).toBeVisible();
+  await expect(responses.getByRole('button', { name: 'Attach files' })).toHaveCount(0);
+  await responses.getByRole('button', { name: 'Cancel' }).click();
+
+  // Reopen, from the note: no dialog. The strip and the note go, Resolve returns, the reopen
+  // is posted, and the row is listed again.
+  await panel.getByRole('button', { name: 'Reopen' }).last().click();
   await expect(responses.getByText('Reopened by Jordi Puig')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Resolve' })).toBeVisible();
   await expect(strip).toHaveCount(0);
   await expect(note).toHaveCount(0);
   await expect(row.getByRole('heading', { name: title })).toBeVisible();
+  await sendThreadResponse(page, panel, 'Fixed the cable.');
+});
+
+test('what someone is writing survives the Thread being resolved and reopened', async ({
+  page,
+  browser,
+}) => {
+  const title = `Draft ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'jordi.puig@example.com');
+  const panel = await startThread(page, title);
+  const composer = panel.getByRole('textbox', { name: 'Thread Response' });
+  await expect(composer).toBeVisible();
+  const note = panel.getByText('This Thread is Resolved. Reopen it to respond.');
+
+  const other = await signedInAs(browser, 'laura.gomez@example.com');
+  await other.goto(page.url());
+  const otherPanel = other.getByRole('region', { name: title });
+  const resolve = async () => {
+    await otherPanel.getByRole('button', { name: 'Resolve' }).click();
+    const confirm = other.getByRole('dialog', { name: 'Resolve this Thread?' });
+    await confirm.getByRole('button', { name: 'Resolve' }).click();
+    // It closes once the server has resolved the Thread.
+    await expect(confirm).toBeHidden();
+  };
+
+  // Resolved live, while Jordi is writing: the composer gives way, and comes back as it was.
+  await composer.click();
+  await page.keyboard.type('Nearly finished');
+  await resolve();
+  await expect(note).toBeVisible();
+  await expect(composer).toBeHidden();
+  // Focus moves to the note, so the rest of what Jordi types isn't taken as a shortcut.
+  await expect(note).toBeFocused();
+  await page.keyboard.type(' 12/01');
+  await expect(page.getByRole('dialog', { name: 'Search' })).toHaveCount(0);
+  await expect(note).toBeFocused();
+  await otherPanel.getByRole('button', { name: 'Reopen' }).last().click();
+  await expect(note).toHaveCount(0);
+  await expect(composer).toHaveText('Nearly finished');
+
+  // The draft also survives a reload while the Thread is Resolved.
+  await resolve();
+  await expect(note).toBeVisible();
+  await page.reload();
+  await expect(note).toBeVisible();
+  await panel.getByRole('button', { name: 'Reopen' }).last().click();
+  await expect(composer).toHaveText('Nearly finished');
+
+  // A send that loses the race: this page hasn't heard yet, so the server refuses it.
+  await page.route('**/responses', async (route) => {
+    if (route.request().method() === 'POST') await resolve();
+    await route.continue();
+  });
+  await panel.getByRole('button', { name: 'Send' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Your Thread Response wasn’t sent');
+  await expect(note).toBeVisible();
+  await page.unroute('**/responses');
+  await panel.getByRole('button', { name: 'Reopen' }).last().click();
+  await expect(composer).toHaveText('Nearly finished');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Send' }).click();
+  await expect(
+    panel.getByRole('region', { name: 'Thread Responses' }).getByText('Nearly finished'),
+  ).toBeVisible();
+});
+
+test('a file that waited more than a day on a Resolved thread says to attach it again', async ({
+  page,
+}) => {
+  await signIn(page, 'jordi.puig@example.com');
+  const panel = await startThread(page, `Old file ${test.info().project.name} ${Date.now()}`);
+  await panel.getByRole('textbox', { name: 'Thread Response' }).click();
+  await page.keyboard.type('Here is the quote');
+  const attach = async (name: string) => {
+    await panel.locator('input[type=file]').setInputFiles({
+      name,
+      mimeType: 'text/csv',
+      buffer: Buffer.from('part,price\ntap,20\n'),
+    });
+    await expect(picked.filter({ hasText: name })).toContainText('18 B');
+  };
+  const picked = panel.getByRole('list', { name: 'Attachments' }).getByRole('listitem');
+  await attach('quote.csv');
+
+  await panel.getByRole('button', { name: 'Resolve' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Resolve this Thread?' });
+  await confirm.getByRole('button', { name: 'Resolve' }).click();
+  await expect(confirm).toBeHidden();
+  // The server deletes a file that waits more than a day to be sent.
+  await page.clock.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  await panel.getByRole('button', { name: 'Reopen' }).last().click();
+  await expect(picked).toContainText('This file waited too long to be sent. Attach it again.');
+
+  // It isn't sent with the rest, and a fresh one is.
+  await attach('new-quote.csv');
+  await panel.getByRole('button', { name: 'Send' }).click();
+  const responses = panel.getByRole('region', { name: 'Thread Responses' });
+  await expect(responses.getByText('Here is the quote')).toBeVisible();
+  await expect(responses.getByText('new-quote.csv')).toBeVisible();
+  await expect(responses.getByText('quote.csv', { exact: true })).toHaveCount(0);
 });

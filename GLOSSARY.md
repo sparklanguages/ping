@@ -92,7 +92,7 @@ An image or file added to a Thread or Thread Response. Anyone who can read that 
 _Avoid_: Upload, document, adjunto
 
 **Resolved thread**:
-A Thread marked finished. It is hidden from its Channel's Thread list unless someone chooses to show resolved Threads, still appears in search, and can be reopened.
+A Thread marked finished and locked: nobody can send Thread Responses in it until it's reopened. It is hidden from its Channel's Thread list unless someone chooses to show resolved Threads, still appears in search, and can be reopened.
 _Avoid_: Closed, finalizada, done
 
 **Latest activity**:

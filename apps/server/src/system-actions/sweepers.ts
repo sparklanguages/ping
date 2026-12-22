@@ -9,6 +9,7 @@
 // - sweepAuditEvents deletes audit_event rows older than a year.
 //
 // daily-jobs.ts runs them, each with its heartbeat.
+import { PENDING_ATTACHMENT_HOURS } from '@ping/shared';
 import { asc, eq, sql } from 'drizzle-orm';
 import { schema } from '../db';
 import type { Storage } from '../lib/storage/storage';
@@ -18,8 +19,6 @@ const { attachment, auditEvent, pendingFileDeletion } = schema;
 
 /** How many queued files one sweep takes. */
 const FILE_BATCH = 50;
-/** How long a pending Attachment may wait for its post (product.md › Attachments). */
-const PENDING_HOURS = 24;
 /** How much of a failure's message the queue keeps. */
 const ERROR_MAX = 1000;
 
@@ -74,7 +73,7 @@ export async function sweepPendingUploads(deps: {
     with swept as (
       delete from ${attachment}
        where ${attachment.channelId} is null
-         and ${attachment.createdAt} < now() - make_interval(hours => ${PENDING_HOURS})
+         and ${attachment.createdAt} < now() - make_interval(hours => ${PENDING_ATTACHMENT_HOURS})
       returning ${attachment.objectKey} as object_key)
     insert into ${pendingFileDeletion} (object_key)
     select object_key from swept

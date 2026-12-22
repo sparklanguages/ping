@@ -11,6 +11,9 @@ const member: Actor = { staffId: '00000000-0000-4000-8000-0000000000a1', role: '
 const admin: Actor = { staffId: '00000000-0000-4000-8000-0000000000a2', role: 'admin' };
 const someoneElse = '00000000-0000-4000-8000-0000000000b1';
 
+const open = { isResolved: false };
+const resolved = { isResolved: true };
+
 const channel = (visibility: 'public' | 'private', isMember: boolean, isArchived = false) => ({
   visibility,
   isMember,
@@ -22,30 +25,53 @@ describe('canSendThreadResponse', () => {
     ['a member', member, channel('private', true)],
     ['a company Admin who is a member', admin, channel('public', true)],
   ])('allows %s', (_name, actor, target) => {
-    expect(canSendThreadResponse(actor, target)).toEqual(allow());
+    expect(canSendThreadResponse(actor, target, open)).toEqual(allow());
   });
 
   it.each([
     ['a Member', member],
     ['a company Admin: there is no Admin exception', admin],
   ])('tells %s reading a Public channel to join first', (_name, actor) => {
-    expect(canSendThreadResponse(actor, channel('public', false))).toEqual(
+    expect(canSendThreadResponse(actor, channel('public', false), open)).toEqual(
       deny({ kind: 'refused', message: 'Join this Channel to send a Thread Response.' }),
     );
   });
 
   it('hides a Private channel from a non-member', () => {
-    expect(canSendThreadResponse(admin, channel('private', false))).toEqual(
+    expect(canSendThreadResponse(admin, channel('private', false), open)).toEqual(
       deny({ kind: 'hidden' }),
     );
   });
 
   it('refuses everyone in an Archived channel', () => {
-    expect(canSendThreadResponse(member, channel('public', true, true))).toEqual(
+    expect(canSendThreadResponse(member, channel('public', true, true), open)).toEqual(
       deny({
         kind: 'refused',
         message: 'This Channel is archived, so nobody can send Thread Responses in it.',
       }),
+    );
+  });
+
+  // From "Lock Resolved threads" (#242).
+  it.each([
+    ['a member', member],
+    ['a company Admin: there is no Admin exception', admin],
+  ])('refuses %s on a Resolved thread', (_name, actor) => {
+    expect(canSendThreadResponse(actor, channel('public', true), resolved)).toEqual(
+      deny({
+        kind: 'refused',
+        message:
+          'This Thread is Resolved, so nobody can send Thread Responses in it until it’s reopened.',
+      }),
+    );
+  });
+
+  it('says what stops them first when a Resolved thread isn’t the only reason', () => {
+    expect(canSendThreadResponse(member, channel('private', false), resolved)).toEqual(
+      deny({ kind: 'hidden' }),
+    );
+    expect(canSendThreadResponse(member, channel('public', false), resolved)).toEqual(
+      deny({ kind: 'refused', message: 'Join this Channel to send a Thread Response.' }),
     );
   });
 });

@@ -37,6 +37,9 @@ export function canStartThread(actor: Actor, channel: ThreadChannelAccess): Deci
   return allow();
 }
 
+/** Whether the Thread is Resolved: locked until someone reopens it. */
+export type ThreadState = { isResolved: boolean };
+
 /** Who started the Thread: null for a System thread, which Ping started. */
 export type ThreadAuthorship = { authorId: string | null };
 
@@ -50,6 +53,33 @@ export function canEditThread(
   thread: ThreadAuthorship,
 ): Decision {
   return canEditContent(actor, channel, thread.authorId, 'Thread');
+}
+
+/** How many new Mentions and Attachments an edit would add. */
+export type EditAdditions = { mentions: number; attachments: number };
+
+/**
+ * What an edit to a Thread or one of its Thread Responses may add, once the actor may edit
+ * it: on a Resolved thread, no new Mentions or Attachments, company Admins included,
+ * because that would continue the conversation. Those already there stay.
+ */
+export function canAddInEdit(thread: ThreadState, added: EditAdditions): Decision {
+  if (!thread.isResolved) return allow();
+  if (added.mentions > 0) {
+    return deny({
+      kind: 'refused',
+      message:
+        'This Thread is Resolved, so an edit can’t add a Mention. Remove it, or reopen the Thread first.',
+    });
+  }
+  if (added.attachments > 0) {
+    return deny({
+      kind: 'refused',
+      message:
+        'This Thread is Resolved, so an edit can’t add an Attachment. Remove it, or reopen the Thread first.',
+    });
+  }
+  return allow();
 }
 
 /**
@@ -122,6 +152,10 @@ export function requireCanEditThread(
   thread: ThreadAuthorship,
 ): void {
   requireAllowed(canEditThread(actor, channel, thread));
+}
+
+export function requireCanAddInEdit(thread: ThreadState, added: EditAdditions): void {
+  requireAllowed(canAddInEdit(thread, added));
 }
 
 export function requireCanDeleteThread(

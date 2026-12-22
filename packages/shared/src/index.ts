@@ -17,6 +17,7 @@ export {
   formatFileSize,
   IMAGE_MAX_EDGE,
   isImageType,
+  PENDING_ATTACHMENT_HOURS,
   type PostedAttachmentView,
   type RemovedAttachmentView,
   shortenFilename,

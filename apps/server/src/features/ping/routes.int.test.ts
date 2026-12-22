@@ -293,6 +293,20 @@ describe('Ping routes and the Pings other routes make', () => {
     );
   });
 
+  // From "Lock Resolved threads" (#242).
+  it('Pings the author for a reaction to a Resolved thread', async () => {
+    const room = await channelOf();
+    const threadId = await startThread(room);
+    const threadPath = `${room.base}/threads/${threadId}`;
+    await (await as(room.author))(`${threadPath}/resolved`, { method: 'PUT', body: {} });
+    expect((await pingsOf(threadId))[room.author.id]).toBeUndefined();
+    const res = await (await as(room.one))(`${threadPath}/reactions/${encodeURIComponent('🎉')}`, {
+      method: 'PUT',
+    });
+    expect(res.status).toBe(200);
+    expect((await pingsOf(threadId))[room.author.id]).toBe(1);
+  });
+
   describe('nothing else Pings', () => {
     it('Pings no one for an edit', async () => {
       const room = await channelOf();

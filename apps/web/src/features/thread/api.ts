@@ -20,7 +20,7 @@ import type {
 } from '@ping/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import { call, callNoContent, sendFormWithProgress } from '../../lib/api-client';
+import { ApiError, call, callNoContent, sendFormWithProgress } from '../../lib/api-client';
 
 const threads = api.api.channels[':channelId'].threads;
 const pings = api.api.pings;
@@ -332,13 +332,28 @@ function useRefreshResponses(channelId: string, threadId: string) {
     ]);
 }
 
-/** Sends a Thread Response. */
-export function useSendThreadResponse(channelId: string, threadId: string) {
+/**
+ * Sends a Thread Response. `onLocked` is called when it's refused because someone resolved
+ * the Thread first, with when they did, once the Thread shows as Resolved.
+ */
+export function useSendThreadResponse(
+  channelId: string,
+  threadId: string,
+  { onLocked }: { onLocked(resolvedAt: string): void },
+) {
+  const queryClient = useQueryClient();
   const refresh = useRefreshResponses(channelId, threadId);
   return useMutation({
     mutationFn: (body: ThreadResponseBody): Promise<ThreadResponseView> =>
       call(() => responses.$post({ param: { channelId, threadId }, json: body })),
     onSuccess: refresh,
+    onError: async (error) => {
+      if (!(error instanceof ApiError) || error.status !== 403) return;
+      const queryKey = threadKeys.detail(channelId, threadId);
+      await queryClient.invalidateQueries({ queryKey });
+      const now = queryClient.getQueryData<ThreadView>(queryKey);
+      if (now?.canRespondOnceReopened && now.resolvedAt) onLocked(now.resolvedAt);
+    },
   });
 }
 
