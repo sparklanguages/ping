@@ -55,15 +55,15 @@ export function canEditThread(
   return canEditContent(actor, channel, thread.authorId, 'Thread');
 }
 
+/** How many new Mentions and Attachments an edit would add. */
+export type EditAdditions = { mentions: number; attachments: number };
+
 /**
  * What an edit to a Thread or one of its Thread Responses may add, once the actor may edit
  * it: on a Resolved thread, no new Mentions or Attachments, company Admins included,
  * because that would continue the conversation. Those already there stay.
  */
-export function canAddInEdit(
-  thread: ThreadState,
-  added: { mentions: number; attachments: number },
-): Decision {
+export function canAddInEdit(thread: ThreadState, added: EditAdditions): Decision {
   if (!thread.isResolved) return allow();
   if (added.mentions > 0) {
     return deny({
@@ -154,10 +154,7 @@ export function requireCanEditThread(
   requireAllowed(canEditThread(actor, channel, thread));
 }
 
-export function requireCanAddInEdit(
-  thread: ThreadState,
-  added: { mentions: number; attachments: number },
-): void {
+export function requireCanAddInEdit(thread: ThreadState, added: EditAdditions): void {
   requireAllowed(canAddInEdit(thread, added));
 }
 

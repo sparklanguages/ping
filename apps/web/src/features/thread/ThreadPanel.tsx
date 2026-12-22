@@ -263,6 +263,16 @@ function ThreadContent({
   );
 }
 
+/** Reopens the Thread, at the end of the Resolved strip and of the locked composer's note. */
+function ReopenButton({ reopening, onReopen }: { reopening: boolean; onReopen(): void }) {
+  return (
+    <Button variant="outline" size="sm" className="ml-auto" disabled={reopening} onClick={onReopen}>
+      <RotateCcwIcon aria-hidden="true" />
+      Reopen
+    </Button>
+  );
+}
+
 /**
  * Says a Thread is Resolved, by whom and when, under the panel's header. Reopen sits in
  * it for whoever the Channel's "Who can resolve threads?" setting allows.
@@ -291,18 +301,7 @@ function ResolvedStrip({
           <PostedAt at={resolvedAt} format="long" />
         </span>
       </p>
-      {canReopen ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto"
-          disabled={reopening}
-          onClick={onReopen}
-        >
-          <RotateCcwIcon aria-hidden="true" />
-          Reopen
-        </Button>
-      ) : null}
+      {canReopen ? <ReopenButton reopening={reopening} onReopen={onReopen} /> : null}
     </div>
   );
 }
@@ -329,18 +328,7 @@ function LockedNotice({
           ? 'This Thread is Resolved. Reopen it to respond.'
           : `This Thread was resolved${resolvedByName ? ` by ${resolvedByName}` : ''}. Nobody can respond until it’s reopened.`}
       </p>
-      {canReopen ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto"
-          disabled={reopening}
-          onClick={onReopen}
-        >
-          <RotateCcwIcon aria-hidden="true" />
-          Reopen
-        </Button>
-      ) : null}
+      {canReopen ? <ReopenButton reopening={reopening} onReopen={onReopen} /> : null}
     </div>
   );
 }

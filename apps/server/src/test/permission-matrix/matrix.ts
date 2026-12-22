@@ -1219,6 +1219,10 @@ export const MATRIX: MatrixRow[] = [
     const where = `on a Resolved thread in a ${CHANNEL_KIND_NAME[channel]} channel`;
     const nobody = membershipChange(channel, 201, () => false);
     const editsText = contentChange(channel, 'edit', 200);
+    const readsThen204 = (actor: ActorKind): MatrixRow['expect'] => {
+      const read = readsChannel(channel)(actor);
+      return read.allow ? { allow: true, status: 204 } : read;
+    };
     const responsePath = (ctx: RowContext) => `${threadPath(ctx)}/responses/${ctx.response?.id}`;
     const onThread = { channel, thread: 'resolved' } as const;
     const onResponse = { ...onThread, response: true } as const;
@@ -1315,6 +1319,41 @@ export const MATRIX: MatrixRow[] = [
           request: (ctx) => ({ path: responsePath(ctx), method: 'DELETE' }),
         },
         contentChange(channel, 'delete', 204),
+      ),
+      ...rowsFor(
+        {
+          route: 'DELETE /api/channels/:channelId/threads/:threadId',
+          action: `delete the Thread ${where}`,
+          ...onThread,
+          request: (ctx) => ({ path: threadPath(ctx), method: 'DELETE' }),
+        },
+        contentChange(channel, 'delete', 204),
+      ),
+      ...(
+        [
+          ['PUT', 'saved', 'Save the Thread'],
+          ['DELETE', 'ping', 'mark the Thread read'],
+        ] as const
+      ).flatMap(([method, segment, action]) =>
+        rowsFor(
+          {
+            route: `${method} /api/channels/:channelId/threads/:threadId/${segment}`,
+            action: `${action} ${where}`,
+            ...onThread,
+            request: (ctx) => ({ path: `${threadPath(ctx)}/${segment}`, method }),
+          },
+          readsThen204,
+        ),
+      ),
+      ...rowsFor(
+        {
+          route: 'DELETE /api/attachments/:attachmentId',
+          action: `remove your own Attachment ${where}`,
+          ...onThread,
+          attachment: 'ownOnThread',
+          request: (ctx) => ({ path: `/api/attachments/${ctx.attachment?.id}`, method: 'DELETE' }),
+        },
+        readsThen204,
       ),
     ];
   }),

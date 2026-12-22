@@ -119,6 +119,9 @@ test('what someone is writing survives the Thread being resolved and reopened', 
     await route.continue();
   });
   await panel.getByRole('button', { name: 'Send' }).click();
+  const refusal = page.getByRole('dialog', { name: 'Thread Response not sent' });
+  await expect(refusal.getByText(/^This Thread is Resolved, so nobody can send/)).toBeVisible();
+  await refusal.getByRole('button', { name: 'Close toast' }).click();
   await expect(note).toBeVisible();
   await page.unroute('**/responses');
   await panel.getByRole('button', { name: 'Reopen' }).last().click();

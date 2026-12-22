@@ -14,6 +14,7 @@ import { STILL_ATTACHING, useAttachingCount } from '#/components/attachments/Att
 import { showServerIssues, useAppForm } from '#/components/form';
 import { RichTextView } from '#/components/rich-text/RichTextView';
 import { Button } from '#/components/ui/button';
+import { toast } from '#/components/ui/toast';
 import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
@@ -347,13 +348,17 @@ function ComposerForm({
   resting: boolean;
   onSent(): void;
 }) {
-  const send = useSendThreadResponse(channelId, threadId);
+  const send = useSendThreadResponse(channelId, threadId, {
+    // The composer is hidden by now, so a message in it wouldn't be seen.
+    onLocked: (message) =>
+      toast.add({ title: 'Thread Response not sent', description: message, type: 'error' }),
+  });
   const mentionCandidates = useMentionCandidates(channelId).data ?? [];
   const addAttachment = useAddAttachment(channelId);
   // Attachments aren't kept in the draft.
   const attaching = useAttachingCount();
   const [formError, setFormError] = useState<string | null>(null);
-  // The notice says it now, and a refused send's message would be wrong after a reopen.
+  // A refused send's message would be wrong after a reopen; a toast has said it.
   if (locked && formError) setFormError(null);
   // Restored once, when the composer opens.
   const [defaultValues] = useState<ThreadResponseBody>(() => ({ body: restoreDraft(draft) }));

@@ -332,18 +332,27 @@ function useRefreshResponses(channelId: string, threadId: string) {
     ]);
 }
 
-/** Sends a Thread Response. */
-export function useSendThreadResponse(channelId: string, threadId: string) {
+/**
+ * Sends a Thread Response. `onLocked` hears the refusal when someone resolved the Thread
+ * first, once the Thread shows as Resolved and the composer has given way.
+ */
+export function useSendThreadResponse(
+  channelId: string,
+  threadId: string,
+  { onLocked }: { onLocked(message: string): void },
+) {
   const queryClient = useQueryClient();
   const refresh = useRefreshResponses(channelId, threadId);
   return useMutation({
     mutationFn: (body: ThreadResponseBody): Promise<ThreadResponseView> =>
       call(() => responses.$post({ param: { channelId, threadId }, json: body })),
     onSuccess: refresh,
-    // Refused, most likely because someone has just resolved the Thread: show it as it is now.
-    onError: (error) => {
+    onError: async (error) => {
       if (!(error instanceof ApiError) || error.status !== 403) return;
-      void queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) });
+      const queryKey = threadKeys.detail(channelId, threadId);
+      await queryClient.invalidateQueries({ queryKey });
+      const now = queryClient.getQueryData<ThreadView>(queryKey);
+      if (now?.canRespondOnceReopened) onLocked(error.message);
     },
   });
 }
