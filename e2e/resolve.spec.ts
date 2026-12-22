@@ -176,3 +176,45 @@ test('a file that waited more than a day on a Resolved thread says to attach it 
   await expect(responses.getByText('new-quote.csv')).toBeVisible();
   await expect(responses.getByText('quote.csv', { exact: true })).toHaveCount(0);
 });
+
+test('resolving a Thread leaves the resolver no Ping, even while live updates are down', async ({
+  page,
+  browser,
+}) => {
+  test.skip(
+    test.info().project.name === 'phone',
+    'the sidebar, with its counts, is hidden on a phone',
+  );
+  const name = `Counts ${Date.now()}`;
+  const title = 'Lamp is out';
+  // A Channel of their own, so other tests' Pings don't change its count.
+  await signIn(page, 'jordi.puig@example.com');
+  const channelId = await page.evaluate(async (channelName) => {
+    const response = await fetch('/api/channels', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: channelName, visibility: 'public' }),
+    });
+    return ((await response.json()) as { id: string }).id;
+  }, name);
+
+  const laura = await signedInAs(browser, 'laura.gomez@example.com');
+  await laura.evaluate((id) => fetch(`/api/channels/${id}/join`, { method: 'POST' }), channelId);
+  await startThread(laura, title, { channelId });
+
+  // The stream never opens, so only the resolve itself can refresh the counts.
+  await page.route('**/api/live', () => undefined);
+  await page.goto(`/channels/${channelId}`);
+  await page.getByRole('heading', { name: title }).click();
+  const panel = page.getByRole('region', { name: title });
+  const pinged = page.getByRole('link', { name: `${name}, 1 Thread with a Ping` });
+  await expect(pinged).toBeVisible();
+
+  await panel.getByRole('button', { name: 'Resolve' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Resolve this Thread?' });
+  await confirm.getByRole('button', { name: 'Resolve' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(panel.getByText(/^Resolved by Jordi Puig · /)).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Mark read' })).toHaveCount(0);
+  await expect(pinged).toHaveCount(0);
+});

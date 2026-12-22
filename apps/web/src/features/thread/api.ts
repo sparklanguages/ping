@@ -360,8 +360,9 @@ function useOnResolvedChange(channelId: string, threadId: string) {
       queryClient.invalidateQueries({ queryKey: threadKeys.responses(channelId, threadId) }),
       // Shared Threads counts the Open ones.
       queryClient.invalidateQueries({ queryKey: sharedThreadKeys.all }),
-      // The Pings and Saved views show Resolved threads too, marked.
-      queryClient.invalidateQueries({ queryKey: pingKeys.list() }),
+      // Either one Acknowledges the actor's own Ping, so the counts change with the Pings view.
+      queryClient.invalidateQueries({ queryKey: pingKeys.all }),
+      // The Saved view shows Resolved threads too, marked.
       queryClient.invalidateQueries({ queryKey: savedKeys.list() }),
     ]);
   };
