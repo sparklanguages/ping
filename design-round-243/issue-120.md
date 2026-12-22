@@ -7,7 +7,7 @@ Patrick picked these on 22 Dec 2026, on fake data. Rules stay in #214. The Resol
 - Right side, in order: member count, **+ New Thread** (primary), **Join** (outline), **Settings** (outline), 8px between the buttons.
 - A member's bar doesn't change. After joining, Join goes and the rest stays in place.
 - **Phone:** the buttons take a row of their own. + New Thread fills it, then Join, then Settings as an icon. All are 40px tall.
-- A long Channel name truncates before the buttons shrink.
+- When the bar is narrow, the buttons wrap under the name. A name too long for its own line is cut with an ellipsis.
 
 ### The Shared Threads screen: slim rows
 
