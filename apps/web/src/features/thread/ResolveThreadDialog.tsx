@@ -67,8 +67,8 @@ export function ResolveThreadDialog({
             <DialogHeader>
               <DialogTitle>Resolve this Thread?</DialogTitle>
               <DialogDescription>
-                Resolving closes it for everyone, not just you. Everyone following it gets a Ping
-                saying you resolved it.
+                Resolving closes it for everyone, not just you. Everyone else following it gets a
+                Ping saying you resolved it.
               </DialogDescription>
             </DialogHeader>
             <form.AppField name="reason">
