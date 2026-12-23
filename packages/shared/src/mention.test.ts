@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { mentionChanges, mentionedStaffIds, withCurrentMentionNames } from './mention';
+import {
+  mentionChanges,
+  mentionChoices,
+  mentionedStaffIds,
+  withCurrentMentionNames,
+} from './mention';
 import { extractBodyText, type RichTextDoc } from './rich-text';
 
 const JORDI = '00000000-0000-4000-8000-000000000001';
@@ -157,5 +162,25 @@ describe('withCurrentMentionNames', () => {
     expect(extractBodyText(withCurrentMentionNames(doc, { [LAURA]: 'Laura Gómez-Puig' }))).toBe(
       '@Laura Gómez-Puig\n@Laura Gómez-Puig',
     );
+  });
+});
+
+describe('mentionChoices', () => {
+  it('takes Staff IDs, lowercased, and defaults to no one', () => {
+    const id = 'ABCDEF00-0000-4000-8000-000000000001';
+    expect(mentionChoices.parse({ add: [id] })).toEqual({ add: [id.toLowerCase()], dontAdd: [] });
+    expect(mentionChoices.parse(undefined)).toEqual({ add: [], dontAdd: [] });
+  });
+
+  it('refuses something that isn’t a Staff ID, by its place in the list', () => {
+    const issues = mentionChoices.safeParse({ add: [JORDI, 'nobody'] }).error?.issues;
+    expect(issues).toMatchObject([{ path: ['add', 1], message: 'That isn’t a Staff member.' }]);
+  });
+
+  it('refuses an endless list once, without checking each entry', () => {
+    const add = Array.from({ length: 50_000 }, () => 0);
+    expect(mentionChoices.safeParse({ add }).error?.issues).toMatchObject([
+      { path: ['add'], message: 'Choose for 1,000 people or fewer.' },
+    ]);
   });
 });

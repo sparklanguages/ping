@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { HealthzResponse } from '@ping/shared';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { except } from 'hono/combine';
 import { csrf } from 'hono/csrf';
 import type { Auth } from './auth';
 import type { PingEnvironment, SentrySettings } from './config';
@@ -22,13 +24,27 @@ import { staffRoutes } from './features/staff/routes';
 import { threadRoutes } from './features/thread/routes';
 import { threadResponseRoutes } from './features/thread-response/routes';
 import type { Mailer } from './lib/email';
-import { errorResponse } from './lib/errors';
+import { errorResponse, PayloadTooLargeError } from './lib/errors';
 import { setLiveErrorReporter } from './lib/sse/publish';
 import { liveRoutes } from './lib/sse/routes';
 import type { Storage } from './lib/storage/storage';
 import { noStoreOnApi, securityHeaders } from './security-headers';
 import { type ForwardToSentry, sentryTunnelRoutes } from './sentry-tunnel';
 import type { SystemActions } from './system-actions';
+
+/**
+ * The size limit on every request body, Better Auth's routes included, checked before the
+ * body is parsed. The two routes left out set their own, after their own first checks.
+ */
+const requestSizeLimit = except(
+  ['/api/channels/:channelId/attachments', '/api/monitoring'],
+  bodyLimit({
+    maxSize: 1024 * 1024,
+    onError: () => {
+      throw new PayloadTooLargeError('Keep the request to 1 MiB or less.');
+    },
+  }),
+);
 
 /** The request an unhandled error came from: its route, never its data. */
 export type ErrorRoute = { method: string; path: string };
@@ -121,17 +137,18 @@ export function createApp(options: AppOptions) {
   // Routes are chained so Hono RPC can infer AppType.
   // /healthz never touches the database, so uptime checks let Neon sleep.
   //
-  // On every path: the security headers, the Origin check and no-store on /api. All three
-  // sit in this one `use`, so the route-coverage allowlist's `ALL /*` covers them. csrf()
-  // refuses a form-encoded, multipart or text/plain request from an untrusted origin; a
-  // JSON request can't be sent cross-origin without a CORS preflight, which Ping never
-  // answers.
+  // On every path: the security headers, the Origin check, no-store on /api and the size
+  // limit. All sit in this one `use`, so the route-coverage allowlist's `ALL /*` covers
+  // them. csrf() refuses a form-encoded, multipart or text/plain request from an untrusted
+  // origin; a JSON request can't be sent cross-origin without a CORS preflight, which Ping
+  // never answers.
   const app = new Hono()
     .use(
       '/*',
       securityHeaders({ storageOrigin: options.storage?.origin }),
       csrf({ origin: options.trustedOrigins }),
       noStoreOnApi,
+      requestSizeLimit,
     )
     .get('/healthz', (c) => c.json({ status: 'ok' } satisfies HealthzResponse))
     // Feature routes, chained here so they come before the SPA's catch-all.
