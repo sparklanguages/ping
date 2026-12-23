@@ -138,7 +138,7 @@ There's no preview, author, Thread number, reactions or Acknowledge button. Titl
 A page at `/settings`, reached from **User settings** in the avatar menu, where each Staff member changes their own settings. It has two sections:
 
 - **Profile:** the display name, with **Save name**. "Saved." shows beside the button, and the new name shows in the top bar at once.
-- **Email:** the current email, and a field for a new one with **Send link**. The email changes only when the link sent to the new address is opened; until then the page says where the link went and which email still signs in.
+- **Email:** the current email, a field for a new one and **Your password**, with **Send link**. The email changes only when the link sent to the new address is opened; until then the page says where the link went and which email still signs in.
 
 The theme stays in the avatar menu, where it switches in one click. On a phone, the page's bar starts with a link back to Channels, as on the Staff members screen.
 
@@ -147,9 +147,10 @@ The theme stays in the avatar menu, where it switches in one click. On a phone, 
 Reached from the avatar menu, for Admins only:
 
 - **Staff members:** everyone with their role and state. Invited people show Resend and Cancel (and "Expired, Resend" or "Email not sent, Resend" when those apply). Actions: invite, change role, Deactivate, reactivate, and change a Member's email.
-  - An active Staff member's **Manage** menu holds Make Admin or Make Member, Change email… and Deactivate…. On an Admin's row, Change email is disabled, with the tooltip "Admins change their own email in User settings."
-  - A Deactivated Staff member's **Manage** menu holds Reactivate and a disabled Change email, with the tooltip "You can't change a Deactivated Staff member's email. Reactivate them first."
-  - **Change email…** opens a dialog with the Member's current email, a field for the new one and the line "Only do this after you've talked to [name]." Sending shows the toast "Link sent to [new address]. Their email changes when they open it." The row shows no pending state.
+  - An active Staff member's **Manage** menu holds Make Admin… or Make Member, Change email… and Deactivate…. On an Admin's row, Change email is disabled, with the tooltip "Admins change their own email in User settings."
+  - A Deactivated Staff member's **Manage** menu holds Reactivate (Reactivate… for an Admin) and a disabled Change email, with the tooltip "You can't change a Deactivated Staff member's email. Reactivate them first."
+  - **Change email…** opens a dialog with the Member's current email, a field for the new one, **Your password** and the line "Only do this after you've talked to [name]." Sending shows the toast "Link sent to [new address]. Their email changes when they open it." The row shows no pending state.
+  - **Make Admin…**, and **Reactivate…** on an Admin's row, open a dialog that says what happens and asks for **Your password**. The invite dialog asks for it too. A wrong one shows "That isn't your password." on the field.
 
 ## Phone
 

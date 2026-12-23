@@ -3,7 +3,8 @@
 // builds its own link, with the token in the fragment, which browsers never send to a
 // server. The confirm page posts it in a body instead.
 import { createHash } from 'node:crypto';
-import { escapeHtml, type MailMessage } from './email';
+import { escapeHtml, type MailMessage, plainMessage } from './email';
+import { forgotPasswordLink } from './password-reset';
 
 export const EMAIL_CHANGE_LIFETIME_SECONDS = 60 * 60;
 
@@ -45,16 +46,6 @@ export function emailChangeEmail(input: {
       `<p><a href="${escapeHtml(link)}">Use this email for Ping</a></p>`,
       `<p>${escapeHtml(footer)}</p>`,
     ].join('\n'),
-  };
-}
-
-/** A plain-text email and the same paragraphs as HTML, each paragraph escaped. */
-function plainMessage(input: { to: string; subject: string; paragraphs: string[] }): MailMessage {
-  return {
-    to: input.to,
-    subject: input.subject,
-    text: input.paragraphs.join('\n\n'),
-    html: input.paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('\n'),
   };
 }
 
@@ -103,6 +94,28 @@ export function emailChangeNoticeEmail(input: {
       `Hi ${input.name},`,
       `${input.adminName} asked to change your Ping email to ${input.newEmail}.`,
       'If you didn’t ask for this, tell a Ping Admin.',
+    ],
+  });
+}
+
+/**
+ * The notice to the current address when a Staff member asks to change their own email. If
+ * someone else did it from their session, resetting the password cancels the link.
+ */
+export function ownEmailChangeNotice(input: {
+  to: string;
+  name: string;
+  newEmail: string;
+  appUrl: string;
+}): MailMessage {
+  return plainMessage({
+    to: input.to,
+    subject: 'Your Ping email is about to change',
+    paragraphs: [
+      `Hi ${input.name},`,
+      `Someone signed in as you asked to change your Ping email to ${input.newEmail}. If it was you, open the link we sent there.`,
+      `If it wasn’t you, reset your password now. That cancels the change and signs you out everywhere: ${forgotPasswordLink(input.appUrl)}`,
+      'If no reset email arrives, tell a Ping Admin straight away.',
     ],
   });
 }

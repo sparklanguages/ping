@@ -142,6 +142,7 @@ export function createAuth(
     // Reached only through Ping's routes, which call auth.api directly (disabledPaths
     // applies to HTTP only). /update-user would skip Ping's name rules, and
     // /send-verification-email is a public route that setting sendVerificationEmail opens.
+    // Ping asks for a password again through confirmPassword() (auth/confirm-password.ts).
     // The two-factor routes Ping doesn't use are off too, so nobody can turn One-time
     // passwords off for themselves (auth/one-time-password.ts).
     disabledPaths: [
@@ -149,6 +150,7 @@ export function createAuth(
       '/change-email',
       '/verify-email',
       '/send-verification-email',
+      '/verify-password',
       ...UNUSED_TWO_FACTOR_PATHS,
     ],
     session: { expiresIn: SEVEN_DAYS },

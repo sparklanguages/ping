@@ -3,6 +3,11 @@
 // validate(), then does its work in withActorTx with a require… helper, like the Channel
 // exemplar. Invite emails go out after the transaction commits, so a rolled-back invite
 // never sends a link; a failed send marks the invite and is reported to Sentry.
+//
+// Actions that change who can get into Ping ask for the Staff member's own password too
+// (auth/confirm-password.ts). They check permission in one transaction, then the password
+// with none open. Inviting, changing a role and reactivating then check permission again in
+// the transaction that acts; an email changes only when its link is opened, which checks too.
 import {
   changeEmailBody,
   changeNameBody,
@@ -10,6 +15,8 @@ import {
   changeStaffEmailBody,
   inviteStaffBody,
   type NameChanged,
+  PASSWORD_MESSAGES,
+  reactivateBody,
   type StaffMemberView,
   type StaffState,
   staffParams,
@@ -17,14 +24,21 @@ import {
 import { type Context, Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { type ActorTx, createWithActorTx, signedIn } from '../../auth/actor';
+import { confirmPassword, passwordError } from '../../auth/confirm-password';
 import {
   mintAdminEmailChangeToken,
   recordEmailChangeLink,
   requestEmailChange,
 } from '../../auth/email-change';
+import { type AdminContact, listActiveAdmins } from '../../auth/queries';
 import type { Database } from '../../db';
+import { type AdminChange, adminChangeNotice } from '../../lib/admin-notices';
 import type { Mailer, SendResult } from '../../lib/email';
-import { adminEmailChangeEmail, emailChangeNoticeEmail } from '../../lib/email-change';
+import {
+  adminEmailChangeEmail,
+  emailChangeNoticeEmail,
+  ownEmailChangeNotice,
+} from '../../lib/email-change';
 import {
   ConflictError,
   NotFoundError,
@@ -94,6 +108,22 @@ async function loadManagedStaffMember(
   return found;
 }
 
+/** Someone whose role an Admin may change; a Deactivated person's stays as it is. */
+async function loadForRoleChange(ctx: ActorTx, staffId: string): Promise<StaffMemberView> {
+  const found = await loadManagedStaffMember(ctx, 'changeRole', staffId);
+  if (found.state === 'deactivated') {
+    throw new ConflictError('Reactivate them before changing their role.');
+  }
+  return found;
+}
+
+/** Someone an Admin may reactivate. */
+async function loadForReactivation(ctx: ActorTx, staffId: string): Promise<StaffMemberView> {
+  const found = await loadManagedStaffMember(ctx, 'reactivate', staffId);
+  if (found.state !== 'deactivated') throw new ConflictError('They aren’t Deactivated.');
+  return found;
+}
+
 /** An Invited person as the list shows them, with a fresh invite just sent (or not). */
 function invitedView(
   person: Pick<StaffMemberView, 'id' | 'name' | 'email' | 'role'>,
@@ -155,6 +185,31 @@ export function staffRoutes(options: {
     return false;
   }
 
+  /**
+   * Emails everyone in `recipients` about a change to who is an Admin, once it has
+   * committed. A failed email is reported and never undoes or fails the change.
+   */
+  async function tellAdmins(
+    c: Context,
+    input: {
+      recipients: AdminContact[];
+      change: AdminChange;
+      actorId: string;
+      person: { id: string; name: string };
+    },
+  ): Promise<void> {
+    const { recipients, change, actorId, person } = input;
+    // The actor is an active Admin when the recipients are read, so they're among them.
+    const name = recipients.find((admin) => admin.id === actorId)?.name ?? 'A Ping Admin';
+    await Promise.all(
+      recipients.map((to) =>
+        mailer
+          .send(adminChangeNotice({ to, change, actor: { id: actorId, name }, person, appUrl }))
+          .catch((error: unknown) => options.reportError(error, c)),
+      ),
+    );
+  }
+
   return (
     new Hono()
       // The Admins' Staff members screen: everyone, Invited people included.
@@ -175,7 +230,9 @@ export function staffRoutes(options: {
         return c.json(me);
       })
 
-      // Change someone else's company role: Admins only, never their own.
+      // Change someone's company role: Admins only. Making someone an Admin asks for the
+      // acting Admin's password. Every active Admin is emailed about either change, someone
+      // demoted included, so they're read before the role changes.
       .patch(
         '/:staffId/role',
         signedIn(auth),
@@ -183,16 +240,25 @@ export function staffRoutes(options: {
         validate('json', changeRoleBody),
         async (c) => {
           const { staffId } = c.req.valid('param');
-          const { role } = c.req.valid('json');
-          const person = await withActorTx(c, async (ctx) => {
-            const found = await loadManagedStaffMember(ctx, 'changeRole', staffId);
-            if (found.state === 'deactivated') {
-              throw new ConflictError('Reactivate them before changing their role.');
-            }
-            await changeRole(ctx, staffId, role);
-            return { ...found, role };
+          const body = c.req.valid('json');
+          const { role } = body;
+          if (body.role === 'admin') {
+            await withActorTx(c, (ctx) => loadForRoleChange(ctx, staffId));
+            await confirmPassword(c, options, body.currentPassword);
+          }
+          const { person, recipients } = await withActorTx(c, async (ctx) => {
+            const found = await loadForRoleChange(ctx, staffId);
+            const admins = await listActiveAdmins(ctx.tx);
+            const changed = await changeRole(ctx, staffId, role);
+            return { person: { ...found, role }, recipients: changed ? admins : [] };
           });
           publish({ kind: 'staff.changed', staffId });
+          await tellAdmins(c, {
+            recipients,
+            change: role === 'admin' ? 'promoted' : 'demoted',
+            actorId: c.var.session.staffId,
+            person,
+          });
           return c.json(person);
         },
       )
@@ -222,18 +288,35 @@ export function staffRoutes(options: {
         return c.json(person);
       })
 
-      // Reactivate: memberships and Channel admin roles come back as they were.
-      .post('/:staffId/reactivate', signedIn(auth), validate('param', staffParams), async (c) => {
-        const { staffId } = c.req.valid('param');
-        const person = await withActorTx(c, async (ctx) => {
-          const found = await loadManagedStaffMember(ctx, 'reactivate', staffId);
-          if (found.state !== 'deactivated') throw new ConflictError('They aren’t Deactivated.');
-          await reactivate(ctx, staffId);
-          return { ...found, state: 'active' } satisfies StaffMemberView;
-        });
-        publish({ kind: 'staff.changed', staffId });
-        return c.json(person);
-      })
+      // Reactivate: memberships and Channel admin roles come back as they were. So does the
+      // Admin role, which is why reactivating an Admin asks for the acting Admin's password.
+      .post(
+        '/:staffId/reactivate',
+        signedIn(auth),
+        validate('param', staffParams),
+        validate('json', reactivateBody),
+        async (c) => {
+          const { staffId } = c.req.valid('param');
+          const { currentPassword } = c.req.valid('json');
+          const before = await withActorTx(c, (ctx) => loadForReactivation(ctx, staffId));
+          const confirmed = before.role === 'admin';
+          if (confirmed) {
+            if (currentPassword === undefined) throw passwordError(PASSWORD_MESSAGES.missing);
+            await confirmPassword(c, options, currentPassword);
+          }
+          const person = await withActorTx(c, async (ctx) => {
+            const found = await loadForReactivation(ctx, staffId);
+            // Read again under the lock: their role may have changed since.
+            if (found.role === 'admin' && !confirmed) {
+              throw passwordError(PASSWORD_MESSAGES.missing);
+            }
+            await reactivate(ctx, staffId);
+            return { ...found, state: 'active' } satisfies StaffMemberView;
+          });
+          publish({ kind: 'staff.changed', staffId });
+          return c.json(person);
+        },
+      )
 
       // Change your own display name. Nobody can change someone else's, Admins included.
       .patch(
@@ -255,7 +338,8 @@ export function staffRoutes(options: {
 
       // Change your own email: Better Auth's change-email flow sends a link to the new
       // address, and the email changes only when it's opened (/api/email-change/confirm).
-      // Your own only: an Admin changes a Member's through /:staffId/admin-email.
+      // It asks for your password, and the current address gets a notice. Your own only: an
+      // Admin changes a Member's through /:staffId/admin-email.
       .post(
         '/:staffId/email',
         signedIn(auth),
@@ -265,8 +349,8 @@ export function staffRoutes(options: {
         async (c) => {
           const { staffId } = c.req.valid('param');
           // Parsed: the email is already lowercased.
-          const { email } = c.req.valid('json');
-          await withActorTx(c, async (ctx) => {
+          const { email, currentPassword } = c.req.valid('json');
+          const me = await withActorTx(c, async (ctx) => {
             requireCanChangeProfile(ctx.actor, staffId);
             const owner = await findEmailOwner(ctx, email);
             if (owner === 'self') {
@@ -275,7 +359,11 @@ export function staffRoutes(options: {
             }
             // Better Auth answers 200 for an address in use, to hide it, so Ping checks.
             if (owner === 'taken') throw new ConflictError(EMAIL_TAKEN);
+            const self = await findStaffMember(ctx, staffId);
+            if (!self) throw new NotFoundError();
+            return self;
           });
+          await confirmPassword(c, options, currentPassword);
 
           // After the check's transaction, so SMTP never holds a pooled connection open. A
           // failed send was already reported; `held` is staging working as configured.
@@ -287,6 +375,11 @@ export function staffRoutes(options: {
           if (sent !== 'sent') {
             throw new ServiceUnavailableError(EMAIL_NOT_SENT);
           }
+          // The current inbox may be the one they've lost, so a failed notice is reported and
+          // never blocks the change.
+          await mailer
+            .send(ownEmailChangeNotice({ to: me.email, name: me.name, newEmail: email, appUrl }))
+            .catch((error: unknown) => options.reportError(error, c));
           // A second transaction, after the send (conventions.md › Server routes): the
           // request is recorded only once the link went.
           await withActorTx(c, (ctx) => recordEmailChangeRequested(ctx));
@@ -307,7 +400,7 @@ export function staffRoutes(options: {
         async (c) => {
           const { staffId } = c.req.valid('param');
           // Parsed: the email is already lowercased.
-          const { email } = c.req.valid('json');
+          const { email, currentPassword } = c.req.valid('json');
           const { member, admin } = await withActorTx(c, async (ctx) => {
             const activeAdminIds = await lockAndReadActiveAdmins(ctx);
             const found = await findStaffMember(ctx, staffId);
@@ -325,6 +418,7 @@ export function staffRoutes(options: {
               admin: { id: ctx.actor.staffId, name: self?.name ?? 'A Ping Admin' },
             };
           });
+          await confirmPassword(c, options, currentPassword);
 
           // After the check's transaction, so SMTP never holds a pooled connection open.
           const token = await mintAdminEmailChangeToken(auth, {
@@ -379,7 +473,8 @@ export function staffRoutes(options: {
         },
       )
 
-      // Invite someone by name, email and role.
+      // Invite someone by name, email and role, with the inviting Admin's password. Every
+      // active Admin is emailed when the role is Admin.
       .post(
         '/invites',
         signedIn(auth),
@@ -388,18 +483,28 @@ export function staffRoutes(options: {
         async (c) => {
           // Parsed: the email is already lowercased.
           const input = c.req.valid('json');
-          const { token, tokenHash } = newInviteToken();
-          const staffId = await withActorTx(c, async (ctx) => {
+          const requireCanInvite = async (ctx: ActorTx) => {
             requireCanManageInvites(ctx.actor);
             const owner = await findEmailOwnerState(ctx, input.email);
             if (owner) throw new ConflictError(EMAIL_IN_USE[owner]);
-            return createInvite(ctx, {
+          };
+          await withActorTx(c, requireCanInvite);
+          await confirmPassword(c, options, input.currentPassword);
+
+          const { token, tokenHash } = newInviteToken();
+          const { staffId, recipients } = await withActorTx(c, async (ctx) => {
+            await requireCanInvite(ctx);
+            const created = await createInvite(ctx, {
               name: input.name,
               email: input.email,
               role: input.role,
               tokenHash,
               expiresAt: inviteExpiry(),
             });
+            return {
+              staffId: created,
+              recipients: input.role === 'admin' ? await listActiveAdmins(ctx.tx) : [],
+            };
           }).catch((error: unknown) => {
             if (isUniqueViolation(error)) throw new ConflictError(EMAIL_IN_USE.invited);
             throw error;
@@ -411,6 +516,12 @@ export function staffRoutes(options: {
             name: input.name,
             email: input.email,
             token,
+          });
+          await tellAdmins(c, {
+            recipients,
+            change: 'invited',
+            actorId: c.var.session.staffId,
+            person: { id: staffId, name: input.name },
           });
           return c.json(
             invitedView(

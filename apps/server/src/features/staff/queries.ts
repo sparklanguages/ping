@@ -228,21 +228,22 @@ export async function lockAndReadActiveAdmins({ tx }: ActorTx): Promise<string[]
   return rows.map((row) => row.id);
 }
 
-/** Sets someone else's company role, recording it when it changes. */
+/** Sets a Staff member's company role, recording it when it changes. Returns whether it did. */
 export async function changeRole(
   { tx, actor }: ActorTx,
   staffId: string,
   role: StaffRole,
-): Promise<void> {
+): Promise<boolean> {
   const changed = await tx
     .update(staffMember)
     .set({ role })
     .where(and(eq(staffMember.id, staffId), ne(staffMember.role, role)))
     .returning({ id: staffMember.id });
-  if (changed.length === 0) return;
+  if (changed.length === 0) return false;
   await tx
     .insert(auditEvent)
     .values({ actorId: actor.staffId, kind: 'staff_role_changed', targetStaffId: staffId });
+  return true;
 }
 
 /**

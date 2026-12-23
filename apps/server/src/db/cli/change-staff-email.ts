@@ -22,8 +22,9 @@ if (positionals.length !== 2 || !currentEmail || !rawNewEmail) {
   console.error('Usage: pnpm staff:change-email <current-email> <new-email>');
   process.exit(2);
 }
-// The same rules as changing your own email: trimmed, valid, stored lowercased.
-const parsed = changeEmailBody.safeParse({ email: rawNewEmail });
+// The same rules as changing your own email: trimmed, valid, stored lowercased. Nobody is
+// signed in here, so there's no password to ask for.
+const parsed = changeEmailBody.omit({ currentPassword: true }).safeParse({ email: rawNewEmail });
 if (!parsed.success) {
   console.error(`The new email isn't valid: ${parsed.error.issues[0]?.message ?? ''}`);
   process.exit(2);

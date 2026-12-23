@@ -1,7 +1,7 @@
 // Staff members and invites: the request schemas both apps use, and the shapes the server
 // answers with. Every rule a Staff member can trip has a plain-English message.
 import { z } from 'zod';
-import { newPassword } from './auth';
+import { currentPassword, newPassword } from './auth';
 
 export const STAFF_NAME_MAX = 80;
 
@@ -33,12 +33,34 @@ export const inviteStaffBody = z.object({
   }),
   email: emailAddress('Enter their email address.'),
   role: staffRole,
+  currentPassword,
 });
 export type InviteStaffBody = z.input<typeof inviteStaffBody>;
 
-/** PATCH /api/staff/:staffId/role: an Admin changes someone else's company role. */
-export const changeRoleBody = z.object({ role: staffRole });
+/**
+ * PATCH /api/staff/:staffId/role: an Admin changes someone else's company role. Making
+ * someone an Admin asks for the acting Admin's password.
+ */
+export const changeRoleBody = z.discriminatedUnion(
+  'role',
+  [
+    z.object({ role: z.literal('admin'), currentPassword }),
+    z.object({ role: z.literal('member') }),
+  ],
+  { error: 'Choose Admin or Member.' },
+);
 export type ChangeRoleBody = z.input<typeof changeRoleBody>;
+
+/**
+ * POST /api/staff/:staffId/reactivate. Reactivating an Admin asks for the acting Admin's
+ * password; a Member needs none.
+ */
+export const reactivateBody = z.object({ currentPassword: currentPassword.optional() });
+export type ReactivateBody = z.input<typeof reactivateBody>;
+
+/** A dialog that asks for nothing but your own password. */
+export const confirmPasswordBody = z.object({ currentPassword });
+export type ConfirmPasswordBody = z.input<typeof confirmPasswordBody>;
 
 /** PATCH /api/staff/:staffId/name: your own display name. */
 export const changeNameBody = z.object({
@@ -53,7 +75,10 @@ export type ChangeNameBody = z.input<typeof changeNameBody>;
 export type NameChanged = { id: string; name: string };
 
 /** POST /api/staff/:staffId/email: asks for a link to the new address. */
-export const changeEmailBody = z.object({ email: emailAddress('Enter your new email address.') });
+export const changeEmailBody = z.object({
+  email: emailAddress('Enter your new email address.'),
+  currentPassword,
+});
 export type ChangeEmailBody = z.input<typeof changeEmailBody>;
 
 /**
@@ -71,6 +96,7 @@ export const STAFF_EMAIL_MESSAGES = {
  */
 export const changeStaffEmailBody = z.object({
   email: emailAddress('Enter their new email address.'),
+  currentPassword,
 });
 export type ChangeStaffEmailBody = z.input<typeof changeStaffEmailBody>;
 

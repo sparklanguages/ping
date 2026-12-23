@@ -7,6 +7,7 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { Database } from '../db';
 import { clientIp } from './client-ip';
+import { passwordTries } from './confirm-password';
 import { challengeId } from './one-time-password';
 import {
   cancelLinksAndSignIns,
@@ -131,6 +132,8 @@ export function signInAuditPlugin(options: {
               await deleteTrustedDevices(tx, staffId);
               await cancelLinksAndSignIns(tx, staffId);
             });
+            // They know this password, so wrong tries at the old one no longer count.
+            passwordTries.clear(staffId);
           }),
         },
       ],

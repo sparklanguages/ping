@@ -8,6 +8,7 @@ import {
   emailChangeTokenBody,
   inviteStaffBody,
   inviteTokenBody,
+  reactivateBody,
   staffParams,
 } from './staff';
 
@@ -23,8 +24,14 @@ describe('inviteStaffBody', () => {
         name: '  Rosa Ferrer ',
         email: ' Rosa.Ferrer@Example.com ',
         role: 'admin',
+        currentPassword: ' my password ',
       }),
-    ).toEqual({ name: 'Rosa Ferrer', email: 'rosa.ferrer@example.com', role: 'admin' });
+    ).toEqual({
+      name: 'Rosa Ferrer',
+      email: 'rosa.ferrer@example.com',
+      role: 'admin',
+      currentPassword: ' my password ',
+    });
   });
 
   it.each([
@@ -88,8 +95,16 @@ describe('staffParams', () => {
 });
 
 describe('changeRoleBody', () => {
-  it('takes Admin or Member', () => {
-    expect(changeRoleBody.parse({ role: 'admin' })).toEqual({ role: 'admin' });
+  it('takes Member as it is, and Admin with your password', () => {
+    expect(changeRoleBody.parse({ role: 'member' })).toEqual({ role: 'member' });
+    const admin = { role: 'admin', currentPassword: 'my password' };
+    expect(changeRoleBody.parse(admin)).toEqual(admin);
+  });
+
+  it('asks for your password to make someone an Admin', () => {
+    expect(messageFor(changeRoleBody.safeParse({ role: 'admin' }), 'currentPassword')).toBe(
+      'Enter your password.',
+    );
   });
 
   it('refuses any other role in plain English', () => {
@@ -115,8 +130,9 @@ describe('changeNameBody', () => {
 
 describe('changeEmailBody', () => {
   it('trims and lowercases the email', () => {
-    expect(changeEmailBody.parse({ email: ' Rosa@Example.COM ' })).toEqual({
+    expect(changeEmailBody.parse({ email: ' Rosa@Example.COM ', currentPassword: 'pw' })).toEqual({
       email: 'rosa@example.com',
+      currentPassword: 'pw',
     });
   });
 
@@ -130,8 +146,11 @@ describe('changeEmailBody', () => {
 
 describe('changeStaffEmailBody (an Admin changes a Member’s email)', () => {
   it('trims and lowercases the email', () => {
-    expect(changeStaffEmailBody.parse({ email: ' Rosa@Example.COM ' })).toEqual({
+    expect(
+      changeStaffEmailBody.parse({ email: ' Rosa@Example.COM ', currentPassword: 'pw' }),
+    ).toEqual({
       email: 'rosa@example.com',
+      currentPassword: 'pw',
     });
   });
 
@@ -140,6 +159,25 @@ describe('changeStaffEmailBody (an Admin changes a Member’s email)', () => {
     ['a malformed email', { email: 'rosa@' }, 'Enter an email address like name@example.com.'],
   ])('refuses %s', (_case, body, message) => {
     expect(messageFor(changeStaffEmailBody.safeParse(body), 'email')).toBe(message);
+  });
+});
+
+describe('your own password, asked for again', () => {
+  it.each([
+    ['none', undefined, 'Enter your password.'],
+    ['an empty one', '', 'Enter your password.'],
+    ['one that’s too long', 'x'.repeat(129), 'Keep the password to 128 characters or fewer.'],
+  ])('refuses %s', (_case, currentPassword, message) => {
+    for (const schema of [inviteStaffBody, changeEmailBody, changeStaffEmailBody]) {
+      expect(messageFor(schema.safeParse({ currentPassword }), 'currentPassword')).toBe(message);
+    }
+  });
+
+  it('may be left out when reactivating, where only an Admin needs it', () => {
+    expect(reactivateBody.parse({})).toEqual({});
+    expect(messageFor(reactivateBody.safeParse({ currentPassword: '' }), 'currentPassword')).toBe(
+      'Enter your password.',
+    );
   });
 });
 

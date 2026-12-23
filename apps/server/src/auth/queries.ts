@@ -1,6 +1,6 @@
 // The auth module's queries. Each takes a transaction from withStaffTx or
 // withAnonymousTx, except the user lookup, which reads Better Auth's own table.
-import { and, eq, inArray, isNotNull, isNull, like, ne, notLike, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, like, notLike, sql } from 'drizzle-orm';
 import { type Database, schema, type Tx } from '../db';
 import type { Actor } from '../permissions/actor';
 
@@ -68,13 +68,13 @@ export async function findActiveStaff(
   return rows[0];
 }
 
-/** Every active Admin but one, with the address to tell them at. */
-export async function listOtherActiveAdmins(
-  tx: Tx,
-  exceptStaffId: string,
-): Promise<{ email: string }[]> {
+/** An Admin to email about a change: who they are and the address to tell them at. */
+export type AdminContact = { id: string; name: string; email: string };
+
+/** Every active Admin, with the address to tell them at. */
+export async function listActiveAdmins(tx: Tx): Promise<AdminContact[]> {
   return tx
-    .select({ email: user.email })
+    .select({ id: staffMember.id, name: user.name, email: user.email })
     .from(staffMember)
     .innerJoin(user, eq(user.id, staffMember.id))
     .where(
@@ -82,9 +82,16 @@ export async function listOtherActiveAdmins(
         eq(staffMember.role, 'admin'),
         isNotNull(staffMember.joinedAt),
         isNull(staffMember.deactivatedAt),
-        ne(staffMember.id, exceptStaffId),
       ),
     );
+}
+
+/** Every active Admin but one. */
+export async function listOtherActiveAdmins(
+  tx: Tx,
+  exceptStaffId: string,
+): Promise<AdminContact[]> {
+  return (await listActiveAdmins(tx)).filter((admin) => admin.id !== exceptStaffId);
 }
 
 /** Signs a Staff member out everywhere. */

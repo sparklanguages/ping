@@ -3,7 +3,12 @@
 import { randomUUID } from 'node:crypto';
 import type { StaffMemberView } from '@ping/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { asOwner, createStaffMember, type StaffFixture } from '../../db/test-support';
+import {
+  asOwner,
+  createStaffMember,
+  type StaffFixture,
+  TEST_PASSWORD,
+} from '../../db/test-support';
 import { hashInviteToken } from '../../lib/invite';
 import {
   createTestApp,
@@ -50,7 +55,10 @@ async function withFailingMail<T>(send: () => T | Promise<T>): Promise<T> {
 }
 
 function invite(body: { name: string; email: string; role: 'admin' | 'member' }) {
-  return asAdmin('/api/staff/invites', { method: 'POST', body });
+  return asAdmin('/api/staff/invites', {
+    method: 'POST',
+    body: { ...body, currentPassword: TEST_PASSWORD },
+  });
 }
 
 async function rowsFor(staffId: string) {
@@ -176,7 +184,7 @@ describe('POST /api/staff/invites', () => {
       const res = await asAdmin('/api/staff/invites', {
         method: 'POST',
         ip,
-        body: { name: '', email: 'nope', role: 'member' },
+        body: { name: '', email: 'nope', role: 'member', currentPassword: TEST_PASSWORD },
       });
       statuses.push(res.status);
     }
@@ -331,7 +339,12 @@ describe('on staging', () => {
     staging.app.request('/api/staff/invites', {
       method: 'POST',
       headers: jsonHeaders({ cookie: stagingAdminCookie }),
-      body: JSON.stringify({ name: 'Staging Test', email, role: 'member' }),
+      body: JSON.stringify({
+        name: 'Staging Test',
+        email,
+        role: 'member',
+        currentPassword: TEST_PASSWORD,
+      }),
     });
 
   it('shows "Email not sent" for an address off the allowlist, without reporting it', async () => {

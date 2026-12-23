@@ -179,3 +179,17 @@ export function createMailerFromConfig(settings: EmailSettings): Mailer {
     allowlist: settings.allowlist,
   });
 }
+
+/** A plain-text email and the same paragraphs as HTML, each paragraph escaped. */
+export function plainMessage(input: {
+  to: string;
+  subject: string;
+  paragraphs: string[];
+}): MailMessage {
+  return {
+    to: input.to,
+    subject: input.subject,
+    text: input.paragraphs.join('\n\n'),
+    html: input.paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('\n'),
+  };
+}

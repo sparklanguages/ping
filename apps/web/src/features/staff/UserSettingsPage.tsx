@@ -14,6 +14,7 @@ import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { authClient } from '../../lib/auth-client';
 import { useChangeName, useRequestEmailChange } from './api';
+import { SignedInUsername } from './SignedInUsername';
 
 type Me = { id: string; name: string; email: string };
 
@@ -123,7 +124,7 @@ function NameForm({ me, onNameChanged }: { me: Me; onNameChanged(): void }) {
   );
 }
 
-const emailDefaults: ChangeEmailBody = { email: '' };
+const emailDefaults: ChangeEmailBody = { email: '', currentPassword: '' };
 
 function EmailForm({ me }: { me: Me }) {
   const request = useRequestEmailChange(me.id);
@@ -160,6 +161,17 @@ function EmailForm({ me }: { me: Me }) {
               type="email"
               autoComplete="email"
               description="We’ll send a link to the new address. Your email changes when you open it."
+            />
+          )}
+        </form.AppField>
+        <SignedInUsername />
+        <form.AppField name="currentPassword">
+          {(field) => (
+            <field.TextField
+              label="Your password"
+              type="password"
+              autoComplete="current-password"
+              description="To check it’s you."
             />
           )}
         </form.AppField>

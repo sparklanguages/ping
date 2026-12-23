@@ -31,6 +31,8 @@ Terms used below:
 | See Invited Staff members | Admin |
 | See active and Deactivated Staff members | Anyone |
 
+Some of these ask for your own password too: see [Your password, again](product.md#your-password-again).
+
 ### Channels
 
 | Action | Who |

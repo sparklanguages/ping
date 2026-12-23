@@ -11,6 +11,7 @@ import type {
   InviteStaffBody,
   InviteView,
   NameChanged,
+  ReactivateBody,
   StaffMemberView,
 } from '@ping/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -74,11 +75,11 @@ export function useCancelInvite() {
   });
 }
 
-/** An Admin changes someone else's role. */
+/** An Admin changes someone else's role. Making them an Admin takes the acting Admin's password. */
 export function useChangeRole() {
   return useStaffMutation(
-    ({ staffId, role }: { staffId: string } & ChangeRoleBody): Promise<StaffMemberView> =>
-      call(() => staff[':staffId'].role.$patch({ param: { staffId }, json: { role } })),
+    ({ staffId, ...body }: { staffId: string } & ChangeRoleBody): Promise<StaffMemberView> =>
+      call(() => staff[':staffId'].role.$patch({ param: { staffId }, json: body })),
   );
 }
 
@@ -103,11 +104,14 @@ export function useDeactivateStaffMember() {
   );
 }
 
-/** Reactivates a Deactivated Staff member, with their memberships as they were. */
+/**
+ * Reactivates a Deactivated Staff member, with their memberships as they were. An Admin
+ * takes the acting Admin's password.
+ */
 export function useReactivateStaffMember() {
   return useStaffMutation(
-    (staffId: string): Promise<StaffMemberView> =>
-      call(() => staff[':staffId'].reactivate.$post({ param: { staffId } })),
+    ({ staffId, ...body }: { staffId: string } & ReactivateBody): Promise<StaffMemberView> =>
+      call(() => staff[':staffId'].reactivate.$post({ param: { staffId }, json: body })),
   );
 }
 

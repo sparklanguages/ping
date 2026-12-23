@@ -8,7 +8,7 @@ import {
   test,
 } from '@playwright/test';
 import { linkFor } from './outbox';
-import { joinAs, signIn, signInHere, useOwnClientIp } from './support';
+import { joinAs, PASSWORD, signIn, signInHere, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
@@ -60,6 +60,7 @@ test('an Admin changes a Member’s email: the link changes it, and the Member s
   const dialog = page.getByRole('dialog', { name: `Change ${name}’s email` });
   await expect(dialog).toContainText(`Their email is ${oldEmail}.`);
   await dialog.getByLabel('New email').fill(newEmail);
+  await dialog.getByLabel('Your password').fill(PASSWORD);
   await dialog.getByRole('button', { name: 'Send link' }).click();
   await expect(page.getByText(`Link sent to ${newEmail}`)).toBeVisible();
   await expect(dialog).toBeHidden();
@@ -80,13 +81,59 @@ test('an Admin changes a Member’s email: the link changes it, and the Member s
   // Once Rosa is an Admin, her email can't be changed from here, and the menu says why.
   await page.reload();
   await openManage(page, name);
-  await page.getByRole('menuitem', { name: 'Make Admin' }).click();
+  await page.getByRole('menuitem', { name: 'Make Admin…' }).click();
+  const makeAdmin = page.getByRole('dialog', { name: `Make ${name} an Admin?` });
+  await makeAdmin.getByRole('button', { name: 'Make Admin' }).click();
+  await expect(makeAdmin.getByText('Enter your password.')).toBeVisible();
+
+  // A refusal shows in the dialog, and is gone from the row once it's cancelled. Answered
+  // here, not by the server: Marta's tries are shared by every test.
+  await page.route('**/api/staff/*/role', (route) =>
+    route.fulfill({
+      status: 400,
+      json: {
+        error: {
+          code: 'validation',
+          message: 'That isn’t your password.',
+          issues: [{ path: 'currentPassword', message: 'That isn’t your password.' }],
+        },
+      },
+    }),
+  );
+  await makeAdmin.getByLabel('Your password').fill('not-her-password');
+  await makeAdmin.getByRole('button', { name: 'Make Admin' }).click();
+  await expect(makeAdmin.getByText('That isn’t your password.')).toBeVisible();
+  await makeAdmin.getByRole('button', { name: 'Cancel' }).click();
+  await expect(makeAdmin).toBeHidden();
+  await expect(page.getByText('That isn’t your password.')).toBeHidden();
+  await page.unroute('**/api/staff/*/role');
+
+  await openManage(page, name);
+  await page.getByRole('menuitem', { name: 'Make Admin…' }).click();
+  await makeAdmin.getByLabel('Your password').fill(PASSWORD);
+  await makeAdmin.getByRole('button', { name: 'Make Admin' }).click();
+  await expect(makeAdmin).toBeHidden();
   await expect(
     page.getByRole('listitem').filter({ hasText: name }).getByText('Admin', { exact: true }),
   ).toBeVisible();
   await openManage(page, name);
   await page.getByRole('menuitem', { name: 'Change email' }).hover();
   await expect(page.getByText('Admins change their own email in User settings.')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Deactivated, she comes back as an Admin only with Marta's password.
+  await openManage(page, name);
+  await page.getByRole('menuitem', { name: 'Deactivate…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await openManage(page, name);
+  await page.getByRole('menuitem', { name: 'Reactivate…' }).click();
+  const reactivate = page.getByRole('dialog', { name: `Reactivate ${name}?` });
+  await reactivate.getByLabel('Your password').fill(PASSWORD);
+  await reactivate.getByRole('button', { name: 'Reactivate' }).click();
+  await expect(reactivate).toBeHidden();
+  await openManage(page, name);
+  await expect(page.getByRole('menuitem', { name: 'Make Member' })).toBeVisible();
 });
 
 test('a Deactivated Staff member’s menu says to reactivate them before changing their email', async ({

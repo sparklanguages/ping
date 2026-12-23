@@ -31,7 +31,10 @@ export async function bootstrapAdmin(
   | { staffId: string; emailSent: true; reissued: boolean }
   | { staffId: string; emailSent: false; reissued: boolean; link: string; error: unknown }
 > {
-  const parsed = inviteStaffBody.safeParse({ ...raw, role: 'admin' });
+  // Run by Patrick on the server, so there's no signed-in Admin whose password to ask for.
+  const parsed = inviteStaffBody
+    .omit({ currentPassword: true })
+    .safeParse({ ...raw, role: 'admin' });
   if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join(' '));
   const { name, email } = parsed.data;
   const { token, tokenHash } = newInviteToken();

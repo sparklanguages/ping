@@ -66,6 +66,7 @@ export async function joinAs(page: Page, admin: Page, name: string, email: strin
   const invite = admin.getByRole('dialog', { name: 'Invite a Staff member' });
   await invite.getByLabel('Name').fill(name);
   await invite.getByLabel('Email').fill(email);
+  await invite.getByLabel('Your password').fill(PASSWORD);
   await invite.getByRole('button', { name: 'Send invite' }).click();
   await expect(invite).toBeHidden();
   await page.goto(await linkFor(email, '/accept-invite'));

@@ -86,8 +86,8 @@ export class PayloadTooLargeError extends AppError {
 export class TooManyRequestsError extends AppError {
   readonly status = 429;
   readonly code = 'rate_limited';
-  constructor() {
-    super('Too many attempts. Wait a minute, then try again.');
+  constructor(message = 'Too many attempts. Wait a minute, then try again.') {
+    super(message);
     this.name = 'TooManyRequestsError';
   }
 }
