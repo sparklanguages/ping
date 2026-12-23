@@ -8,7 +8,7 @@ import { LOCAL_EMAIL_FROM, LOCAL_STORAGE, type PingEnvironment } from '../config
 import { createDatabase, type Database } from '../db';
 import { testUrls } from '../db/test-support';
 import { createMailer, type Mailer, type OutgoingMail } from '../lib/email';
-import { createStorage } from '../lib/storage/storage';
+import { createStorage, type Storage } from '../lib/storage/storage';
 import { createSystemActions, type SystemActions } from '../system-actions';
 
 const TEST_ORIGIN = 'http://localhost:5173';
@@ -69,6 +69,8 @@ export function createTestApp(
     mail?: MailSettings;
     /** SIGN_IN_CODES=on: sign-in asks for a One-time password. Off by default. */
     signInCodes?: boolean;
+    /** Object storage; the local MinIO by default. global-setup.ts creates its bucket. */
+    storage?: Storage;
   } = {},
 ): TestApp {
   const database = createDatabase(testUrls().app);
@@ -96,8 +98,7 @@ export function createTestApp(
       auth,
       database,
       trustedOrigins: [TEST_ORIGIN],
-      // The local MinIO; global-setup.ts creates its bucket.
-      storage: createStorage(LOCAL_STORAGE),
+      storage: options.storage ?? createStorage(LOCAL_STORAGE),
       captureError: (error) => reported.push(error),
       invites: {
         mailer,

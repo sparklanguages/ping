@@ -19,6 +19,9 @@ describe('sharedThreadsView', () => {
 
   it('keeps a Channel, and reads a garbled one as every Channel', () => {
     expect(sharedThreadsView.parse({ channelId }).channelId).toBe(channelId);
+    expect(sharedThreadsView.parse({ channelId: channelId.toUpperCase() }).channelId).toBe(
+      channelId,
+    );
     expect(sharedThreadsView.parse({ channelId: 'teaching' }).channelId).toBeNull();
   });
 });
@@ -31,6 +34,12 @@ describe('listSharedThreadsQuery', () => {
   it('takes every choice and the last Thread of the page before', () => {
     const query = { status: 'resolved', sort: 'date_started', channelId, after };
     expect(listSharedThreadsQuery.parse(query)).toEqual(query);
+  });
+
+  it('reads a Channel ID in capitals as the same Channel', () => {
+    expect(listSharedThreadsQuery.parse({ channelId: channelId.toUpperCase() }).channelId).toBe(
+      channelId,
+    );
   });
 
   it('refuses a Channel that isn’t an ID', () => {

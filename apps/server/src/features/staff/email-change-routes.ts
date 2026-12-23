@@ -7,7 +7,8 @@
 // Better Auth makes and checks the token (a signed JWT bound to the old address) and
 // changes the email. Ping adds what the JWT alone can't: the link works once, a newer link
 // replaces an older one, a Deactivated person's link does nothing, and an address taken
-// since the link was sent is refused.
+// since the link was sent is refused. A changed email also cancels the Staff member's unused
+// reset links and sign-ins in progress.
 //
 // A link an Admin asked for (#147) carries the Admin's ID. It works only while that Admin
 // is still an active Admin and the Staff member still an active Member; once it's used,
@@ -18,6 +19,7 @@ import { type Context, Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { adminRequesterOf } from '../../auth/email-change';
 import {
+  cancelLinksAndSignIns,
   deleteSessions,
   deleteTrustedDevices,
   findActiveStaff,
@@ -101,12 +103,14 @@ export function emailChangeRoutes(options: {
   /**
    * Once an Admin's change has gone through: the Staff member is signed out everywhere,
    * every device they trusted is forgotten (so their next sign-in asks for a One-time
-   * password), and it's recorded in the Admin's name. Answers who to tell.
+   * password), their unused links and sign-ins in progress are cancelled, and it's recorded
+   * in the Admin's name. Answers who to tell.
    */
   async function signOutAndRecord(tx: Tx, input: { adminId: string; staffId: string }) {
     const { adminId, staffId } = input;
     await deleteSessions(tx, staffId);
     await deleteTrustedDevices(tx, staffId);
+    await cancelLinksAndSignIns(tx, staffId);
     await insertAuditEvent(tx, {
       actorId: adminId,
       kind: 'admin_changed_email',
@@ -203,9 +207,15 @@ export function emailChangeRoutes(options: {
           throw deadLink(false);
         }
         email = await verifyChange(c, token, false);
-        await database.withStaffTx(staffId, (tx) =>
-          insertAuditEvent(tx, { actorId: staffId, kind: 'email_changed', targetStaffId: staffId }),
-        );
+        // Their sessions and Trusted devices stay: they made this change themself.
+        await database.withStaffTx(staffId, async (tx) => {
+          await cancelLinksAndSignIns(tx, staffId);
+          await insertAuditEvent(tx, {
+            actorId: staffId,
+            kind: 'email_changed',
+            targetStaffId: staffId,
+          });
+        });
       }
       publish({ kind: 'staff.changed', staffId });
       return c.json({ email } satisfies EmailChangeConfirmed);

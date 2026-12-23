@@ -21,7 +21,7 @@ Recorded in [ADR 0001](../adr/0001-portable-low-cost-eu-stack.md):
 
 ### Consequences to respect
 
-- **Run exactly one app instance.** Live updates, the per-email password-reset limit and the IP limiter on Ping's own routes (`lib/rate-limit.ts`) are in memory, so a second instance would silently miss users. Better Auth's rate limiter keeps its counts in the database (`rate_limit`), so a deploy or restart doesn't reset them.
+- **Run exactly one app instance.** Live updates, the per-email password-reset limit, the limit on how many Attachments are taken in at once and the IP limiter on Ping's own routes (`lib/rate-limit.ts`) are in memory, so a second instance would silently miss users. Better Auth's rate limiter keeps its counts in the database (`rate_limit`), so a deploy or restart doesn't reset them.
 - **Keep the stream alive.** A heartbeat every 20–30 seconds, and clients resume with `Last-Event-ID`.
 - **Let Neon sleep.** No permanent `LISTEN` connection, a health check that never touches the database, and no timer that queries it more often than every few hours. Neon suspends a compute after 5 minutes with no queries, so the always-on prod Machine must leave gaps longer than that (#134). On Launch, a database that never sleeps costs about $19 a month instead of $6–7.
 - **Leaving any vendor is mechanical:** a `pg_dump` and restore, an object copy, and redeploying the same Docker image.
@@ -77,7 +77,7 @@ Source: [Set up and verify an EU Cloudflare R2 bucket for Attachments](https://g
 
 ## Deploys
 
-- **One GitHub Actions workflow** runs on every merge to `master`: migrations against staging, then a staging deploy, then the staging pooler smoke test ([testing.md](testing.md#pooler-behaviour)). The test suites run once, on the PR; the `master` ruleset requires PRs to be up to date, so that run covers the merged tree. A push no passing PR run covers runs the suites first.
+- **One GitHub Actions workflow** runs on every merge to `master`: migrations against staging, then a staging deploy, then the staging pooler smoke test ([testing.md](testing.md#pooler-behaviour)). If the PR was up to date with `master`, its test run covers the merged tree and the suites don't run again. A push no passing PR run covers, such as merging a PR that was behind, runs the suites first.
 - **Promote** is a manual run on the same commit. It migrates and deploys prod, and is blocked if the staging smoke test failed.
 - There's no Fly `release_command`.
 - **Migrations** run from Actions as `neondb_owner`. They must stay backward-compatible with the previous release (expand first, contract in a later PR), because the old code briefly runs against the new schema.

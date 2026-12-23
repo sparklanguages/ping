@@ -66,6 +66,13 @@ describe('threadResponseParams', () => {
     expect(threadResponseParams.parse(ids)).toEqual(ids);
   });
 
+  it('reads an ID in capitals as the same Thread Response', () => {
+    const threadResponseId = '00000000-0000-4000-8000-0000000000e1';
+    expect(
+      threadResponseParams.parse({ ...ids, threadResponseId: threadResponseId.toUpperCase() }),
+    ).toEqual({ ...ids, threadResponseId });
+  });
+
   it('refuses a Thread Response ID that is not a UUID', () => {
     const result = threadResponseParams.safeParse({ ...ids, threadResponseId: 'nope' });
     expect(result.error?.issues[0]?.message).toBe('That isn’t a Thread Response.');

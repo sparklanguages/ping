@@ -21,6 +21,7 @@ export {
   type PostedAttachmentView,
   type RemovedAttachmentView,
   shortenFilename,
+  UPLOADS_BUSY,
 } from './attachment';
 export {
   type ForgotPasswordBody,

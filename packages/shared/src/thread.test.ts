@@ -6,6 +6,7 @@ import {
   startThreadBody,
   threadListView,
   threadParams,
+  threadRouteSearch,
 } from './thread';
 
 const body = {
@@ -64,6 +65,24 @@ describe('threadParams', () => {
     expect(threadParams.safeParse({ ...ids, threadId: 'x' }).error?.issues[0]?.message).toBe(
       'That isn’t a Thread link.',
     );
+  });
+
+  it('reads an ID in capitals as the same Thread', () => {
+    const channelId = '00000000-0000-4000-8000-0000000000c1';
+    const threadId = '00000000-0000-4000-8000-0000000000d1';
+    expect(threadParams.parse({ channelId, threadId: threadId.toUpperCase() })).toEqual({
+      channelId,
+      threadId,
+    });
+  });
+});
+
+describe('threadRouteSearch', () => {
+  it('reads a Thread Response ID in capitals as the same one, and ignores a garbled one', () => {
+    const response = '00000000-0000-4000-8000-0000000000e1';
+    expect(threadRouteSearch.parse({ response: response.toUpperCase() })).toEqual({ response });
+    expect(threadRouteSearch.parse({ response: 'nope' }).response).toBeUndefined();
+    expect(threadRouteSearch.parse({})).toEqual({});
   });
 });
 

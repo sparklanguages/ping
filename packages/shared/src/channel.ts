@@ -92,17 +92,17 @@ export const browseRouteSearch = z.object({ list: browseList.optional().catch(un
 
 /** Routes under /api/channels/:channelId, and the SPA's Channel route. */
 export const channelParams = z.object({
-  channelId: z.uuid({ error: 'That isn’t a Channel link.' }),
+  channelId: z.uuid({ error: 'That isn’t a Channel link.' }).toLowerCase(),
 });
 
-const staffId = z.uuid({ error: 'That isn’t a Staff member.' });
+const staffId = z.uuid({ error: 'That isn’t a Staff member.' }).toLowerCase();
 
 /** Routes under /api/channels/:channelId/members/:staffId. */
 export const channelMemberParams = channelParams.extend({ staffId });
 
 /** POST /api/channels/:channelId/members: add someone. */
 export const addChannelMemberBody = z.object({
-  staffId: z.uuid({ error: 'Choose a Staff member to add.' }),
+  staffId: z.uuid({ error: 'Choose a Staff member to add.' }).toLowerCase(),
 });
 
 /** PATCH /api/channels/:channelId/members/:staffId: appoint a Channel admin or remove the role. */

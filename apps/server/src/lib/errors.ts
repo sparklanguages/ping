@@ -2,7 +2,7 @@
 // (app.ts) maps them, and Hono's own HTTPExceptions, to a status and one envelope the UI
 // can show: { error: { code, message, issues?, people? } }. Routes never set error statuses by
 // hand. Anything else is a bug: a bare 500, reported to Sentry.
-import { MENTION_OUTSIDE, type OutsidePerson } from '@ping/shared';
+import { MENTION_OUTSIDE, type OutsidePerson, UPLOADS_BUSY } from '@ping/shared';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
@@ -102,6 +102,16 @@ export class ServiceUnavailableError extends AppError {
   constructor(message: string) {
     super(message);
     this.name = 'ServiceUnavailableError';
+  }
+}
+
+/** Too many Attachments are being added at once. The composer tries again by itself. */
+export class UploadsBusyError extends AppError {
+  readonly status = 503;
+  readonly code = UPLOADS_BUSY;
+  constructor() {
+    super('Ping is busy with other files. Wait a minute, then attach it again.');
+    this.name = 'UploadsBusyError';
   }
 }
 

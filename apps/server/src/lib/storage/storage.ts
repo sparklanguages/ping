@@ -3,6 +3,7 @@
 // path-style URLs so the same code talks to both. Object keys are random UUIDs; the
 // original filename lives only in Postgres and reaches the browser only through the
 // signed link's Content-Disposition.
+import { setTimeout as delay } from 'node:timers/promises';
 import { AwsClient } from 'aws4fetch';
 
 export type StorageSettings = {
@@ -40,6 +41,27 @@ export type Storage = {
   totalBytes(options?: { pageSize?: number }): Promise<number>;
 };
 
+const RETRIES = 2;
+const isBusy = ({ status }: Response) => status >= 500 || status === 429;
+const CHUNK_BYTES = 64 * 1024;
+/** Storage that stops answering must not hold up the uploads waiting behind this one. */
+const PUT_TIMEOUT_MS = 60 * 1000;
+
+/** `content` a chunk at a time: fetch copies a body it's given whole. */
+function streamOf(content: Uint8Array): ReadableStream<Uint8Array> {
+  let offset = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (offset < content.length) {
+        controller.enqueue(content.subarray(offset, offset + CHUNK_BYTES));
+        offset += CHUNK_BYTES;
+      } else {
+        controller.close();
+      }
+    },
+  });
+}
+
 /** Undoes the five XML entities S3 escapes in a continuation token. */
 const unescapeXml = (text: string) =>
   text
@@ -68,25 +90,40 @@ export function createStorage(settings: StorageSettings): Storage {
     secretAccessKey: settings.secretAccessKey,
     service: 's3',
     region: settings.region,
-    retries: 2,
+    retries: RETRIES,
   });
   const base = settings.endpoint.replace(/\/+$/, '');
   const objectUrl = (objectKey: string) =>
     new URL(`${base}/${encodeURIComponent(settings.bucket)}/${encodeURIComponent(objectKey)}`);
 
+  /** One try at a PUT. Signed without the body, as S3 allows over https. */
+  async function putOnce(objectKey: string, content: Uint8Array, headers: Record<string, string>) {
+    const signed = await client.sign(objectUrl(objectKey), { method: 'PUT', headers });
+    return fetch(signed.url, {
+      method: 'PUT',
+      headers: signed.headers,
+      body: streamOf(content),
+      duplex: 'half',
+      signal: AbortSignal.timeout(PUT_TIMEOUT_MS),
+    });
+  }
+
   return {
     origin: new URL(base).origin,
 
     async put(objectKey, content, delivery) {
-      const response = await client.fetch(objectUrl(objectKey), {
-        method: 'PUT',
-        body: content,
-        headers: {
-          'Content-Type': delivery.contentType,
-          'Content-Disposition': contentDisposition(delivery),
-          'Content-Length': String(content.length),
-        },
-      });
+      const headers = {
+        'Content-Type': delivery.contentType,
+        'Content-Disposition': contentDisposition(delivery),
+        'Content-Length': String(content.length),
+      };
+      let response = await putOnce(objectKey, content, headers);
+      // aws4fetch's own retries can't send a stream again, so this does what they do.
+      for (let retry = 0; retry < RETRIES && isBusy(response); retry += 1) {
+        await response.body?.cancel();
+        await delay(Math.random() * 50 * 2 ** retry);
+        response = await putOnce(objectKey, content, headers);
+      }
       if (!response.ok) {
         throw new Error(
           `Storing an Attachment failed: ${response.status} ${await response.text()}`,

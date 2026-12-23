@@ -80,6 +80,11 @@ describe('staffParams', () => {
   it('needs a UUID', () => {
     expect(staffParams.safeParse({ staffId: 'nope' }).success).toBe(false);
   });
+
+  it('reads an ID in capitals as the same person', () => {
+    const staffId = '00000000-0000-4000-8000-0000000000b1';
+    expect(staffParams.parse({ staffId: staffId.toUpperCase() })).toEqual({ staffId });
+  });
 });
 
 describe('changeRoleBody', () => {

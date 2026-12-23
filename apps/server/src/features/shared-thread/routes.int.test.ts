@@ -544,6 +544,8 @@ describe('Shared Threads', () => {
       ]);
       const inTeaching = await list(request, { status: 'all', channelId: teaching.id });
       expect(titles(inTeaching)).toEqual(['New, quiet', 'Done']);
+      const inCapitals = { status: 'all', channelId: teaching.id.toUpperCase() } as const;
+      expect(titles(await list(request, inCapitals))).toEqual(['New, quiet', 'Done']);
       // The filter still offers every Channel.
       expect(inTeaching.channels).toHaveLength(2);
     });

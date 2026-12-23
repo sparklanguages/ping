@@ -16,7 +16,7 @@ The Fly apps move into Spark's Fly account as they are, so they keep their `bypa
 
 ## How a deploy works
 
-1. A merge to `master` starts **Deploy staging** (`.github/workflows/deploy.yml`). It migrates the staging database as `neondb_owner`, deploys staging, then runs the pooler smoke test inside the staging Machine. Any failure fails the run. It doesn't rerun CI when a merged PR's passing `check` ran on the same tree; otherwise, as after an admin bypass, it runs CI first.
+1. A merge to `master` starts **Deploy staging** (`.github/workflows/deploy.yml`). It migrates the staging database as `neondb_owner`, deploys staging, then runs the pooler smoke test inside the staging Machine. Any failure fails the run. It doesn't rerun CI when a merged PR's passing `check` ran on the same tree; otherwise, as after merging a PR that was behind `master`, it runs CI first. If that CI run fails, nothing deploys: fix or revert on `master` before merging anything else.
 2. **Promote to prod** (`.github/workflows/promote.yml`) is run by hand from the Actions tab or with `gh workflow run promote.yml`. It takes a commit that was pushed or merged to `master`, or the newest one if you leave it empty. A commit from inside a merged branch doesn't count: use its merge commit. It refuses unless Deploy staging succeeded on that exact commit when it was pushed to `master`. Then it migrates the prod database and deploys prod.
 
 There's no Fly `release_command`. Migrations must work with the previous release, because the old code runs against the new schema until the deploy finishes.
@@ -214,6 +214,8 @@ Both apps set `swap_size_mb = 512`, and the image runs the prebuilt bundle in `a
 | --- | --- | --- | --- |
 | 2026-11-14 | Local Docker, `--memory=256m`, Sentry on (proxy, not staging) | idle | 86 MiB |
 | 2026-11-14 | Local Docker, `--memory=256m`, Sentry on (proxy, not staging) | 20 signed-in sessions for 35 s, about 12,000 requests a second | 135 MiB |
+| 2026-12-23 | Local Docker, `--memory=256m` and 512 MB of swap, Sentry off | one Staff member adding five 20 MB images | 256 MiB, no swap |
+| 2026-12-23 | Local Docker, `--memory=256m` and 512 MB of swap, Sentry off | four Staff members adding ten 20 MB images | 256 MiB, plus 61 MiB of swap |
 | _to do_ | Staging | several signed-in sessions with open live-update streams | _to do_ |
 
 There are no live-update streams yet, and staging has no Staff member to sign in until `bootstrap-admin` exists. Measure staging once both arrive, and again whenever something large lands:

@@ -5,7 +5,7 @@ import { listThreadsQuery, type ThreadRow, threadListView } from './thread';
 
 /** The screen's choices: Status, one Channel (null for all) and what it's sorted by. */
 export const sharedThreadsView = threadListView.pick({ status: true, sort: true }).extend({
-  channelId: z.uuid().nullable().catch(null),
+  channelId: z.uuid().toLowerCase().nullable().catch(null),
 });
 export type SharedThreadsView = z.infer<typeof sharedThreadsView>;
 
@@ -18,7 +18,7 @@ export const DEFAULT_SHARED_THREADS_VIEW: SharedThreadsView = sharedThreadsView.
  */
 export const listSharedThreadsQuery = listThreadsQuery
   .pick({ status: true, sort: true, after: true })
-  .extend({ channelId: z.uuid({ error: 'That isn’t a Channel.' }).optional() });
+  .extend({ channelId: z.uuid({ error: 'That isn’t a Channel.' }).toLowerCase().optional() });
 
 /** A slim row: the Thread's title, where it is, and what's new in it for the viewer. */
 export type SharedThreadRow = Pick<

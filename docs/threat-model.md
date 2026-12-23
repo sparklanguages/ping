@@ -77,6 +77,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
   - I4 Sending or checking a One-time password needs a live sign-in challenge, and nobody can turn One-time passwords off for themself. Enforced: `apps/server/src/auth/one-time-password.ts` `oneTimePasswordBeforeHook`, `UNUSED_TWO_FACTOR_PATHS`.
   - I5 An email changes only through a link that works once. An Admin's link also stops working if that Admin or the Member is Deactivated or changes role. Enforced: `apps/server/src/features/staff/email-change-routes.ts` `takeEmailChangeToken`, `canUseAdminEmailChangeLink`.
   - I6 Rate limits key only on the IP that Fly sets. Enforced: `apps/server/src/auth/client-ip.ts` `CLIENT_IP_HEADERS`.
+  - I38 A changed password or email, and a Deactivation, cancel the Staff member's unused reset and email-change links and sign-ins in progress. Enforced: `apps/server/src/auth/queries.ts` `cancelLinksAndSignIns`.
 - sinks: creating sessions, setting passwords, changing emails, sending email
 
 ### S2 Channels, members and Staff management
@@ -117,7 +118,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - reached by: P2, P3, P4
 - input: file content, filename and Attachment ID
 - invariants:
-  - I19 A file is stored only if its extension is allowed and its magic bytes match, up to 20 MB. Enforced: `apps/server/src/features/attachment/file-type.ts` `detectAttachmentType`, `apps/server/src/features/attachment/routes.ts` `bodyLimit`.
+  - I19 A file is stored only if its extension is allowed and its magic bytes match, up to 20 MB. Enforced: `apps/server/src/features/attachment/file-type.ts` `detectAttachmentType`, `apps/server/src/features/attachment/receive-upload.ts` `bodyLimit`.
   - I20 A download link is signed only after the permission check and expires in under 5 minutes. Enforced: `apps/server/src/features/attachment/routes.ts` `requireCanDownloadAttachment`, `apps/server/src/lib/storage/storage.ts` `SIGNED_LINK_SECONDS`.
   - I21 Only images open inline; every other type downloads, with the type the server detected. Enforced: `apps/server/src/lib/storage/storage.ts` `contentDisposition`.
   - I22 A pending Attachment is visible only to its uploader. Enforced: `apps/server/src/permissions/attachment.ts` `canDownloadAttachment`.

@@ -26,7 +26,7 @@ export type ThreadResponseBody = z.input<typeof threadResponseBody>;
 
 /** Routes under …/threads/:threadId/responses/:threadResponseId. */
 export const threadResponseParams = threadParams.extend({
-  threadResponseId: z.uuid({ error: 'That isn’t a Thread Response.' }),
+  threadResponseId: z.uuid({ error: 'That isn’t a Thread Response.' }).toLowerCase(),
 });
 
 /** A Thread Response as the Thread view shows it. A deleted one has no body. */

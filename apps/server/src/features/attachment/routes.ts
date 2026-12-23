@@ -9,16 +9,8 @@
 //   remove one, which keeps an "Attachment removed by <name>" placeholder and queues its file
 //   for the file-deletion sweeper.
 import { randomUUID } from 'node:crypto';
-import {
-  ATTACHMENT_MAX_BYTES,
-  ATTACHMENT_MESSAGES,
-  addAttachmentForm,
-  attachmentParams,
-  channelParams,
-  isImageType,
-} from '@ping/shared';
+import { addAttachmentForm, attachmentParams, channelParams, isImageType } from '@ping/shared';
 import { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
@@ -31,7 +23,7 @@ import {
   requireCanDownloadAttachment,
   requireCanRemoveAttachment,
 } from '../../permissions/attachment';
-import { fileIssue, prepareFile } from './prepare-file';
+import { prepareFile } from './prepare-file';
 import {
   auditAdminRemoval,
   findAttachmentChannel,
@@ -40,11 +32,19 @@ import {
   insertPendingAttachment,
   removeAttachment,
 } from './queries';
+import { receiveUpload } from './receive-upload';
+import { createUploadSlots } from './upload-slots';
 
 type Options = { auth: Auth; database: Database; storage?: Storage };
 
-/** A multipart body's own overhead (boundaries, headers) on top of the file. */
-const MULTIPART_OVERHEAD = 64 * 1024;
+/**
+ * How many files are taken in at once, chosen by measuring memory in prod's 256 MB
+ * (docs/deploy-runbook.md › Memory). The wait stays under 30 seconds, after which Fly's proxy
+ * may drop a connection that has gone quiet.
+ */
+const UPLOAD_LIMITS = { total: 2, perStaff: 1, waitingPerStaff: 5, maxWaitMs: 20_000 };
+/** How long a file may stop arriving for. Node's own limit on a whole request is 5 minutes. */
+const STALL_MS = 20_000;
 
 /** Storage isn't configured in a deployment until its secrets are set (config.ts). */
 function requireStorage(storage: Storage | undefined): Storage {
@@ -56,22 +56,18 @@ function requireStorage(storage: Storage | undefined): Storage {
 
 export function addAttachmentRoutes({ auth, database, storage }: Options) {
   const withActorTx = createWithActorTx(database);
+  const slots = createUploadSlots(UPLOAD_LIMITS);
 
   return (
     new Hono()
       // Add a file while writing: anyone who can see the Channel, because they may start a
-      // Thread there, or respond in one shared with them. The body limit
-      // stops reading past 20 MB, so a huge upload can't fill the server's memory.
+      // Thread there, or respond in one shared with them. receiveUpload reads the body, once
+      // it's this file's turn.
       .post(
         '/',
         signedIn(auth),
-        bodyLimit({
-          maxSize: ATTACHMENT_MAX_BYTES + MULTIPART_OVERHEAD,
-          onError: () => {
-            throw fileIssue(ATTACHMENT_MESSAGES.tooLarge);
-          },
-        }),
         validate('param', channelParams),
+        receiveUpload({ slots, stallMs: STALL_MS }),
         validate('form', addAttachmentForm),
         async (c) => {
           const { channelId } = c.req.valid('param');

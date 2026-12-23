@@ -38,8 +38,9 @@ test('an Attachment round trip: attach while writing, then open it as another me
   ).toBeVisible();
   await picked.getByRole('button', { name: 'Remove README.md' }).click();
   await expect(picked.getByRole('listitem')).toHaveCount(4);
-  await expect(picked.getByRole('progressbar')).toHaveCount(0);
+  // A preview shows once its file is being sent, so with all four no file is still waiting.
   await expect(picked.locator('img')).toHaveCount(4);
+  await expect(picked.getByRole('progressbar')).toHaveCount(0);
 
   await dialog.getByRole('button', { name: 'Start Thread' }).click();
   await expect(dialog).toBeHidden();

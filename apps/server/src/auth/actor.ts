@@ -18,7 +18,8 @@ import type { Actor } from '../permissions/actor';
 import type { Auth } from './index';
 import { findActiveStaffRole } from './queries';
 
-type SessionEnv = { Variables: { session: { staffId: string } } };
+/** What signedIn leaves on the context, for route middleware that runs after it. */
+export type SessionEnv = { Variables: { session: { staffId: string } } };
 
 export function signedIn(auth: Auth) {
   return createMiddleware<SessionEnv>(async (c, next) => {

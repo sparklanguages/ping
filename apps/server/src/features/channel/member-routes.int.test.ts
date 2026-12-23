@@ -234,6 +234,23 @@ describe('Channel member routes', () => {
       expect(await rowsOf(channel.id)).toMatchObject({ [channelAdmin.id]: true });
     });
 
+    it('sends the last Channel admin to Leave when their ID is in capitals too', async () => {
+      const channelAdmin = await createStaffMember();
+      const other = await createStaffMember();
+      const channel = await insertChannel({
+        members: [{ staffId: channelAdmin.id, channelAdmin: true }, { staffId: other.id }],
+      });
+      const request = await as(channelAdmin);
+      const res = await request(member(channel.id, channelAdmin.id.toUpperCase()), {
+        method: 'DELETE',
+      });
+      expect(await rowsOf(channel.id)).toEqual({ [channelAdmin.id]: true, [other.id]: false });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({
+        error: { message: 'To leave this Channel yourself, use Leave.' },
+      });
+    });
+
     it('never leaves a Channel without a Channel admin when its two Channel admins remove each other at once', async () => {
       const a = await createStaffMember();
       const b = await createStaffMember();

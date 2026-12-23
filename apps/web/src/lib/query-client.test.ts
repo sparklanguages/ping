@@ -1,6 +1,7 @@
+import { UPLOADS_BUSY } from '@ping/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api-client';
-import { createQueryClient, shouldRetry } from './query-client';
+import { createQueryClient, shouldRetry, shouldRetryUpload } from './query-client';
 
 describe('shouldRetry', () => {
   it.each([400, 401, 403, 404, 409])('never retries a %i: the answer will not change', (status) => {
@@ -11,6 +12,22 @@ describe('shouldRetry', () => {
     expect(shouldRetry(0, new ApiError(0, 'offline'))).toBe(true);
     expect(shouldRetry(1, new ApiError(503, 'down'))).toBe(true);
     expect(shouldRetry(2, new ApiError(503, 'down'))).toBe(false);
+  });
+});
+
+describe('shouldRetryUpload', () => {
+  const busy = new ApiError(503, 'Ping is busy with other files.', [], UPLOADS_BUSY);
+
+  it('sends a file again while the server is busy with others, for a few minutes', () => {
+    expect(shouldRetryUpload(0, busy)).toBe(true);
+    expect(shouldRetryUpload(9, busy)).toBe(true);
+    expect(shouldRetryUpload(10, busy)).toBe(false);
+  });
+
+  it('never sends a file again after anything else', () => {
+    expect(shouldRetryUpload(0, new ApiError(0, 'offline'))).toBe(false);
+    expect(shouldRetryUpload(0, new ApiError(503, 'not set up', [], 'unavailable'))).toBe(false);
+    expect(shouldRetryUpload(0, new ApiError(400, 'too large'))).toBe(false);
   });
 });
 
