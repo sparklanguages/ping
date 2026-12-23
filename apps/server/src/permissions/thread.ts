@@ -1,8 +1,9 @@
 // Threads (permissions.md › Threads, Thread Responses and Attachments). Reading follows the
-// Channel: anyone who can read it reads its Threads, and starts one.
+// Channel: anyone who can read it reads its Threads, and starts one. In a Private channel,
+// someone a Thread is shared with reads that Thread too, and only that one.
 import type { ChannelVisibility, ResolvePolicy } from '@ping/shared';
 import type { Actor } from './actor';
-import { canReadChannel } from './channel';
+import { canReadChannel, canSeeChannel, type SeeChannelAccess } from './channel';
 import { canDeleteContent, canEditContent } from './content';
 import { allow, type Decision, deny, requireAllowed } from './decision';
 import { isSharedWithActor } from './thread-share';
@@ -14,9 +15,27 @@ export type ThreadChannelAccess = {
   isArchived: boolean;
 };
 
-/** Anyone who can read the Channel reads its Threads, Archived or not. */
-export function canReadThreads(actor: Actor, channel: ThreadChannelAccess): Decision {
-  return canReadChannel(actor, channel);
+/**
+ * List a Channel's Threads: anyone who can see the Channel. In a Private channel they aren't a
+ * member of, the query lists only the Threads shared with them.
+ */
+export function canListThreads(actor: Actor, channel: SeeChannelAccess): Decision {
+  return canSeeChannel(actor, channel);
+}
+
+/**
+ * Read one Thread, with everything on it. Anyone who can read the Channel reads its Threads,
+ * Archived or not. In a Private channel, so does anyone it's shared with, unless Archived. To
+ * anyone else it's hidden.
+ */
+export function canReadThread(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): Decision {
+  const read = canReadChannel(actor, channel);
+  if (read.allow || !isSharedWithActor(channel, thread)) return read;
+  return allow();
 }
 
 /**
@@ -54,9 +73,9 @@ export type ThreadAuthorship = { authorId: string | null };
 export function canEditThread(
   actor: Actor,
   channel: ThreadChannelAccess,
-  thread: ThreadAuthorship,
+  thread: ThreadAuthorship & ThreadShareState,
 ): Decision {
-  return canEditContent(actor, channel, thread.authorId, 'Thread');
+  return canEditContent(actor, channel, thread, 'Thread');
 }
 
 /** How many new Mentions and Attachments an edit would add. */
@@ -93,9 +112,9 @@ export function canAddInEdit(thread: ThreadState, added: EditAdditions): Decisio
 export function canDeleteThread(
   actor: Actor,
   channel: ThreadChannelAccess,
-  thread: ThreadAuthorship,
+  thread: ThreadAuthorship & ThreadShareState,
 ): Decision {
-  return canDeleteContent(actor, channel, thread.authorId, 'Thread');
+  return canDeleteContent(actor, channel, thread, 'Thread');
 }
 
 /** What resolving needs beyond reading: the actor's role and the Channel's setting. */
@@ -116,7 +135,7 @@ export function canResolveThread(
   channel: ResolveAccess,
   thread: ThreadAuthorship & ThreadShareState,
 ): Decision {
-  const read = canReadChannel(actor, channel);
+  const read = canReadThread(actor, channel, thread);
   if (!read.allow) return read;
   if (channel.isArchived) {
     return deny({
@@ -156,7 +175,7 @@ export function requireCanResolveThread(
 export function requireCanEditThread(
   actor: Actor,
   channel: ThreadChannelAccess,
-  thread: ThreadAuthorship,
+  thread: ThreadAuthorship & ThreadShareState,
 ): void {
   requireAllowed(canEditThread(actor, channel, thread));
 }
@@ -168,13 +187,21 @@ export function requireCanAddInEdit(thread: ThreadState, added: EditAdditions): 
 export function requireCanDeleteThread(
   actor: Actor,
   channel: ThreadChannelAccess,
-  thread: ThreadAuthorship,
+  thread: ThreadAuthorship & ThreadShareState,
 ): void {
   requireAllowed(canDeleteThread(actor, channel, thread));
 }
 
-export function requireCanReadThreads(actor: Actor, channel: ThreadChannelAccess): void {
-  requireAllowed(canReadThreads(actor, channel));
+export function requireCanListThreads(actor: Actor, channel: SeeChannelAccess): void {
+  requireAllowed(canListThreads(actor, channel));
+}
+
+export function requireCanReadThread(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): void {
+  requireAllowed(canReadThread(actor, channel, thread));
 }
 
 export function requireCanStartThread(actor: Actor, channel: ThreadChannelAccess): void {

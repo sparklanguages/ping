@@ -212,13 +212,16 @@ export function useAddToThread(
 
 /**
  * Stops the Thread being shared with someone, the viewer included. `onRemoved` runs before
- * the refetch that takes their row away.
+ * the refetch that takes their row away. `hidesFrom` is the viewer in a Private channel, who
+ * can't read the Thread once they remove themself: what's cached of it is dropped rather than
+ * refetched into a 404, and their Pings and Saved Threads refetch without it.
  */
 export function useUnshare(
   channelId: string,
   threadId: string,
-  { onRemoved }: { onRemoved(staffId: string): void },
+  { hidesFrom, onRemoved }: { hidesFrom: string | null; onRemoved(staffId: string): void },
 ) {
+  const queryClient = useQueryClient();
   const refresh = useRefreshShares(channelId, threadId);
   return useMutation({
     mutationFn: (staffId: string): Promise<void> =>
@@ -229,7 +232,17 @@ export function useUnshare(
       ),
     onSuccess: (_data, staffId) => {
       onRemoved(staffId);
-      return refresh();
+      if (staffId !== hidesFrom) return refresh();
+      queryClient.removeQueries({ queryKey: threadKeys.detail(channelId, threadId) });
+      queryClient.removeQueries({ queryKey: threadKeys.responses(channelId, threadId) });
+      // The Channel's list is still on screen here, and may 404 from now on.
+      const channelList = { queryKey: threadKeys.list(channelId), refetchType: 'none' } as const;
+      void queryClient.invalidateQueries(channelList);
+      return Promise.all(
+        [sharedThreadKeys.all, pingKeys.all, savedKeys.all].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }

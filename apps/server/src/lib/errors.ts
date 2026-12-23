@@ -32,7 +32,8 @@ export class ForbiddenError extends AppError {
 }
 
 /**
- * Missing, or hidden from the actor (a Private channel they aren't in, Admins included).
+ * Missing, or hidden from the actor (a Private channel they aren't in, Admins included, but
+ * for a Thread shared with them).
  * The two answer the same, so a Private channel's existence never leaks.
  */
 export class NotFoundError extends AppError {

@@ -80,10 +80,22 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
       return [savedKeys.all, pingKeys.all, threadKeys.all, sharedThreadKeys.list()];
     case 'share.changed':
       // A Thread shared with them, or no longer: what they may do in it changes wherever it
-      // shows.
-      return [sharedThreadKeys.all, threadKeys.all, pingKeys.list(), savedKeys.list()];
+      // shows. In a Private channel, whether they can read the Thread, and see the Channel, does
+      // too, and losing it drops their Ping and Saved row.
+      return [sharedThreadKeys.all, threadKeys.all, channelKeys.all, pingKeys.all, savedKeys.all];
     case 'staff.changed':
       // Names and roles show in the Staff members list, member lists and bylines.
       return [staffKeys.all, channelKeys.all, threadKeys.all];
   }
+}
+
+/**
+ * What an event drops from the cache where it isn't on show. After losing a Channel or a
+ * Thread, a Shared Thread may still open the Channel, and invalidating alone would show the
+ * Threads cached before it until the refetch arrives.
+ */
+export function liveRemovals(event: LiveEvent): QueryKey[] {
+  return event.kind === 'membership.changed' || event.kind === 'share.changed'
+    ? [threadKeys.all]
+    : [];
 }

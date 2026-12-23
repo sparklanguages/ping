@@ -69,12 +69,12 @@ function ChannelThreads({ channelId }: { channelId: string }) {
   const { threadId } = useParams({ strict: false });
   const [view, setView] = useThreadListView(channelId);
   // The Channel view asks for the same Channel, so this reads its query.
-  const channelName = useChannel(channelId).data?.name;
+  const channel = useChannel(channelId).data;
   return (
     <ChannelPage
       channelId={channelId}
       tab="threads"
-      startThread={<StartThreadButton channelId={channelId} channelName={channelName} />}
+      startThread={<StartThreadButton channelId={channelId} channel={channel} />}
       listControls={<ThreadListControls channelId={channelId} view={view} onChange={setView} />}
       panel={<Outlet />}
     >

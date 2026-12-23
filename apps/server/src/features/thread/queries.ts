@@ -1,6 +1,6 @@
 // The Thread feature's queries. Each takes the request's ActorTx from withActorTx, so
 // row-level security applies to every one: a Private channel the actor isn't in, and its
-// Threads, read as missing.
+// Threads, read as missing, apart from a Thread shared with them.
 import {
   extractBodyText,
   type RichTextDoc,
@@ -32,12 +32,13 @@ import {
 import { acknowledgeOwnPing, postThreadResponse } from '../../db/post-thread-response';
 import type { AuditEventKind } from '../../db/schema';
 import { threadPreviewSql, threadRowColumns, toThreadRow } from '../../db/thread-row';
-import { isSharedSql } from '../../db/thread-share';
+import { hasSharedThreadSql, isSharedSql } from '../../db/thread-share';
 import {
   type AttachRequest,
   canAttachInEdit,
   withRemoveActions,
 } from '../../permissions/attachment';
+import type { SeeChannelAccess } from '../../permissions/channel';
 import { canMentionInEdit } from '../../permissions/mention';
 import { canReact } from '../../permissions/reaction';
 import {
@@ -68,6 +69,9 @@ const {
   user,
 } = schema;
 
+/** The Channel as listing its Threads, and reading, resolving or starting one, need it. */
+type ChannelOfThreads = ResolveAccess & SeeChannelAccess;
+
 /**
  * The Thread's Channel, as the permissions module needs it, or undefined when it's
  * missing or hidden. (The Channel feature has its own view; features don't share code.)
@@ -75,7 +79,7 @@ const {
 export async function findThreadChannel(
   { tx, actor }: ActorTx,
   channelId: string,
-): Promise<ResolveAccess | undefined> {
+): Promise<ChannelOfThreads | undefined> {
   const [row] = await tx
     .select({
       visibility: channel.visibility,
@@ -83,6 +87,7 @@ export async function findThreadChannel(
       isChannelAdmin: sql<boolean>`coalesce(${channelMember.isChannelAdmin}, false)`,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
       resolvePolicy: channel.resolvePolicy,
+      hasSharedThread: hasSharedThreadSql(actor.staffId),
     })
     .from(channel)
     .leftJoin(
@@ -181,7 +186,8 @@ const STATUS = {
  * Status, with or without the viewer's Pings, by Latest activity or Date started, newest
  * or oldest first, ties by ID. `after` is the last Thread of the page before; the next
  * page starts beyond it, wherever it is now (it may have been resolved since). The Open
- * view also counts the Resolved threads it hides.
+ * view also counts the Resolved threads it hides. In a Private channel the viewer isn't in, it
+ * lists, and counts, only the Threads shared with them.
  */
 export async function listThreads(
   { tx, actor }: ActorTx,
@@ -201,7 +207,11 @@ export async function listThreads(
     view.pings === 'with'
       ? sql`exists (select 1 from ${ping} where ${ping.threadId} = ${thread.id})`
       : undefined;
-  const inChannel = eq(thread.channelId, channelId);
+  const readsAll = access.visibility === 'public' || access.isMember;
+  const inChannel = and(
+    eq(thread.channelId, channelId),
+    readsAll ? undefined : isSharedSql(actor.staffId),
+  );
   const [rows, resolvedHidden] = await Promise.all([
     tx
       .select({ ...threadRowColumns(actor.staffId), preview: threadPreviewSql })
@@ -243,10 +253,10 @@ const sharer = alias(user, 'sharer');
 async function listSharedWith(
   { tx, actor }: ActorTx,
   access: ResolveAccess,
-  target: { threadId: string; authorId: string | null },
+  target: ThreadShareState & { threadId: string; authorId: string | null },
 ): Promise<ThreadShare[]> {
-  // A share does nothing in a Private or an Archived channel.
-  if (access.visibility !== 'public' || access.isArchived) return [];
+  // A share does nothing in an Archived channel.
+  if (access.isArchived) return [];
   const rows = await tx
     .select({
       staffId: threadShare.staffId,
@@ -287,6 +297,7 @@ async function listSharedWith(
       staffId: person.staffId,
       sharedBy: sharedById,
       threadAuthorId: target.authorId,
+      isShared: target.isShared,
     }).allow,
   }));
 }
@@ -339,12 +350,12 @@ export async function findThread(
     removedAttachments,
     ...rest
   } = row;
-  const authorship = { authorId: rest.authorId };
   const isResolved = rest.resolvedAt !== null;
   const { isShared } = rest;
+  const authorship = { authorId: rest.authorId, isShared };
   return {
     ...toThreadRow({ ...rest, attachments }, canReact(actor, access, { isShared }).allow),
-    attachments: withRemoveActions(actor, access, attachments),
+    attachments: withRemoveActions(actor, { ...access, isShared }, attachments),
     removedAttachments,
     // Written only through the allowlist, so it reads back as one.
     body: body as RichTextDoc,
@@ -360,10 +371,11 @@ export async function findThread(
       rest.pingCount > 0 && pingFirstAt
         ? { count: rest.pingCount, firstAt: new Date(pingFirstAt).toISOString() }
         : null,
-    canResolve: canResolveThread(actor, access, { ...authorship, isShared }).allow,
-    sharedWith: await listSharedWith(ctx, access, { threadId, authorId: rest.authorId }),
+    canResolve: canResolveThread(actor, access, authorship).allow,
+    sharedWith: await listSharedWith(ctx, access, { threadId, ...authorship }),
     canShare: canShareThread(actor, access, { isShared }).allow,
-    canAddSelf: !access.isMember && !isShared && canAddSelfToThread(actor, access).allow,
+    canAddSelf:
+      !access.isMember && !isShared && canAddSelfToThread(actor, access, { isShared }).allow,
     outsideMentions,
     canEdit: canEditThread(actor, access, authorship).allow,
     canDelete: canDeleteThread(actor, access, authorship).allow,

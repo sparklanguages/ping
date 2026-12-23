@@ -37,7 +37,7 @@ export function SharedThreadsPage() {
           <p className="text-muted-foreground">
             {channels.length > 0
               ? 'Nothing matches these choices. Try another Status or Channel.'
-              : 'When you start a Thread in a Channel you’re not in, it shows up here.'}
+              : 'Threads shared with you from Channels you’re not in show up here.'}
           </p>
         </div>
       ) : (

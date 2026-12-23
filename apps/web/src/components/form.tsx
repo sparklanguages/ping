@@ -204,7 +204,7 @@ function RichTextField({
   mentionCandidates,
 }: {
   label: ReactNode;
-  /** Who the @ picker offers: the Staff members who can read the Thread. */
+  /** Who the @ picker offers: every active Staff member. */
   mentionCandidates: readonly MentionCandidate[];
 }) {
   const { field, id, fieldProps, controlProps, errorNode, change } = useFieldWiring<RichTextDoc>();

@@ -218,6 +218,13 @@
       "when": 1797976286686,
       "tag": "0030_search_weights",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798015827475,
+      "tag": "0031_private_channel_shares",
+      "breakpoints": true
     }
   ]
 }

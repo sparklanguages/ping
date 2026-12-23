@@ -23,6 +23,7 @@ import { ApiError } from '../../lib/api-client';
 import { controlId } from '../../lib/form-issues';
 import { useAddAttachment, useEditThread } from './api';
 import { useMentionDialog } from './MentionDialog';
+import type { ThreadChannel } from './thread-channel';
 import { useEditAdditions } from './use-edit-additions';
 
 const FORM_ID = 'edit-thread';
@@ -30,11 +31,11 @@ const FORM_ID = 'edit-thread';
 /** Edit a Thread's title and description. Only the latest text is kept. */
 export function EditThreadDialog({
   thread,
-  channelName,
+  channel,
   onClose,
 }: {
   thread: ThreadView;
-  channelName: string | undefined;
+  channel: ThreadChannel | undefined;
   onClose(): void;
 }) {
   const edit = useEditThread(thread.channelId, thread.id);
@@ -51,7 +52,7 @@ export function EditThreadDialog({
     attachmentIds: [],
   }));
   const mentionDialog = useMentionDialog({
-    channelName,
+    channel,
     verb: 'save',
     editorId: controlId(FORM_ID, 'body'),
   });

@@ -139,7 +139,8 @@ describe('reaction SELECT', () => {
       const helperPlans = initPlans.filter((n) => planNodes(n).some(mentionsHelper));
       expect(helperPlans.length).toBeGreaterThan(0);
       for (const node of helperPlans.flatMap(planNodes)) {
-        expect(node['Actual Loops']).toBe(1);
+        // None at all for a policy branch no row needed, such as the one for Shared Threads.
+        expect(node['Actual Loops']).toBeLessThanOrEqual(1);
       }
       const outside = planNodes(root).filter(
         (n) => !initPlans.some((p) => planNodes(p).includes(n)),

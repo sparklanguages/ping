@@ -13,17 +13,19 @@ import {
   canListOwnChannels,
   canReadChannel,
   canRemoveChannelMember,
+  canSeeChannel,
   canSetChannelAdmin,
   canUnarchiveChannel,
   channelActions,
   channelMemberActions,
+  isAdminInChannel,
   LAST_CHANNEL_ADMIN_MESSAGE,
   needsCompanyAdminPower,
   ONLY_MEMBER_ARCHIVED_MESSAGE,
   ONLY_MEMBER_MESSAGE,
   PRIVATE_STAYS_PRIVATE_MESSAGE,
   requireCanCreateChannel,
-  requireCanReadChannel,
+  requireCanSeeChannel,
 } from './channel';
 import { allow, deny, requireAllowed } from './decision';
 
@@ -67,6 +69,40 @@ describe('canReadChannel', () => {
     ['a company Admin: there is no Admin exception', admin],
   ])('hides a Private channel from %s who is not a member', (_name, actor) => {
     expect(canReadChannel(actor, privateChannel)).toEqual(deny({ kind: 'hidden' }));
+  });
+});
+
+describe('canSeeChannel', () => {
+  const withShare = { ...privateChannel, hasSharedThread: true };
+
+  it('allows anyone who can read it, Archived or not', () => {
+    for (const channel of [publicChannel, privateAsMember]) {
+      for (const isArchived of [false, true]) {
+        expect(canSeeChannel(member, { ...channel, isArchived, hasSharedThread: false })).toEqual(
+          allow(),
+        );
+      }
+    }
+  });
+
+  it('allows someone with a Thread shared with them in a Private channel, unless Archived', () => {
+    expect(canSeeChannel(member, withShare)).toEqual(allow());
+    expect(canSeeChannel(member, { ...withShare, isArchived: true })).toEqual(
+      deny({ kind: 'hidden' }),
+    );
+  });
+
+  it('hides a Private channel from everyone else, Admins included', () => {
+    expect(canSeeChannel(admin, { ...privateChannel, hasSharedThread: false })).toEqual(
+      deny({ kind: 'hidden' }),
+    );
+  });
+
+  it('gives none of what reading the Channel does', () => {
+    expect(canReadChannel(member, withShare)).toEqual(deny({ kind: 'hidden' }));
+    expect(isAdminInChannel(admin, withShare)).toBe(false);
+    expect(isAdminInChannel(admin, publicChannel)).toBe(true);
+    expect(isAdminInChannel(member, publicChannel)).toBe(false);
   });
 });
 
@@ -473,11 +509,15 @@ describe('channelMemberActions', () => {
 describe('the require helpers', () => {
   it('return quietly on allow', () => {
     expect(() => requireCanCreateChannel(member)).not.toThrow();
-    expect(() => requireCanReadChannel(member, publicChannel)).not.toThrow();
+    expect(() =>
+      requireCanSeeChannel(member, { ...publicChannel, hasSharedThread: false }),
+    ).not.toThrow();
   });
 
   it('throw NotFoundError for a Channel the actor cannot see, so it answers 404', () => {
-    expect(() => requireCanReadChannel(admin, privateChannel)).toThrow(NotFoundError);
+    expect(() =>
+      requireCanSeeChannel(admin, { ...privateChannel, hasSharedThread: false }),
+    ).toThrow(NotFoundError);
   });
 
   it('throw ForbiddenError, with the message the UI shows, for a visible refusal', () => {

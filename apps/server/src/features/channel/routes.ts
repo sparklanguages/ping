@@ -15,6 +15,7 @@ import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
 import { lockChannelMembership } from '../../db/lock-channel-membership';
+import { listOutsideShares } from '../../db/thread-share';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
@@ -30,8 +31,8 @@ import {
   requireCanJoinChannel,
   requireCanLeaveChannel,
   requireCanListOwnChannels,
-  requireCanReadChannel,
   requireCanRemoveChannelMember,
+  requireCanSeeChannel,
   requireCanSetChannelAdmin,
   requireCanUnarchiveChannel,
 } from '../../permissions/channel';
@@ -48,6 +49,7 @@ import {
   countOthersInChannel,
   findChannel,
   findMemberTarget,
+  hasSharedThread,
   joinChannel,
   leaveChannel,
   listChannelMembers,
@@ -99,14 +101,17 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(channels);
       })
 
-      // Open a Channel. Reading needs the row to decide, so it loads first. A Private
-      // channel the actor isn't in answers 404, Admins included.
+      // Open a Channel. Deciding needs the row, so it loads first. A Private channel the actor
+      // isn't in answers 404, Admins included, unless one of its Threads is shared with them.
       .get('/:channelId', signedIn(auth), validate('param', channelParams), async (c) => {
         const { channelId } = c.req.valid('param');
         const channel = await withActorTx(c, async (ctx) => {
           const found = await findChannel(ctx, channelId);
           if (!found) throw new NotFoundError();
-          requireCanReadChannel(ctx.actor, found);
+          requireCanSeeChannel(ctx.actor, {
+            ...found,
+            hasSharedThread: await hasSharedThread(ctx, channelId),
+          });
           return found;
         });
         return c.json(channel);
@@ -158,7 +163,8 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
       // Archive a Channel: its Channel admins, and company Admins on a Public channel or a
       // Private one they're in. It starts a System thread, which Pings the other active
       // members; nobody else is Pinged and open Pings stay. The membership lock comes
-      // first, so a join or add racing it waits, then finds the Channel Archived.
+      // first, so a join or add racing it waits, then finds the Channel Archived. A Private
+      // channel's Shared Threads are hidden from people outside it until it's unarchived.
       .put('/:channelId/archived', signedIn(auth), validate('param', channelParams), async (c) => {
         const { channelId } = c.req.valid('param');
         const result = await withActorTx(c, async (ctx) => {
@@ -167,7 +173,11 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
           if (!found) throw new NotFoundError();
           requireCanArchiveChannel(ctx.actor, found);
           const systemThreadId = await archiveChannel(ctx.tx, channelId);
-          return { channel: await findChannel(ctx, channelId), systemThreadId };
+          return {
+            channel: await findChannel(ctx, channelId),
+            systemThreadId,
+            sharedWith: await listOutsideShares(ctx.tx, { channelId }),
+          };
         });
         // The actor could read it a moment ago, and archiving hides it from nobody.
         if (!result.channel) throw new Error('An archived Channel did not read back');
@@ -176,6 +186,8 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
           const threadId = result.systemThreadId;
           publish({ kind: 'thread.created', channelId, threadId });
           publish({ kind: 'ping.changed', channelId, threadId });
+          // They can't see it now, so channel.changed misses them.
+          for (const staffId of result.sharedWith) publish({ kind: 'share.changed', staffId });
         }
         return c.json(result.channel);
       })
@@ -195,7 +207,11 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
             if (!found) throw new NotFoundError();
             requireCanUnarchiveChannel(ctx.actor, found);
             const systemThreadId = await unarchiveChannel(ctx.tx, channelId);
-            return { channel: await findChannel(ctx, channelId), systemThreadId };
+            return {
+              channel: await findChannel(ctx, channelId),
+              systemThreadId,
+              sharedWith: await listOutsideShares(ctx.tx, { channelId }),
+            };
           });
           if (!result.channel) throw new Error('An unarchived Channel did not read back');
           const threadId = result.systemThreadId;
@@ -203,6 +219,8 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
             publish({ kind: 'channel.changed', channelId });
             publish({ kind: 'thread.created', channelId, threadId });
             publish({ kind: 'ping.changed', channelId, threadId });
+            // Its Threads are shared with them again.
+            for (const staffId of result.sharedWith) publish({ kind: 'share.changed', staffId });
           }
           return c.json(result.channel);
         },
@@ -253,13 +271,16 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
       })
 
       // The Members tab: the Channel's members, Channel admins marked, and which member
-      // controls the actor gets. Anyone who can read the Channel.
+      // controls the actor gets. Anyone who can see the Channel.
       .get('/:channelId/members', signedIn(auth), validate('param', channelParams), async (c) => {
         const { channelId } = c.req.valid('param');
         const result = await withActorTx(c, async (ctx) => {
           const found = await findChannel(ctx, channelId);
           if (!found) throw new NotFoundError();
-          requireCanReadChannel(ctx.actor, found);
+          requireCanSeeChannel(ctx.actor, {
+            ...found,
+            hasSharedThread: await hasSharedThread(ctx, channelId),
+          });
           const members = await listChannelMembers(ctx, channelId);
           return {
             members,

@@ -1,6 +1,6 @@
 # A Thread is shared with a Staff member through its own table
 
-**Status:** accepted. [ADR 0015](0015-access-to-private-channels-from-outside.md) extends it to Private channels (not built yet).
+**Status:** accepted. [ADR 0015](0015-access-to-private-channels-from-outside.md) extends it to Private channels, where a share also gives read access and `make_channel_private`, not `clean_up_lost_access`, deletes the rows. What follows describes Public channels.
 
 Someone who isn't in a Public channel should be able to ask it something and follow the answers without joining ([#214](https://github.com/sparklanguages/ping/issues/214), [#120](https://github.com/sparklanguages/ping/issues/120)). Until now, taking part meant membership, and Saving a Thread was the only way a non-member got its Pings, which mixed "come back to this" with "tell me about this".
 

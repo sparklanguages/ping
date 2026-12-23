@@ -547,9 +547,10 @@ export const savedThread = pgTable(
 );
 
 /**
- * A Shared Thread: one Thread shared with one Staff member who isn't in its Public channel
+ * A Shared Thread: one Thread shared with one Staff member who isn't in its Channel
  * (data-model.md › Threads, ADR 0014). `shared_by` is who added them: themself when they
- * started it. The row does nothing while they're a member, Deactivated, or the Channel is
+ * started it, or added themself in a Public channel. In a Private channel it's their only way
+ * in (ADR 0015). The row does nothing while they're a member, Deactivated, or the Channel is
  * Archived, and works again afterwards. Unsharing deletes it, and so does the Channel turning
  * Private; deleting the Thread takes it too.
  */
@@ -659,6 +660,10 @@ export type AuditEventKind =
   | 'channel_admin_removed'
   // A Channel admin turned a Public channel Private. No target: channel_id is the Channel.
   | 'channel_made_private'
+  // Someone added a Staff member to a Private channel's Thread, or removed one, themself
+  // included. target_staff_id is the person, thread_id the Thread.
+  | 'thread_shared'
+  | 'thread_unshared'
   // A company Admin edited or deleted someone else's content. target_staff_id is its
   // author; channel_id its Channel.
   | 'admin_edited_thread'
@@ -687,6 +692,8 @@ export const auditEvent = pgTable(
     targetStaffId: uuid('target_staff_id'),
     // The Channel a membership change happened in. No foreign key, like target_staff_id.
     channelId: uuid('channel_id'),
+    // The Thread that was shared or unshared. No foreign key: the record outlives the Thread.
+    threadId: uuid('thread_id'),
     ipAddress: text('ip_address'),
     // Why a sign-in failed (SignInFailureReason). Null otherwise.
     reason: text('reason').$type<SignInFailureReason>(),

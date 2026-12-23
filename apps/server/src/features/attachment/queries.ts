@@ -1,15 +1,22 @@
 // The Attachment feature's queries. Each takes the request's ActorTx from withActorTx, so
 // row-level security applies to every one: a pending Attachment is visible only to its
-// uploader, and an attached one only to those who can read its Channel.
+// uploader, and an attached one only to those who can read its Thread.
 import { type AttachmentView, isImageType } from '@ping/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import { queueFile } from '../../db/attachment';
+import { hasSharedThreadSql } from '../../db/thread-share';
 import type { DownloadAccess, RemoveAccess } from '../../permissions/attachment';
-import type { ThreadChannelAccess } from '../../permissions/thread';
+import type { SeeChannelAccess } from '../../permissions/channel';
 
-const { attachment, auditEvent, channel, channelMember, threadResponse } = schema;
+const { attachment, auditEvent, channel, channelMember, threadResponse, threadShare } = schema;
+
+/** Whether the Thread the row's Attachment is in is shared with the actor, as stored. */
+const inSharedThreadSql = (actorId: string) => sql<boolean>`exists (
+  select 1 from ${threadShare}
+   where ${threadShare.threadId} = coalesce(${attachment.threadId}, ${threadResponse.threadId})
+     and ${threadShare.staffId} = ${actorId}::uuid)`;
 
 /**
  * The Channel, as the permissions module needs it, or undefined when it's missing or
@@ -18,12 +25,13 @@ const { attachment, auditEvent, channel, channelMember, threadResponse } = schem
 export async function findAttachmentChannel(
   { tx, actor }: ActorTx,
   channelId: string,
-): Promise<ThreadChannelAccess | undefined> {
+): Promise<SeeChannelAccess | undefined> {
   const [row] = await tx
     .select({
       visibility: channel.visibility,
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
+      hasSharedThread: hasSharedThreadSql(actor.staffId),
     })
     .from(channel)
     .leftJoin(
@@ -84,6 +92,7 @@ export async function findDownloadTarget(
       visibility: channel.visibility,
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
+      isShared: inSharedThreadSql(actor.staffId),
       responseDeleted: sql<boolean>`${threadResponse.deletedAt} is not null`,
       removed: sql<boolean>`${attachment.removedAt} is not null`,
     })
@@ -107,7 +116,12 @@ export async function findDownloadTarget(
   if (!row.visibility) return undefined;
   return {
     ...target,
-    channel: { visibility: row.visibility, isMember: row.isMember, isArchived: row.isArchived },
+    channel: {
+      visibility: row.visibility,
+      isMember: row.isMember,
+      isArchived: row.isArchived,
+      isShared: row.isShared,
+    },
   };
 }
 
@@ -136,6 +150,7 @@ export async function findRemoveTarget(
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
       isChannelAdmin: sql<boolean>`coalesce(${channelMember.isChannelAdmin}, false)`,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
+      isShared: inSharedThreadSql(actor.staffId),
       responseDeleted: sql<boolean>`${threadResponse.deletedAt} is not null`,
     })
     .from(attachment)
@@ -159,6 +174,7 @@ export async function findRemoveTarget(
       isMember: row.isMember,
       isChannelAdmin: row.isChannelAdmin,
       isArchived: row.isArchived,
+      isShared: row.isShared,
     },
   };
 }

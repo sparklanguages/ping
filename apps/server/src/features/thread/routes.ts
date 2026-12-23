@@ -18,7 +18,7 @@ import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
 import { lockChannelMembership } from '../../db/lock-channel-membership';
 import { lockThread } from '../../db/lock-thread';
-import { addShares } from '../../db/thread-share';
+import { addShares, listOutsideShares } from '../../db/thread-share';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
@@ -32,7 +32,8 @@ import {
   requireCanAddInEdit,
   requireCanDeleteThread,
   requireCanEditThread,
-  requireCanReadThreads,
+  requireCanListThreads,
+  requireCanReadThread,
   requireCanResolveThread,
   requireCanStartThread,
 } from '../../permissions/thread';
@@ -72,9 +73,9 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
     const done = await withActorTx(c, async (ctx) => {
       const channel = await findThreadChannel(ctx, channelId);
       if (!channel) throw new NotFoundError();
-      requireCanReadThreads(ctx.actor, channel);
       const authorship = await findThreadAuthorship(ctx, channelId, threadId);
       if (!authorship) throw new NotFoundError();
+      requireCanReadThread(ctx.actor, channel, authorship);
       requireCanResolveThread(ctx.actor, channel, authorship);
       const changed = await setThreadResolved(ctx, channelId, threadId, change.resolved);
       let threadResponseId: string | undefined;
@@ -118,7 +119,7 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
           const page = await withActorTx(c, async (ctx) => {
             const found = await findThreadChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
-            requireCanReadThreads(ctx.actor, found);
+            requireCanListThreads(ctx.actor, found);
             return listThreads(ctx, found, channelId, view);
           });
           return c.json(page);
@@ -147,12 +148,12 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
             if (!found) throw new NotFoundError();
             requireCanStartThread(ctx.actor, found);
             const mentions = await planThreadMentions(ctx, channelId, undefined, input.body);
-            requireCanMentionEach(ctx.actor, found, mentions);
+            requireCanMentionEach(ctx.actor, mentions);
             requireCanAttach(await planThreadAttachments(ctx, undefined, input.attachmentIds));
             const me = ctx.actor.staffId;
             const toAdd = outsidePeopleToAdd(mentions, me, input.mentionChoices);
             const id = await startThread(ctx, channelId, input);
-            const where = { channelId, threadId: id };
+            const where = { channelId, threadId: id, visibility: found.visibility };
             // Someone who isn't a member can take part in the Thread they start (ADR 0014).
             const own = await addShares(ctx.tx, me, where, found.isMember ? [] : [me]);
             const added = await addShares(ctx.tx, me, where, toAdd);
@@ -179,7 +180,9 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
         const found = await withActorTx(c, async (ctx) => {
           const channel = await findThreadChannel(ctx, channelId);
           if (!channel) throw new NotFoundError();
-          requireCanReadThreads(ctx.actor, channel);
+          const authorship = await findThreadAuthorship(ctx, channelId, threadId);
+          if (!authorship) throw new NotFoundError();
+          requireCanReadThread(ctx.actor, channel, authorship);
           const view = await findThread(ctx, channel, channelId, threadId);
           if (!view) throw new NotFoundError();
           return view;
@@ -207,9 +210,9 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
             const state = await lockThread(ctx.tx, threadId);
             const channel = await findThreadChannel(ctx, channelId);
             if (!channel) throw new NotFoundError();
-            requireCanReadThreads(ctx.actor, channel);
             const authorship = await findThreadAuthorship(ctx, channelId, threadId);
             if (!state || !authorship) throw new NotFoundError();
+            requireCanReadThread(ctx.actor, channel, authorship);
             requireCanEditThread(ctx.actor, channel, authorship);
             const mentions = await planThreadMentions(ctx, channelId, threadId, input.body);
             requireCanAddInEdit(state, {
@@ -219,7 +222,7 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
             if (mentions.changes.added.length > 0) {
               requireCanMentionInEdit(ctx.actor, channel, authorship);
             }
-            requireCanMentionEach(ctx.actor, channel, mentions);
+            requireCanMentionEach(ctx.actor, mentions);
             if (input.attachmentIds.length > 0) {
               requireCanAttachInEdit(ctx.actor, channel, authorship);
             }
@@ -230,7 +233,8 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
             await saveThreadMentions(ctx, channelId, threadId, mentions);
             await attachToThread(ctx, channelId, threadId, input.attachmentIds);
             // After the edit, which is what lets an Admin outside the Thread add people.
-            const added = await addShares(ctx.tx, me, { channelId, threadId }, toAdd);
+            const where = { channelId, threadId, visibility: channel.visibility };
+            const added = await addShares(ctx.tx, me, where, toAdd);
             // An edit Pings only the newly Mentioned.
             const pinged = await fanOutPings(ctx.tx, { threadId });
             await auditAdminChange(ctx, 'admin_edited_thread', {
@@ -269,20 +273,25 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
       // Admin in a Channel they can read; in an Archived channel, only Admins.
       .delete('/:threadId', signedIn(auth), validate('param', threadParams), async (c) => {
         const { channelId, threadId } = c.req.valid('param');
-        await withActorTx(c, async (ctx) => {
+        const sharedWith = await withActorTx(c, async (ctx) => {
           const channel = await findThreadChannel(ctx, channelId);
           if (!channel) throw new NotFoundError();
-          requireCanReadThreads(ctx.actor, channel);
           const authorship = await findThreadAuthorship(ctx, channelId, threadId);
           if (!authorship) throw new NotFoundError();
+          requireCanReadThread(ctx.actor, channel, authorship);
           requireCanDeleteThread(ctx.actor, channel, authorship);
+          // Its shares go with it, so read who had it first.
+          const outside = await listOutsideShares(ctx.tx, { channelId, threadId });
           await deleteThread(ctx, threadId);
           await auditAdminChange(ctx, 'admin_deleted_thread', {
             channelId,
             authorId: authorship.authorId,
           });
+          return outside;
         });
         publish({ kind: 'thread.deleted', channelId, threadId });
+        // People outside a Private channel can't hear about a Thread that's gone.
+        for (const staffId of sharedWith) publish({ kind: 'share.changed', staffId });
         // Its Pings went with it.
         publish({ kind: 'ping.changed', channelId, threadId });
         return c.body(null, 204);

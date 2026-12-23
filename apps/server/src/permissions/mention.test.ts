@@ -12,57 +12,40 @@ import {
 
 const actor: Actor = { staffId: '00000000-0000-4000-8000-0000000000a1', role: 'member' };
 
-const someone = (overrides: Partial<{ state: 'active' | 'invited' | 'deactivated' }> = {}) => ({
-  state: overrides.state ?? ('active' as const),
-});
-
 describe('canMention', () => {
-  it.each([
-    ['a member of a Public channel', 'public', true],
-    ['a non-member of a Public channel: Mentioning them does not make them join', 'public', false],
-    ['a member of a Private channel', 'private', true],
-  ] as const)('allows Mentioning %s', (_name, visibility, isMember) => {
-    expect(canMention(actor, { visibility }, { ...someone(), isMember })).toEqual(allow());
+  it('allows Mentioning any active Staff member, wherever they are: it gives no access', () => {
+    expect(canMention(actor, { state: 'active' })).toEqual(allow());
   });
 
-  it('refuses a non-member of a Private channel: they cannot read the Thread', () => {
-    expect(canMention(actor, { visibility: 'private' }, { ...someone(), isMember: false })).toEqual(
+  it.each(['invited', 'deactivated'] as const)('refuses an %s Staff member', (state) => {
+    expect(canMention(actor, { state })).toEqual(
       deny({ kind: 'refused', message: MENTION_REFUSED }),
     );
   });
 
-  it.each(['invited', 'deactivated'] as const)(
-    'refuses an %s Staff member, even a Channel member',
-    (state) => {
-      for (const visibility of ['public', 'private'] as const) {
-        expect(
-          canMention(actor, { visibility }, { ...someone({ state }), isMember: true }),
-        ).toEqual(deny({ kind: 'refused', message: MENTION_REFUSED }));
-      }
-    },
-  );
-
   it('refuses someone who is not a Staff member at all', () => {
-    expect(canMention(actor, { visibility: 'public' }, undefined)).toEqual(
+    expect(canMention(actor, undefined)).toEqual(
       deny({ kind: 'refused', message: MENTION_REFUSED }),
     );
   });
 });
 
 describe('canListMentionCandidates', () => {
-  it('follows reading: a Public channel for anyone, a Private one for its members', () => {
-    expect(canListMentionCandidates(actor, { visibility: 'public', isMember: false })).toEqual(
-      allow(),
-    );
-    expect(canListMentionCandidates(actor, { visibility: 'private', isMember: true })).toEqual(
-      allow(),
-    );
+  const at = (visibility: 'public' | 'private', isMember: boolean, hasSharedThread = false) => ({
+    visibility,
+    isMember,
+    hasSharedThread,
+    isArchived: false,
   });
 
-  it('hides a Private channel from someone who is not a member', () => {
-    expect(canListMentionCandidates(actor, { visibility: 'private', isMember: false })).toEqual(
-      deny({ kind: 'hidden' }),
-    );
+  it('follows seeing the Channel: a Public one for anyone, a Private one for those in it or in a Thread of it', () => {
+    expect(canListMentionCandidates(actor, at('public', false))).toEqual(allow());
+    expect(canListMentionCandidates(actor, at('private', true))).toEqual(allow());
+    expect(canListMentionCandidates(actor, at('private', false, true))).toEqual(allow());
+  });
+
+  it('hides a Private channel from everyone else', () => {
+    expect(canListMentionCandidates(actor, at('private', false))).toEqual(deny({ kind: 'hidden' }));
   });
 });
 
@@ -75,6 +58,13 @@ describe('canMentionInEdit', () => {
     expect(canMentionInEdit(member, { ...outsider, isMember: true }, outside)).toEqual(allow());
     expect(canMentionInEdit(member, outsider, { isShared: true })).toEqual(allow());
     expect(canMentionInEdit({ ...member, role: 'admin' }, outsider, outside)).toEqual(allow());
+  });
+
+  it('goes by the share in a Private channel, for company Admins too', () => {
+    const sharee = { ...outsider, visibility: 'private' } as const;
+    const admin: Actor = { ...member, role: 'admin' };
+    expect(canMentionInEdit(admin, sharee, { isShared: true })).toEqual(allow());
+    expect(canMentionInEdit(admin, sharee, { isShared: false })).toEqual(deny({ kind: 'hidden' }));
   });
 
   it('refuses an author who can no longer respond', () => {
