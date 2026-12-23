@@ -27,7 +27,7 @@ Dark, on the left, from top to bottom:
 Rules:
 
 - The sidebar lists only Channels you're a member of, and never an Archived channel. Archived channels, and Public channels you haven't joined, are reached through search or [Browse channels](#browse-channels). This keeps the sidebar usable with hundreds of Channels.
-- Archiving a Channel takes it out of every member's sidebar at once, from their Sections and the default Channels section. It's still reached through search, Pings, Saved or a link. Unarchiving puts it back in the Section it was in.
+- Archiving a Channel takes it out of every member's sidebar at once, from their Sections and the default Channels section. It's still reached through [Browse channels](#browse-channels), search, Pings, Saved or a link. Unarchiving puts it back in the Section it was in.
 - A Channel with Pings shows in bold with a count.
 - A Private channel shows a lock icon.
 - Sections are personal: you create, name, reorder and collapse your own, and nobody else sees them. A collapsed Section still shows any of its Channels that have Pings.

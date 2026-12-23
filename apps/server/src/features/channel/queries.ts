@@ -96,9 +96,10 @@ export function listMemberChannels({ tx, actor }: ActorTx): Promise<SidebarChann
 /**
  * Which Channels each of Browse channels' lists holds, for a query that left-joins the actor's
  * own channel_member row. Row-level security alone isn't enough: it returns the actor's Private
- * channels too, which would pass for Local, and being able to see a Private channel isn't
- * always being in it (ADR 0015). With no list, the Communal and Local ones, for tabs opened
- * before the lists were split.
+ * channels too, which would pass for Local. The Archived list asks for membership itself: today
+ * row-level security hides an Archived Private channel from everyone else, but being able to
+ * see a Channel doesn't put it in a list (ADR 0015). With no list, the Communal and Local
+ * ones, for tabs opened before the lists were split.
  */
 function onBrowseList(list: BrowseList | undefined) {
   const isPublic = eq(channel.visibility, 'public');

@@ -15,29 +15,35 @@ import { FormError } from '../../components/FormError';
 import { useBrowseChannels, useJoinChannel } from './api';
 
 /** What each list says about itself, and the button that swaps the page to it. */
-const LISTS: Record<BrowseList, { name: string; intro: string; empty: string; see: string }> = {
+const LISTS: Record<
+  BrowseList,
+  { name: string; intro: string; empty: string; see: string; canJoin: boolean }
+> = {
   communal: {
     name: 'Communal channels',
     intro: 'Communal channels are for most Staff members. Join one to see it in your sidebar.',
     empty: 'No Communal channels yet. Press See local channels for the other Public channels.',
     see: 'See communal channels',
+    canJoin: true,
   },
   local: {
     name: 'Local channels',
     intro: 'Local channels are for one class, team or task. Join one to see it in your sidebar.',
     empty: 'No Local channels yet. Create one from the sidebar.',
     see: 'See local channels',
+    canJoin: true,
   },
   archived: {
     name: 'Archived channels',
     intro: 'Archived channels are closed to new activity, but you can still read them.',
     empty: 'No Archived channels.',
     see: 'See archived channels',
+    canJoin: false,
   },
 };
 
 /** The order the buttons come in. Each list shows the buttons for the others. */
-const LIST_ORDER = ['communal', 'local', 'archived'] as const satisfies readonly BrowseList[];
+const LIST_ORDER = Object.keys(LISTS) as BrowseList[];
 
 /**
  * Browse channels (screens.md › Browse channels): the Communal channels, or the Local or
@@ -47,7 +53,7 @@ const LIST_ORDER = ['communal', 'local', 'archived'] as const satisfies readonly
  */
 export function BrowseChannelsPage() {
   const { list = 'communal' } = useSearch({ from: '/browse' });
-  const { name, intro, empty } = LISTS[list];
+  const { name, intro, empty, canJoin } = LISTS[list];
   const channels = useBrowseChannels(list);
   return (
     <>
@@ -93,7 +99,7 @@ export function BrowseChannelsPage() {
                     <SkeletonLine className="text-base" width={name} />
                     <SkeletonLine className="text-small" width={detail} />
                   </div>
-                  {list === 'archived' ? null : <ButtonSkeleton width="w-20" />}
+                  {canJoin ? <ButtonSkeleton width="w-20" /> : null}
                 </TableRowSkeleton>
               ))}
             </TableSkeleton>
@@ -108,11 +114,7 @@ export function BrowseChannelsPage() {
           <ul className="divide-y rounded-lg border bg-background" aria-label={name}>
             {channels.data.map((channel) => (
               <BrowseRow key={channel.id} channel={channel}>
-                {channel.isMember ? (
-                  <Joined />
-                ) : list === 'archived' ? null : (
-                  <JoinButton channel={channel} />
-                )}
+                {channel.isMember ? <Joined /> : canJoin ? <JoinButton channel={channel} /> : null}
               </BrowseRow>
             ))}
           </ul>

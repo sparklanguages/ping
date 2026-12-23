@@ -518,7 +518,7 @@ export const MATRIX: MatrixRow[] = [
 
   // Browse channels, join and leave. From "Browse, join and leave Public channels" (#36). Which
   // Channels each list holds is tested in features/channel/routes.int.test.ts.
-  ...(['communal', 'local', 'archived'] as const).flatMap((list) =>
+  ...(Object.keys(BROWSE_LIST_NAME) as BrowseList[]).flatMap((list) =>
     rowsFor(
       {
         route: 'GET /api/channels/browse',

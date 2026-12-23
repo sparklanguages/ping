@@ -119,7 +119,8 @@ Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/
 
 - Channel admins archive and unarchive their Channel. Company Admins can too, as above.
 - An **Archived channel** stays readable and searchable by everyone who could read it before. Its search results carry an "Archived" badge.
-- An Archived channel leaves its members' sidebars and the Communal and Local lists. **See archived channels** on [Browse channels](screens.md#browse-channels) lists the Public ones to every Staff member, and a Private one only to its members. It keeps its place in their Sections, so unarchiving puts it back where it was.
+- An Archived channel leaves its members' sidebars and the Communal and Local lists. It keeps its place in their Sections, so unarchiving puts it back where it was.
+- **See archived channels** on [Browse channels](screens.md#browse-channels) lists the Public ones to every Staff member, and a Private one only to its members.
 - Archiving and unarchiving Ping nobody, apart from their System threads. Open Pings stay until they're Acknowledged.
 - In an Archived channel:
   - **Blocked:** new Threads, Thread Responses and reactions; edits; deletes by authors; Resolve and reopen; changing settings; adding, removing or promoting members; joining.
