@@ -60,7 +60,7 @@ type Props = {
   onBlur(): void;
   /** Put on the editable element, the one that takes focus: id, aria and data-field. */
   attributes: Record<string, string>;
-  /** Who the @ picker offers: the Staff members who can read the Thread. */
+  /** Who the @ picker offers: every active Staff member. */
   mentionCandidates: readonly MentionCandidate[];
 };
 

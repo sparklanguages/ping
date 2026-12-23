@@ -27,14 +27,18 @@ export function liveRoutes({ auth, database }: { auth: Auth; database: Database 
 
     // Per event, as this Staff member, in a short transaction of its own (the one exception
     // to "one withActorTx per route": the stream outlives the request's): still active, and
-    // able to read the Channel.
+    // able to read the Thread, or see the Channel.
     const receive: Receive = (event) =>
       database.withStaffTx(staffId, async (tx) => {
         const actor = await findActor(tx, staffId);
         if (!actor) return 'gone';
         const channel =
           'channelId' in event
-            ? await findLiveChannelAccess({ tx, actor }, event.channelId)
+            ? await findLiveChannelAccess(
+                { tx, actor },
+                event.channelId,
+                'threadId' in event ? event.threadId : undefined,
+              )
             : undefined;
         return canReceiveLiveEvent(actor, event, channel).allow ? 'deliver' : 'skip';
       });

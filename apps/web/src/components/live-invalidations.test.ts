@@ -125,12 +125,13 @@ describe('liveInvalidations', () => {
   });
 
   it('refetches Shared Threads, and Threads wherever they show, when one is shared with them or no longer', () => {
-    // What they may do in the Thread changes too.
+    // What they may do in the Thread changes too, and in a Private channel whether they see it.
     expect(liveInvalidations({ kind: 'share.changed', staffId })).toEqual([
       ['shared-threads'],
       ['threads'],
-      ['pings', 'list'],
-      ['saved', 'list'],
+      ['channels'],
+      ['pings'],
+      ['saved'],
     ]);
   });
 

@@ -36,6 +36,10 @@ const SECURITY_DEFINER_FUNCTIONS = [
   // Policy helper: the Threads shared with the acting Staff member. A policy on thread_share
   // can't query thread_share itself (#133, ADR 0014).
   'current_staff_shared_thread_ids',
+  // Policy helpers: the acting Staff member's live shares in Private channels, as Thread and as
+  // Channel IDs. A policy on channel that read thread_share would recurse (#221, ADR 0015).
+  'current_staff_private_shared_thread_ids',
+  'current_staff_private_shared_channel_ids',
   // System function: a Channel and its first Channel admin, together (#31).
   'create_channel',
   // System function: the Deactivation clean-up, promotion and archiving, in every Channel (#35).

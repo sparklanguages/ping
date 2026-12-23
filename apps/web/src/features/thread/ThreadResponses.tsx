@@ -40,6 +40,7 @@ import { useMentionDialog } from './MentionDialog';
 import type { outsideMentions } from './OutsideMention';
 import { PostAttachments } from './PostAttachments';
 import { Reactions } from './Reactions';
+import type { ThreadChannel } from './thread-channel';
 import { useEditAdditions } from './use-edit-additions';
 import type { WhatsNew } from './whats-new';
 
@@ -54,7 +55,7 @@ function scrollIntoView(element: HTMLElement | null) {
 /** What each Thread Response needs from its Thread. */
 type InThread = {
   thread: ThreadView;
-  channelName: string | undefined;
+  channel: ThreadChannel | undefined;
   /** How the Thread shows its Mentions (OutsideMention.tsx). */
   renderMention: ReturnType<typeof outsideMentions>;
 };
@@ -66,7 +67,7 @@ type InThread = {
  */
 export function ThreadResponseList({
   thread,
-  channelName,
+  channel,
   renderMention,
   responses,
   news,
@@ -113,7 +114,7 @@ export function ThreadResponseList({
               >
                 <ThreadResponseItem
                   thread={thread}
-                  channelName={channelName}
+                  channel={channel}
                   renderMention={renderMention}
                   response={response}
                 />
@@ -130,7 +131,7 @@ type Mode = 'reading' | 'editing' | 'deleting';
 
 function ThreadResponseItem({
   thread,
-  channelName,
+  channel,
   renderMention,
   response,
 }: InThread & { response: ThreadResponseView }) {
@@ -165,7 +166,7 @@ function ThreadResponseItem({
       {mode === 'editing' ? (
         <EditThreadResponseForm
           thread={thread}
-          channelName={channelName}
+          channel={channel}
           response={response}
           body={response.body}
           onDone={() => setMode('reading')}
@@ -208,11 +209,11 @@ function ThreadResponseItem({
 /** Edit a Thread Response in place. Only the latest text is kept. */
 function EditThreadResponseForm({
   thread,
-  channelName,
+  channel,
   response,
   body,
   onDone,
-}: Pick<InThread, 'thread' | 'channelName'> & {
+}: Pick<InThread, 'thread' | 'channel'> & {
   response: ThreadResponseView;
   body: RichTextDoc;
   onDone(): void;
@@ -231,7 +232,7 @@ function EditThreadResponseForm({
   }));
   const formId = `edit-thread-response-${response.id}`;
   const mentionDialog = useMentionDialog({
-    channelName,
+    channel,
     verb: 'save',
     editorId: controlId(formId, 'body'),
   });
@@ -319,7 +320,7 @@ const RESTING = [
  */
 export function ThreadResponseComposer({
   channelId,
-  channelName,
+  channel,
   threadId,
   staffMemberId,
   locked,
@@ -328,7 +329,7 @@ export function ThreadResponseComposer({
   onSent,
 }: {
   channelId: string;
-  channelName: string | undefined;
+  channel: ThreadChannel | undefined;
   threadId: string;
   staffMemberId: string;
   /** The Thread is Resolved: it's hidden, keeping what's written until it's reopened. */
@@ -345,7 +346,7 @@ export function ThreadResponseComposer({
     <ComposerForm
       key={round}
       channelId={channelId}
-      channelName={channelName}
+      channel={channel}
       threadId={threadId}
       draft={draftKey(staffMemberId, 'thread-response', threadId)}
       locked={locked}
@@ -368,7 +369,7 @@ function restoreDraft(key: string): RichTextDoc {
 
 function ComposerForm({
   channelId,
-  channelName,
+  channel,
   threadId,
   draft,
   locked,
@@ -377,7 +378,7 @@ function ComposerForm({
   onSent,
 }: {
   channelId: string;
-  channelName: string | undefined;
+  channel: ThreadChannel | undefined;
   threadId: string;
   draft: string;
   locked: boolean;
@@ -399,7 +400,7 @@ function ComposerForm({
   // Once sent, a late debounced save mustn't bring the draft back.
   const sent = useRef(false);
   const mentionDialog = useMentionDialog({
-    channelName,
+    channel,
     verb: 'send',
     editorId: COMPOSER_ID,
   });

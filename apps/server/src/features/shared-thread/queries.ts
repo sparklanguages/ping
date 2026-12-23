@@ -11,8 +11,14 @@ import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import { threadRowColumns, toThreadRow } from '../../db/thread-row';
-import { isSharedSql, shareCountsInChannelSql } from '../../db/thread-share';
+import {
+  isSharedSql,
+  recordShareChange,
+  type SharedWhere,
+  shareCountsInChannelSql,
+} from '../../db/thread-share';
 import type { ThreadChannelAccess, ThreadShareState } from '../../permissions/thread';
+import { cleanUpLostAccess } from '../../system-actions';
 
 const { channel, channelMember, staffMember, thread, threadShare, user } = schema;
 
@@ -83,25 +89,29 @@ export async function findSharedBy(
 }
 
 /**
- * Stops the Thread being shared with someone, and returns whether it was. Any Ping they have
- * on it stays.
+ * Stops the Thread being shared with someone, and returns whether it was. In a Public channel
+ * any Ping they have on it stays. In a Private one they can't read it any more, so their Ping
+ * and Saved row go too, and it's recorded in audit_event.
  */
 export async function removeShare(
-  { tx }: ActorTx,
-  threadId: string,
+  { tx, actor }: ActorTx,
+  where: SharedWhere,
   staffId: string,
 ): Promise<boolean> {
   const removed = await tx
     .delete(threadShare)
-    .where(and(eq(threadShare.threadId, threadId), eq(threadShare.staffId, staffId)))
+    .where(and(eq(threadShare.threadId, where.threadId), eq(threadShare.staffId, staffId)))
     .returning({ staffId: threadShare.staffId });
-  return removed.length > 0;
+  if (removed.length === 0) return false;
+  if (where.visibility === 'private') await cleanUpLostAccess(tx, where.channelId);
+  await recordShareChange(tx, actor.staffId, 'thread_unshared', where, [staffId]);
+  return true;
 }
 
 /**
  * The shares that count now (permissions/thread-share.ts), for a query that joins their
- * Channel: a Public one the actor isn't in. Archived channels are left out too, because a
- * share is hidden until the Channel is unarchived.
+ * Channel: one the actor isn't in, Public or Private. Archived channels are left out, because
+ * a share is hidden until the Channel is unarchived.
  */
 const sharedNow = (actorId: string) =>
   and(

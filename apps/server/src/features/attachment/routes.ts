@@ -59,8 +59,8 @@ export function addAttachmentRoutes({ auth, database, storage }: Options) {
 
   return (
     new Hono()
-      // Add a file while writing: anyone who can read the Channel, because they may start a
-      // Thread there. The body limit
+      // Add a file while writing: anyone who can see the Channel, because they may start a
+      // Thread there, or respond in one shared with them. The body limit
       // stops reading past 20 MB, so a huge upload can't fill the server's memory.
       .post(
         '/',

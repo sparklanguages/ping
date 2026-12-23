@@ -1,5 +1,5 @@
 // The @ picker (screens.md › Composer): typing @ in the editor lists the Staff members who
-// can read the Thread, and picking one adds a Mention node that stores their ID. Focus
+// can be Mentioned, and picking one adds a Mention node that stores their ID. Focus
 // stays in the editor throughout: the arrow keys move the active option, announced through
 // aria-activedescendant, Enter or Tab picks it, and Escape closes the list (not the dialog
 // around the composer).

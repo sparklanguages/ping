@@ -1,4 +1,4 @@
-import type { ChannelView, ThreadView } from '@ping/shared';
+import type { ThreadView } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
 import {
   CheckIcon,
@@ -50,11 +50,9 @@ import { ResolveThreadDialog } from './ResolveThreadDialog';
 import { SaveButton } from './SaveButton';
 import { SharedWith } from './SharedWith';
 import { COMPOSER_ID, ThreadResponseComposer, ThreadResponseList } from './ThreadResponses';
+import type { ThreadChannel } from './thread-channel';
 import { readThreadViewMode, saveThreadViewMode, type ThreadViewMode } from './view-mode';
 import { isAtBottom, openAtResponseId, whatsNew } from './whats-new';
-
-/** What the Thread header shows of its Channel. */
-type ThreadChannelHeading = Pick<ChannelView, 'name' | 'visibility'>;
 
 /**
  * The Thread view: a side panel on the right of the Channel view on a laptop, or expanded
@@ -75,7 +73,7 @@ export function ThreadPanel({
   /** A Thread Response to scroll to, when a search result opened the Thread. */
   scrollToResponseId?: string | undefined;
   /** The Channel's name and visibility for the header, once the Channel view has them. */
-  channel: ThreadChannelHeading | undefined;
+  channel: ThreadChannel | undefined;
 }) {
   const thread = useThread(channelId, threadId);
   const laptop = useLaptop();
@@ -127,7 +125,7 @@ export function ThreadPanel({
 }
 
 /** The Channel the Thread is in, as plain text: `# Owners` and a lock for a Private channel. */
-function ThreadChannel({ channel }: { channel: ThreadChannelHeading | undefined }) {
+function ChannelHeading({ channel }: { channel: ThreadChannel | undefined }) {
   if (!channel) {
     return (
       <div aria-hidden="true" className="max-md:hidden">
@@ -166,7 +164,7 @@ function ThreadContent({
   channelId: string;
   threadId: string;
   scrollToResponseId: string | undefined;
-  channel: ThreadChannelHeading | undefined;
+  channel: ThreadChannel | undefined;
   thread: ReturnType<typeof useThread>;
   modeToggle: ReactNode;
 }) {
@@ -193,11 +191,12 @@ function ThreadContent({
           <ChevronLeftIcon aria-hidden="true" />
           Back to Channel
         </Link>
-        <ThreadChannel channel={channel} />
+        <ChannelHeading channel={channel} />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {thread.data && viewer ? (
             <SharedWith
               thread={thread.data}
+              isPrivate={channel?.visibility === 'private'}
               viewerId={viewer.id}
               triggerRef={shareTrigger}
               focusAfter={header}
@@ -269,7 +268,7 @@ function ThreadContent({
         thread.error instanceof ApiError && thread.error.status === 404 ? (
           <NotFound
             title="Thread not found"
-            note="It may have been deleted, or the link is wrong."
+            note="It may have been deleted, it may not be shared with you any more, or the link is wrong."
           />
         ) : (
           <p className="py-10 text-center text-destructive" role="alert">
@@ -279,7 +278,7 @@ function ThreadContent({
       ) : (
         <ThreadBody
           thread={thread.data}
-          channelName={channel?.name}
+          channel={channel}
           shareTrigger={shareTrigger}
           scrollToResponseId={scrollToResponseId}
           reopening={reopen.isPending}
@@ -471,7 +470,7 @@ type OpenDialog = 'none' | 'edit' | 'delete';
 
 function ThreadBody({
   thread,
-  channelName,
+  channel,
   shareTrigger,
   scrollToResponseId,
   reopening,
@@ -479,7 +478,7 @@ function ThreadBody({
 }: {
   thread: ThreadView;
   /** Undefined until the Channel has loaded. */
-  channelName: string | undefined;
+  channel: ThreadChannel | undefined;
   /** The header's Shared with control. */
   shareTrigger: RefObject<HTMLButtonElement | null>;
   scrollToResponseId: string | undefined;
@@ -636,7 +635,7 @@ function ThreadBody({
           ) : (
             <ThreadResponseList
               thread={thread}
-              channelName={channelName}
+              channel={channel}
               renderMention={renderMention}
               responses={list}
               news={news}
@@ -656,7 +655,7 @@ function ThreadBody({
                 onAdd={addSelf}
               />
             ) : (
-              <AddMeNotice channelName={channelName} adding={addMe.isPending} onAdd={addSelf} />
+              <AddMeNotice channelName={channel?.name} adding={addMe.isPending} onAdd={addSelf} />
             )}
             {addMe.isError ? <FormError className="mt-2">{addMe.error.message}</FormError> : null}
           </div>
@@ -695,7 +694,7 @@ function ThreadBody({
             <div hidden={locked}>
               <ThreadResponseComposer
                 channelId={thread.channelId}
-                channelName={channelName}
+                channel={channel}
                 threadId={thread.id}
                 staffMemberId={staffMemberId}
                 locked={locked}
@@ -708,11 +707,7 @@ function ThreadBody({
         </div>
       ) : null}
       {dialog === 'edit' ? (
-        <EditThreadDialog
-          thread={thread}
-          channelName={channelName}
-          onClose={() => setDialog('none')}
-        />
+        <EditThreadDialog thread={thread} channel={channel} onClose={() => setDialog('none')} />
       ) : dialog === 'delete' ? (
         <DeleteThreadDialog
           thread={thread}

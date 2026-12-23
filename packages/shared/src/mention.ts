@@ -4,7 +4,7 @@
 import { z } from 'zod';
 import type { RichTextBlock, RichTextDoc, RichTextInline, RichTextListItem } from './rich-text';
 
-/** Someone the @ picker offers: an active Staff member who can read the Thread. */
+/** Someone the @ picker offers: an active Staff member, in the Channel or not. */
 export type MentionCandidate = {
   staffId: string;
   name: string;

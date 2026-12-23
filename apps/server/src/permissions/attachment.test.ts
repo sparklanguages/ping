@@ -10,16 +10,20 @@ import {
   type RemoveAccess,
   withRemoveActions,
 } from './attachment';
+import type { SeeChannelAccess } from './channel';
 import { allow, deny } from './decision';
-import type { ThreadChannelAccess } from './thread';
 
 const member: Actor = { staffId: '00000000-0000-4000-8000-0000000000a1', role: 'member' };
 const admin: Actor = { staffId: '00000000-0000-4000-8000-0000000000a2', role: 'admin' };
 
-const channel = (overrides: Partial<ThreadChannelAccess> = {}): ThreadChannelAccess => ({
+type Access = SeeChannelAccess & { isShared: boolean };
+
+const channel = (overrides: Partial<Access> = {}): Access => ({
   visibility: 'public',
   isMember: true,
   isArchived: false,
+  hasSharedThread: false,
+  isShared: false,
   ...overrides,
 });
 
@@ -45,6 +49,14 @@ describe('canAddAttachment', () => {
     }
   });
 
+  it('allows someone a Private channel’s Thread is shared with: they can respond there', () => {
+    const guest = { visibility: 'private', isMember: false, hasSharedThread: true } as const;
+    expect(canAddAttachment(member, channel(guest))).toEqual(allow());
+    expect(canAddAttachment(member, channel({ ...guest, isArchived: true }))).toEqual(
+      deny({ kind: 'hidden' }),
+    );
+  });
+
   it('refuses everyone in an Archived channel, where nothing is posted or edited', () => {
     for (const actor of [member, admin]) {
       expect(canAddAttachment(actor, channel({ isArchived: true }))).toEqual(
@@ -58,7 +70,7 @@ describe('canAddAttachment', () => {
 });
 
 describe('canDownloadAttachment', () => {
-  const attachedIn = (access: ThreadChannelAccess) => ({
+  const attachedIn = (access: Access) => ({
     channel: access,
     uploaderId: '00000000-0000-4000-8000-0000000000b1',
   });
@@ -84,6 +96,16 @@ describe('canDownloadAttachment', () => {
         ),
       ).toEqual(deny({ kind: 'hidden' }));
     }
+  });
+
+  it('goes by the Attachment’s own Thread in a Private channel, not another one shared there', () => {
+    const guest = { visibility: 'private', isMember: false, hasSharedThread: true } as const;
+    expect(
+      canDownloadAttachment(member, attachedIn(channel({ ...guest, isShared: true }))),
+    ).toEqual(allow());
+    expect(canDownloadAttachment(admin, attachedIn(channel(guest)))).toEqual(
+      deny({ kind: 'hidden' }),
+    );
   });
 
   it('allows a pending Attachment to its uploader only, hiding it from everyone else', () => {
@@ -127,6 +149,12 @@ describe('canAttachInEdit', () => {
     expect(canAttachInEdit(member, channel({ isMember: false }), notShared)).toEqual(
       deny({ kind: 'refused', message: 'Join this Channel to attach files in it.' }),
     );
+  });
+
+  it('goes by the share in a Private channel, for company Admins too', () => {
+    const guest = channel({ visibility: 'private', isMember: false });
+    expect(canAttachInEdit(admin, guest, shared)).toEqual(allow());
+    expect(canAttachInEdit(admin, guest, notShared)).toEqual(deny({ kind: 'hidden' }));
   });
 
   it('refuses everyone in an Archived channel', () => {
@@ -180,6 +208,26 @@ describe('canRemoveAttachment', () => {
     expect(canRemoveAttachment(member, removal(hidden, member.staffId))).toEqual(
       deny({ kind: 'hidden' }),
     );
+  });
+});
+
+describe('canRemoveAttachment through a share in a Private channel', () => {
+  const guest = {
+    channel: {
+      ...channel({ visibility: 'private', isMember: false, isShared: true }),
+      isChannelAdmin: false,
+    },
+  };
+
+  it('allows its uploader', () => {
+    expect(canRemoveAttachment(member, { ...guest, uploaderId: member.staffId })).toEqual(allow());
+  });
+
+  it('refuses anyone else, a company Admin included', () => {
+    expect(canRemoveAttachment(admin, { ...guest, uploaderId: member.staffId })).toMatchObject({
+      allow: false,
+      reason: { kind: 'refused' },
+    });
   });
 });
 

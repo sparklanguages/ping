@@ -1,7 +1,8 @@
 // The search feature's queries (product.md › Search). Each takes the request's ActorTx from
-// withActorTx, so row-level security applies to every one, and is the only thing deciding
-// reach: Public channels and the Private channels the actor is in, Admins included. Scope
-// only narrows that. Matching uses the generated `search` vectors and their GIN indexes,
+// withActorTx, so row-level security applies to every one. A Private channel can be visible
+// without belonging in the results (ADR 0015), so each query also says what it finds: Public
+// channels, the Private channels the actor is in and, for Threads, those shared with them,
+// Admins included. Scope only narrows that. Matching uses the generated `search` vectors and their GIN indexes,
 // which leave out Mentions, so a person's name never matches; deleted Thread Responses are
 // left out by hand, and deleted Threads are gone.
 import type {
@@ -28,8 +29,8 @@ import {
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import { threadRowColumns, toThreadRow } from '../../db/thread-row';
-import { isSharedSql, shareCountsInChannelSql } from '../../db/thread-share';
-import type { ChannelAccess } from '../../permissions/channel';
+import { hasSharedThreadSql, isSharedSql, shareCountsInChannelSql } from '../../db/thread-share';
+import type { SeeChannelAccess } from '../../permissions/channel';
 import type { SearchTerms } from './search-terms';
 import { MATCH_START, MATCH_STOP, toSnippet } from './snippet';
 
@@ -81,6 +82,8 @@ const isMemberSql = (actorId: string) => sql`${channel.id} in (
  */
 const isSharedNowSql = (actorId: string) => and(isSharedSql(actorId), shareCountsInChannelSql());
 
+const isPublic = eq(channel.visibility, 'public');
+
 /**
  * The Channel In names, as the permissions module needs it. Undefined when it's missing or
  * hidden.
@@ -88,11 +91,13 @@ const isSharedNowSql = (actorId: string) => and(isSharedSql(actorId), shareCount
 export async function findSearchChannel(
   { tx, actor }: ActorTx,
   channelId: string,
-): Promise<ChannelAccess | undefined> {
+): Promise<SeeChannelAccess | undefined> {
   const [row] = await tx
     .select({
       visibility: channel.visibility,
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
+      isArchived: sql<boolean>`${channel.archivedAt} is not null`,
+      hasSharedThread: hasSharedThreadSql(actor.staffId),
     })
     .from(channel)
     .leftJoin(
@@ -133,7 +138,9 @@ export async function searchChannels(
     .where(
       and(
         sql`${channel.search} @@ ${q}`,
-        scope === 'my_channels' ? isMemberSql(actor.staffId) : undefined,
+        scope === 'my_channels'
+          ? isMemberSql(actor.staffId)
+          : or(isPublic, isMemberSql(actor.staffId)),
       ),
     )
     .orderBy(
@@ -214,10 +221,11 @@ export async function searchThreads(
       : sql`(select ${sql.join(position, sql`, `)} from ${thread}
               where ${thread.id} = ${search.after?.threadId})`;
   const beyond = search.after ? sql`(${sql.join(position, sql`, `)}) < ${startAfter}` : undefined;
-  const inScope =
-    search.scope === 'my_channels' && !search.in
-      ? or(isMemberSql(actor.staffId), isSharedNowSql(actor.staffId))
-      : undefined;
+  const inScope = or(
+    isMemberSql(actor.staffId),
+    isSharedNowSql(actor.staffId),
+    search.scope === 'my_channels' && !search.in ? undefined : isPublic,
+  );
   const rows = await tx
     .select({
       ...threadRowColumns(actor.staffId),

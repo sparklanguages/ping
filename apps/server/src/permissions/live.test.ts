@@ -11,9 +11,10 @@ const channelId = '00000000-0000-4000-8000-0000000000c1';
 const threadId = '00000000-0000-4000-8000-0000000000d1';
 const threadCreated: LiveEvent = { kind: 'thread.created', channelId, threadId };
 
-const publicChannel = { visibility: 'public' as const, isMember: false };
-const privateChannel = { visibility: 'private' as const, isMember: false };
-const privateAsMember = { visibility: 'private' as const, isMember: true };
+const unshared = { isArchived: false, hasSharedThread: false, isShared: false };
+const publicChannel = { visibility: 'public' as const, isMember: false, ...unshared };
+const privateChannel = { visibility: 'private' as const, isMember: false, ...unshared };
+const privateAsMember = { ...privateChannel, isMember: true };
 
 describe('canOpenLiveStream', () => {
   it.each([member, admin])('lets every active Staff member open the stream', (actor) => {
@@ -37,6 +38,28 @@ describe('canReceiveLiveEvent', () => {
     expect(canReceiveLiveEvent(actor, threadCreated, privateChannel)).toEqual(
       deny({ kind: 'hidden' }),
     );
+  });
+
+  it('sends someone with a Shared Thread in a Private channel its events and the Channel’s', () => {
+    const access = { ...privateChannel, hasSharedThread: true, isShared: true };
+    const changed: LiveEvent = { kind: 'channel.changed', channelId };
+    expect(canReceiveLiveEvent(member, threadCreated, access)).toEqual(allow());
+    expect(canReceiveLiveEvent(member, changed, { ...access, isShared: false })).toEqual(allow());
+  });
+
+  it('hides another Thread’s events in that Private channel from them, Admins included', () => {
+    const access = { ...privateChannel, hasSharedThread: true };
+    for (const actor of [member, admin]) {
+      expect(canReceiveLiveEvent(actor, threadCreated, access)).toEqual(deny({ kind: 'hidden' }));
+    }
+  });
+
+  it('hides everything there from them once the Channel is Archived', () => {
+    const access = { ...privateChannel, isArchived: true, hasSharedThread: true, isShared: true };
+    const changed: LiveEvent = { kind: 'channel.changed', channelId };
+    for (const event of [threadCreated, changed]) {
+      expect(canReceiveLiveEvent(member, event, access)).toEqual(deny({ kind: 'hidden' }));
+    }
   });
 
   it('hides the events of a Channel the database didn’t show the actor', () => {

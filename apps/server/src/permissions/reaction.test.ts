@@ -20,12 +20,18 @@ describe('canReact', () => {
     expect(canReact(member, channel('public', false), shared)).toEqual(allow());
   });
 
-  it('gives a share nothing in an Archived channel, or a Private one they aren’t in', () => {
+  it('allows someone a Private channel’s Thread is shared with', () => {
+    expect(canReact(member, channel('private', false), shared)).toEqual(allow());
+  });
+
+  it('gives a share nothing in an Archived channel, and hides a Private one', () => {
     expect(canReact(member, channel('public', false, true), shared)).toMatchObject({
       allow: false,
       reason: { kind: 'refused' },
     });
-    expect(canReact(member, channel('private', false), shared)).toEqual(deny({ kind: 'hidden' }));
+    expect(canReact(member, channel('private', false, true), shared)).toEqual(
+      deny({ kind: 'hidden' }),
+    );
   });
 
   it.each([
