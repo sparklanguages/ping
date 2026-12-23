@@ -151,3 +151,29 @@ describe('scrubSentryLog', () => {
     });
   });
 });
+
+describe('redacting long text', () => {
+  const elapsed = (run: () => void) => {
+    const start = Date.now();
+    run();
+    return Date.now() - start;
+  };
+
+  // Each took seconds to minutes when its pattern rescanned the text from every position.
+  it.each([
+    ['one long word', 'a'.repeat(100_000)],
+    ['many @ signs', 'a@'.repeat(50_000)],
+    ['a long domain with no ending', `a@${'b.'.repeat(50_000)}`],
+    ['many unbroken URLs', 'http://'.repeat(30_000)],
+  ])('takes time in proportion to its length: %s', (_case, message) => {
+    expect(elapsed(() => scrubSentryLog({ level: 'warn', message }))).toBeLessThan(500);
+  });
+
+  it('still removes every address, whatever surrounds it', () => {
+    const redact = (message: string) => scrubSentryLog({ level: 'warn', message }).message;
+    expect(redact(`${'a'.repeat(5_000)}@example.org`)).toBe('[email]');
+    expect(redact(`${'a'.repeat(5_000)} anna@example.org`)).toBe(`${'a'.repeat(5_000)} [email]`);
+    expect(redact('<anna@example.org>, x@y, b@c@example.org')).toBe('<[email]>, x@y, b@[email]');
+    expect(redact('anna@mail.example.org1 (Anna@Example.ORG)')).toBe('[email]1 ([email])');
+  });
+});
