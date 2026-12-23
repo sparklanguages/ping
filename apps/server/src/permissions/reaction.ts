@@ -1,10 +1,9 @@
 // Reactions (permissions.md › Threads, Thread Responses and Attachments). Adding and
 // removing one take the same thing: Channel membership, or the Thread shared with you,
-// outside an Archived channel. A Private channel the actor isn't in is hidden.
+// outside an Archived channel. A Thread the actor can't read is hidden.
 import type { Actor } from './actor';
-import { canReadChannel } from './channel';
 import { allow, type Decision, deny, requireAllowed } from './decision';
-import type { ThreadChannelAccess, ThreadShareState } from './thread';
+import { canReadThread, type ThreadChannelAccess, type ThreadShareState } from './thread';
 import { isSharedWithActor } from './thread-share';
 
 export function canReact(
@@ -12,7 +11,7 @@ export function canReact(
   channel: ThreadChannelAccess,
   thread: ThreadShareState,
 ): Decision {
-  const read = canReadChannel(actor, channel);
+  const read = canReadThread(actor, channel, thread);
   if (!read.allow) return read;
   if (channel.isArchived) {
     return deny({

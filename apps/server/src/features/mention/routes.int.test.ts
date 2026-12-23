@@ -108,20 +108,21 @@ describe('Mentions', () => {
       expect(ids).not.toContain(deactivated.id);
     });
 
-    it('lists only active Channel members for a Private channel', async () => {
+    it('lists the same people for a Private channel, saying who is in it', async () => {
       const member = await createStaffMember();
       const outsider = await createStaffMember();
       const deactivated = await createStaffMember({ deactivated: true });
-      const { author, channel, request } = await channelOf('private', member, deactivated);
+      const { channel, request } = await channelOf('private', member, deactivated);
       const res = await request(`/api/channels/${channel.id}/mention-candidates`);
       const { candidates } = (await res.json()) as MentionCandidateList;
-      expect(candidates.map((c) => c.staffId).sort()).toEqual([author.id, member.id].sort());
-      expect(candidates.find((c) => c.staffId === member.id)).toEqual({
-        staffId: member.id,
-        name: member.name,
-        isMember: true,
+      const find = (staff: StaffFixture) => candidates.find((c) => c.staffId === staff.id);
+      expect(find(member)).toEqual({ staffId: member.id, name: member.name, isMember: true });
+      expect(find(outsider)).toEqual({
+        staffId: outsider.id,
+        name: outsider.name,
+        isMember: false,
       });
-      expect(candidates.map((c) => c.staffId)).not.toContain(outsider.id);
+      expect(find(deactivated)).toBeUndefined();
     });
   });
 
@@ -152,9 +153,8 @@ describe('Mentions', () => {
     });
 
     it.each([
-      ['a non-member of a Private channel', 'private', () => createStaffMember()],
       ['an Invited Staff member', 'public', () => createInvitedStaffMember()],
-      ['a Deactivated Staff member', 'public', () => createStaffMember({ deactivated: true })],
+      ['a Deactivated Staff member', 'private', () => createStaffMember({ deactivated: true })],
     ] as const)('refuses a Mention of %s and starts nothing', async (_n, visibility, create) => {
       const target = await create();
       const { channel, request } = await channelOf(visibility);
@@ -166,8 +166,7 @@ describe('Mentions', () => {
       expect(await res.json()).toEqual({
         error: {
           code: 'forbidden',
-          message:
-            'You can only Mention people who can read this Thread. Remove the Mention and try again.',
+          message: 'You can only Mention active Staff members. Remove the Mention and try again.',
         },
       });
       const list = await request(`/api/channels/${channel.id}/threads`);
@@ -312,15 +311,25 @@ describe('Mentions', () => {
       expect(await pingCountFor(saver, thread.id)).toBe(1);
     });
 
-    it('refuses a Mention of a non-member of a Private channel', async () => {
-      const outsider = await createStaffMember();
+    it('notifies nobody Mentioned outside a Private channel without being added', async () => {
+      const [notAdded, added] = [await createStaffMember(), await createStaffMember()];
       const { author, channel, request } = await channelOf('private');
       const thread = await insertThread({ channelId: channel.id, authorId: author.id });
-      const res = await request(`/api/channels/${channel.id}/threads/${thread.id}/responses`, {
+      const path = `/api/channels/${channel.id}/threads/${thread.id}`;
+      const res = await request(`${path}/responses`, {
         method: 'POST',
-        body: { ...pingingOnly(outsider) },
+        body: {
+          body: mentioning(notAdded, added),
+          mentionChoices: { add: [added.id], dontAdd: [notAdded.id] },
+        },
       });
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(201);
+      const pings = await asOwner((query) =>
+        query('select staff_id, count from ping where thread_id = $1', [thread.id]),
+      );
+      expect(pings.rows).toEqual([{ staff_id: added.id, count: 1 }]);
+      expect((await (await as(notAdded))(path)).status).toBe(404);
+      expect((await (await as(added))(path)).status).toBe(200);
     });
 
     it('removes a deleted Thread Response’s Mentions', async () => {
@@ -536,7 +545,7 @@ describe('Mentions', () => {
       expect((await view()).outsideMentions).toEqual([outsider.id]);
     });
 
-    it('says who has left a Private channel, though they can’t be added', async () => {
+    it('says who has left a Private channel, so they can be added', async () => {
       const mentioned = await createStaffMember();
       const { channel, request } = await channelOf('private', mentioned);
       const started = (await (
@@ -549,7 +558,7 @@ describe('Mentions', () => {
       const res = await request(`/api/channels/${channel.id}/threads/${started.id}`);
       expect(await res.json()).toMatchObject({
         outsideMentions: [mentioned.id],
-        canShare: false,
+        canShare: true,
       });
     });
   });

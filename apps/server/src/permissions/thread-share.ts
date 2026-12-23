@@ -1,23 +1,22 @@
 // Shared Threads (permissions.md › Threads, Thread Responses and Attachments, ADR 0014). A
-// share lets one Staff member who isn't in a Public channel take part in one Thread of it:
-// send Thread Responses, react, attach files, resolve and reopen, and add other people. It
-// gives nothing in the Channel's other Threads. Private channels' Threads aren't shared
-// (#221).
+// share lets one Staff member who isn't in a Channel take part in one Thread of it: send Thread
+// Responses, react, attach files, resolve and reopen, and add other people. It gives nothing in
+// the Channel's other Threads. In a Private channel it's also what lets them read the Thread,
+// and only someone already in the Channel or the Thread can add them (ADR 0015).
 import type { Actor } from './actor';
-import { canReadChannel } from './channel';
+import { isAdminInChannel } from './channel';
 import { allow, type Decision, deny, requireAllowed } from './decision';
-import type { ThreadChannelAccess, ThreadShareState } from './thread';
+import { canReadThread, type ThreadChannelAccess, type ThreadShareState } from './thread';
 
 /**
  * Whether a stored share counts now. It does nothing while its Staff member is a member (it
- * works again if they leave), or if the Channel isn't Public. In an Archived channel nobody
- * takes part, which each action decides for everyone.
+ * works again if they leave), or while a Private channel is Archived. In an Archived Public
+ * channel nobody takes part, which each action decides for everyone.
  */
-export function isSharedWithActor(
-  channel: Pick<ThreadChannelAccess, 'visibility' | 'isMember'>,
-  thread: ThreadShareState,
-): boolean {
-  return thread.isShared && !channel.isMember && channel.visibility === 'public';
+export function isSharedWithActor(channel: ThreadChannelAccess, thread: ThreadShareState): boolean {
+  return (
+    thread.isShared && !channel.isMember && (channel.visibility === 'public' || !channel.isArchived)
+  );
 }
 
 /** Anyone lists the Threads shared with them. The query reads only the actor's own shares. */
@@ -33,8 +32,12 @@ export function requireCanListSharedWithSelf(actor: Actor): void {
  * Every change to who a Thread is shared with, on a Resolved thread too: only by someone who
  * can read it, and never in an Archived channel, which keeps its shares as they are.
  */
-function canChangeShares(actor: Actor, channel: ThreadChannelAccess): Decision {
-  const read = canReadChannel(actor, channel);
+function canChangeShares(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): Decision {
+  const read = canReadThread(actor, channel, thread);
   if (!read.allow) return read;
   if (channel.isArchived) {
     return deny({
@@ -46,29 +49,26 @@ function canChangeShares(actor: Actor, channel: ThreadChannelAccess): Decision {
 }
 
 /** Stop a Thread being shared with yourself. */
-export function canRemoveSelfFromThread(actor: Actor, channel: ThreadChannelAccess): Decision {
-  return canChangeShares(actor, channel);
-}
-
-/** As canChangeShares, and only a Public channel's Threads are shared with anyone new. */
-function canAddShares(actor: Actor, channel: ThreadChannelAccess): Decision {
-  const change = canChangeShares(actor, channel);
-  if (!change.allow) return change;
-  if (channel.visibility !== 'public') {
-    return deny({
-      kind: 'refused',
-      message: 'A Private channel’s Threads can’t be shared with people outside it.',
-    });
-  }
-  return allow();
+export function canRemoveSelfFromThread(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): Decision {
+  return canChangeShares(actor, channel, thread);
 }
 
 /**
  * Add yourself to a Thread: anyone who can read it, even after being unshared. A member, or
- * someone it's shared with, has nothing to add, so it changes nothing for them.
+ * someone it's shared with, has nothing to add, so it changes nothing for them. In a Private
+ * channel that's everyone who can read it: to anyone outside it's hidden, so nobody lets
+ * themself in.
  */
-export function canAddSelfToThread(actor: Actor, channel: ThreadChannelAccess): Decision {
-  return canAddShares(actor, channel);
+export function canAddSelfToThread(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): Decision {
+  return canChangeShares(actor, channel, thread);
 }
 
 /**
@@ -80,7 +80,7 @@ export function canShareThread(
   channel: ThreadChannelAccess,
   thread: ThreadShareState,
 ): Decision {
-  const add = canAddShares(actor, channel);
+  const add = canChangeShares(actor, channel, thread);
   if (!add.allow) return add;
   if (channel.isMember || isSharedWithActor(channel, thread)) return allow();
   return deny({
@@ -107,8 +107,11 @@ export function canAddToThread(
   return allow();
 }
 
-/** A share as removing it needs it. `sharedBy` is null when there's no such share. */
-export type ShareToRemove = {
+/**
+ * A share as removing it needs it, and whether the Thread is shared with the actor. `sharedBy`
+ * is null when there's no such share.
+ */
+export type ShareToRemove = ThreadShareState & {
   staffId: string;
   sharedBy: string | null;
   threadAuthorId: string | null;
@@ -123,12 +126,12 @@ export function canUnshareThread(
   channel: ThreadChannelAccess & { isChannelAdmin: boolean },
   share: ShareToRemove,
 ): Decision {
-  const change = canChangeShares(actor, channel);
+  const change = canChangeShares(actor, channel, share);
   if (!change.allow) return change;
   if (
     [share.staffId, share.sharedBy, share.threadAuthorId].includes(actor.staffId) ||
     channel.isChannelAdmin ||
-    actor.role === 'admin'
+    isAdminInChannel(actor, channel)
   ) {
     return allow();
   }
@@ -139,8 +142,12 @@ export function canUnshareThread(
   });
 }
 
-export function requireCanAddSelfToThread(actor: Actor, channel: ThreadChannelAccess): void {
-  requireAllowed(canAddSelfToThread(actor, channel));
+export function requireCanAddSelfToThread(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): void {
+  requireAllowed(canAddSelfToThread(actor, channel, thread));
 }
 
 export function requireCanAddToThread(
@@ -160,6 +167,10 @@ export function requireCanUnshareThread(
   requireAllowed(canUnshareThread(actor, channel, share));
 }
 
-export function requireCanRemoveSelfFromThread(actor: Actor, channel: ThreadChannelAccess): void {
-  requireAllowed(canRemoveSelfFromThread(actor, channel));
+export function requireCanRemoveSelfFromThread(
+  actor: Actor,
+  channel: ThreadChannelAccess,
+  thread: ThreadShareState,
+): void {
+  requireAllowed(canRemoveSelfFromThread(actor, channel, thread));
 }

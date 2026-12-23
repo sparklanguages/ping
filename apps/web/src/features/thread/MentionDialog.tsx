@@ -13,6 +13,7 @@ import {
 } from '#/components/ui/dialog';
 import { firstName } from './first-name';
 import { saveAsking } from './mention-ask';
+import type { ThreadChannel } from './thread-channel';
 
 /** What the save is called in its form, so the dialog's buttons say the same. */
 type Verb = 'send' | 'start' | 'save';
@@ -29,12 +30,12 @@ const WITHOUT_ADDING: Record<Verb, string> = {
  * component. `save` gives null when they cancel: nothing was posted and the form is as it was.
  */
 export function useMentionDialog({
-  channelName,
+  channel,
   verb,
   editorId,
 }: {
   /** Undefined until the Channel has loaded. */
-  channelName: string | undefined;
+  channel: ThreadChannel | undefined;
   verb: Verb;
   /** The control that takes focus when the dialog closes: the button that sent it is off. */
   editorId: string;
@@ -63,7 +64,7 @@ export function useMentionDialog({
         // Asked again about other people, it starts afresh.
         key={asking.people.map((person) => person.staffId).join()}
         people={asking.people}
-        channelName={channelName ?? 'this Channel'}
+        channel={channel}
         verb={verb}
         editorId={editorId}
         onAnswer={asking.answer}
@@ -78,13 +79,13 @@ export function useMentionDialog({
  */
 function MentionDialog({
   people,
-  channelName,
+  channel,
   verb,
   editorId,
   onAnswer,
 }: {
   people: OutsidePerson[];
-  channelName: string;
+  channel: ThreadChannel | undefined;
   verb: Verb;
   editorId: string;
   /** The people to add, or null to cancel. */
@@ -94,6 +95,7 @@ function MentionDialog({
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const adding = people.map((p) => p.staffId).filter((staffId) => !skipped.has(staffId));
   const only = people.length === 1 ? people[0] : undefined;
+  const channelName = channel?.name ?? 'this Channel';
   return (
     <Dialog
       defaultOpen
@@ -111,9 +113,13 @@ function MentionDialog({
             {only ? `Add ${only.name} to this Thread?` : 'Add them to this Thread?'}
           </DialogTitle>
           <DialogDescription>
-            {only
-              ? `${firstName(only.name)} isn’t in ${channelName}. Once added, they can respond here and get Pings for what follows. Otherwise they get one Ping, for this Mention.`
-              : `These people aren’t in ${channelName}. Tick who can respond here and get Pings for what follows. Anyone else gets one Ping, for this Mention.`}
+            {channel?.visibility === 'private'
+              ? only
+                ? `${firstName(only.name)} isn’t in ${channelName}, which is Private. Once added, they can read this Thread, respond here and get Pings for what follows. Otherwise they won’t be notified.`
+                : `These people aren’t in ${channelName}, which is Private. Tick who can read this Thread, respond here and get Pings for what follows. Anyone else won’t be notified.`
+              : only
+                ? `${firstName(only.name)} isn’t in ${channelName}. Once added, they can respond here and get Pings for what follows. Otherwise they get one Ping, for this Mention.`
+                : `These people aren’t in ${channelName}. Tick who can respond here and get Pings for what follows. Anyone else gets one Ping, for this Mention.`}
           </DialogDescription>
         </DialogHeader>
         {only ? null : (

@@ -1,6 +1,7 @@
 // The Thread Response feature's queries. Each takes the request's ActorTx from
 // withActorTx, so row-level security applies to every one: a Private channel the actor
-// isn't in, and everything in it, read as missing.
+// isn't in, and everything in it, read as missing, apart from a Thread shared
+// with them.
 import {
   extractBodyText,
   type RichTextDoc,
@@ -35,7 +36,6 @@ import {
   withRemoveActions,
 } from '../../permissions/attachment';
 import { canReact } from '../../permissions/reaction';
-import type { ThreadShareState } from '../../permissions/thread';
 import { canDeleteThreadResponse, canEditThreadResponse } from '../../permissions/thread-response';
 
 const {
@@ -51,9 +51,6 @@ const {
   user,
 } = schema;
 
-/** The Thread's Channel, and whether the Thread is shared with the actor. */
-type ResponseAccess = RemovalChannelAccess & ThreadShareState;
-
 /**
  * The Thread's Channel and share, as the permissions module needs them, when the Thread is in that
  * Channel. Undefined when either is missing or hidden. (The Thread feature has its own;
@@ -63,7 +60,7 @@ export async function findResponseChannel(
   { tx, actor }: ActorTx,
   channelId: string,
   threadId: string,
-): Promise<ResponseAccess | undefined> {
+): Promise<RemovalChannelAccess | undefined> {
   const [row] = await tx
     .select({
       visibility: channel.visibility,
@@ -230,7 +227,7 @@ const editor = alias(user, 'editor');
  */
 export async function listThreadResponses(
   { tx, actor }: ActorTx,
-  access: ResponseAccess,
+  access: RemovalChannelAccess,
   threadId: string,
   threadResponseId?: string,
 ): Promise<ThreadResponseView[]> {
@@ -265,7 +262,7 @@ export async function listThreadResponses(
     .orderBy(asc(threadResponse.createdAt), asc(threadResponse.id));
   return rows.map((row) => {
     const isDeleted = row.deletedAt !== null;
-    const response = { authorId: row.authorId };
+    const response = { authorId: row.authorId, isShared: access.isShared };
     return {
       id: row.id,
       threadId: row.threadId,

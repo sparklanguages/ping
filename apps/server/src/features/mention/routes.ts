@@ -15,14 +15,14 @@ import { findMentionChannel, listMentionCandidates } from './queries';
 export function mentionRoutes({ auth, database }: { auth: Auth; database: Database }) {
   const withActorTx = createWithActorTx(database);
 
-  // The @ picker's list: the Staff members who can read the Channel's Threads.
+  // The @ picker's list: every active Staff member, saying who is in the Channel.
   return new Hono().get('/', signedIn(auth), validate('param', channelParams), async (c) => {
     const { channelId } = c.req.valid('param');
     const list = await withActorTx(c, async (ctx): Promise<MentionCandidateList> => {
       const found = await findMentionChannel(ctx, channelId);
       if (!found) throw new NotFoundError();
       requireCanListMentionCandidates(ctx.actor, found);
-      return { candidates: await listMentionCandidates(ctx, channelId, found.visibility) };
+      return { candidates: await listMentionCandidates(ctx, channelId) };
     });
     return c.json(list);
   });

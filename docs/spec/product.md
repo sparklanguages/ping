@@ -7,7 +7,7 @@ What Ping does, rule by rule. The screens are in [screens.md](screens.md), and w
 - A **Staff member** is a person employed by Spark who can sign in. There are about 20.
 - Each Staff member has one company role: **Admin** or **Member**.
 - Admins invite Staff members, set their role, and Deactivate and reactivate them. They can also edit or delete any Thread or Thread Response in the Channels they can see.
-- Admins see only the Private channels they are members of. Private means private, even to Admins.
+- Admins see only the Private channels they are members of, and Threads in others that are [shared with them](#shared-threads). Private means private, even to Admins.
 - Spark always has at least one active Admin. The last active Admin can't demote or Deactivate themself.
 - A Staff member is in one of three states:
   - **Invited:** an Admin has invited them and they haven't set a password yet.
@@ -83,7 +83,7 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 
 - A **Channel** is a long-lived space for one topic: a 1:1 line with a manager, a task, a project or a team.
 - Anyone can create a Channel and becomes its first **Channel admin**.
-- A Channel is **Public** (any Staff member can find, view and join it) or **Private** (only its members can find and view it).
+- A Channel is **Public** (any Staff member can find, view and join it) or **Private** (only its members can find and view it, apart from [Threads shared](#shared-threads) with someone outside it).
 - A Channel's settings are its name, description, visibility, and **Who can resolve threads?**, which is either "Any Channel member" (the default) or "Thread author and Channel admins".
 - Only Channel admins change a Channel's settings.
 - A Public channel can be turned Private, which starts a [System thread](#system-threads). A Private channel can never be made Public. Its members wrote in it expecting privacy, and one Channel admin shouldn't be able to show their messages to all of Spark. A Channel that should have been Public is created again.
@@ -99,14 +99,14 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 - A Channel always has at least one active Channel admin.
 - Anyone can leave a Channel, except its last active Channel admin. Ping stops them and says another member must be made Channel admin first. If they're the only member, it tells them to archive the Channel, or to add someone and make that person Channel admin.
 - Automatic promotion happens only when a Staff member is Deactivated, never when someone leaves.
-- Someone who leaves a Private channel loses access until they are added back.
+- Someone who leaves a Private channel loses access until they are added back, except to a Thread that was [shared with them](#shared-threads) before they joined.
 
 ### What company Admins can do to a Channel
 
 - Archive and unarchive any Public channel and any Private channel they're a member of.
 - Make anyone, including themselves, a Channel admin of a Public channel.
 - Nothing else directly. To edit a Public channel or manage its members, an Admin makes themself Channel admin first, which shows in the member list.
-- Nothing at all on a Private channel they aren't a member of.
+- Nothing at all on a Private channel they aren't a member of. If one of its Threads is shared with them, they can do there what anyone else it's shared with can, and no more.
 
 Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/issues/6), [What happens to a Deactivated Staff member's Channels and Threads?](https://github.com/sparklanguages/ping/issues/5)
 
@@ -158,13 +158,13 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 
 ### Mentions
 
-- Typing @ in a Thread or Thread Response picks a Staff member to Mention. A Mention always Pings them.
-- Only Staff members who can read the Thread can be Mentioned. In a Public channel that's any active Staff member, and Mentioning a non-member doesn't make them join. In a Private channel the picker lists only Channel members.
+- Typing @ in a Thread or Thread Response picks a Staff member to Mention. A Mention Pings everyone who can read the Thread.
+- Any active Staff member can be Mentioned, in a Private channel too. Mentioning a non-member doesn't make them join, and in a Private channel it doesn't let them read the Thread.
 - **Mentioning someone who isn't in the Channel or the Thread** asks, before anything is posted, whether to add each of them to the Thread. It asks when starting a Thread, sending a Thread Response, and saving an edit that newly Mentions them.
   - **Add** [shares the Thread](#shared-threads) with them, so they can respond and get Pings for what follows.
-  - **Don't add** gives them one Ping, for this Mention, and nothing after.
+  - **Don't add** gives them one Ping, for this Mention, and nothing after. In a Private channel they get no Ping at all, because they can't read the Thread, and the question says so.
   - **Cancel** posts nothing and leaves the text as it was.
-- A Mention of someone who is in neither the Channel nor the Thread says so to everyone who reads it, old Mentions included. In a Private channel that's someone who has left since, or who was outside when it turned Private, and nobody can add them to the Thread. It goes by who is in them now, and leaves out Deactivated Staff members. Whoever can add people to the Thread can add them from there.
+- A Mention of someone who is in neither the Channel nor the Thread says so to everyone who reads it, old Mentions included. It goes by who is in them now, and leaves out Deactivated Staff members. Whoever can add people to the Thread can add them from there.
 - An author who can no longer respond in a Thread can still edit their text, but can't add a Mention. Company Admins can.
 - Mentions store the Staff member's ID, so renaming someone never breaks one.
 - A Mention added in an edit Pings only the newly Mentioned people.
@@ -241,18 +241,19 @@ To **Acknowledge** a Ping is to clear it by one of these actions:
 
 ### Losing access
 
-One clean-up routine handles all four cases:
+One clean-up routine handles all of these cases:
 
 - **Leaving a Public channel:** you keep your Pings and Saved Threads for it, because you can still read it. You lose its Section placement. New activity there no longer Pings you, except in a Thread shared with you, a Mention, or a reaction to something you wrote.
-- **Leaving, or being removed from, a Private channel:** you lose your Pings, Saved Threads and Section placement for it.
-- **A Channel turning Private:** every non-member loses their Pings, Saved Threads and Section placement for it, and stops having its Threads shared with them, in the same transaction as the change.
+- **Leaving, or being removed from, a Private channel:** you lose your Pings, Saved Threads and Section placement for it. A Thread that was shared with you before you joined is shared with you again, and you keep your Ping and Saved Thread for that one.
+- **Being unshared from a Thread in a Private channel,** or removing yourself: you lose your Ping and Saved Thread for it.
+- **A Channel turning Private:** every non-member loses their Pings, Saved Threads and Section placement for it, and every share in it ends, members' unused ones included, in the same transaction as the change.
 - **Being Deactivated:** see [Deactivation](#deactivation).
 
 Sources: [Exactly when does a Ping appear, update and clear?](https://github.com/sparklanguages/ping/issues/7), refined by [What is Ping's data model?](https://github.com/sparklanguages/ping/issues/11#issuecomment-6861774289)
 
 ## Shared Threads
 
-A Thread in a Public channel can be shared with a Staff member who isn't in that Channel ([#214](https://github.com/sparklanguages/ping/issues/214), [ADR 0014](../adr/0014-shared-threads.md)).
+A Thread can be shared with a Staff member who isn't in its Channel ([#214](https://github.com/sparklanguages/ping/issues/214), [ADR 0014](../adr/0014-shared-threads.md)). What follows holds for Public and Private channels alike, except where [Private channels](#shared-threads-in-private-channels) differ.
 
 - **Starting one.** Anyone starts a Thread in a Public channel without joining it. The Thread is shared with them automatically, and the Channel's members are Pinged as for any new Thread.
 - **Adding yourself.** Anyone reading a Thread in a Public channel they aren't in can add themself to it, without asking, even after being unshared.
@@ -266,9 +267,22 @@ A Thread in a Public channel can be shared with a Staff member who isn't in that
 - **Archiving** the Channel, or Deactivating the person, hides the share and stops new Pings through it. The share comes back when that's undone.
 - **The Channel turning Private** ends every share in it.
 - **The Shared Threads screen** lists the Threads shared with you. **Status** is Open (default), Resolved or All; **Channel** is All or one of them; **Sort** is Latest activity (default) or Date started, newest first. The choices are remembered in this browser. The sidebar counts the Open ones.
-- Sharing isn't recorded in the audit log.
+- Sharing in a Public channel isn't recorded in the audit log.
 
-Sources: [#120](https://github.com/sparklanguages/ping/issues/120), [#133](https://github.com/sparklanguages/ping/issues/133).
+### Shared Threads in Private channels
+
+In a Private channel the share is also what lets someone read the Thread ([#221](https://github.com/sparklanguages/ping/issues/221), [ADR 0015](../adr/0015-access-to-private-channels-from-outside.md)).
+
+- **What they see.** The whole Thread, and the Channel's name, description and members. None of its other Threads: opening one answers as if it didn't exist. The Channel isn't in their sidebar, Browse channels or Channel search results.
+- **Who can add them.** Channel members and anyone the Thread is shared with. Nobody outside can add themself or start a Thread there, and being a company Admin changes nothing.
+- **Who can unshare.** Whoever added them, whoever started the Thread, and the Channel's admins. A company Admin only as a member.
+- **Unsharing and Remove me** end their reading at once, and drop their Ping and Saved Thread. Someone still in the Thread has to add them back.
+- **Joining, then leaving** the Channel brings an earlier share back, so removing someone from the Channel may leave them that one Thread. Its header shows them, and a Channel admin can unshare it.
+- **Archiving** the Channel hides the Thread from them until it's unarchived. Their Ping and Saved Thread come back with it.
+- **A Channel that turns Private** starts with no shares.
+- **The audit log** records each person added and each one removed, by whom, and in which Thread.
+
+Sources: [#120](https://github.com/sparklanguages/ping/issues/120), [#133](https://github.com/sparklanguages/ping/issues/133), [#221](https://github.com/sparklanguages/ping/issues/221).
 
 ## Saved
 
@@ -312,7 +326,7 @@ Source: [What happens to a Deactivated Staff member's Channels and Threads?](htt
 
 - **Scope: My Channels**, the default: every Channel you're a member of, Public or Private, plus any [Thread shared with you](#shared-threads) and its Thread Responses. Nothing else from a Shared Thread's Channel. A Shared Thread in an Archived channel doesn't count, as on the Shared Threads screen.
 - **Scope: My Channels + Public** adds every Public channel, joined or not.
-- Private channels you aren't a member of are never searched, in either scope. Admins get no extra reach.
+- Private channels you aren't a member of are never searched, in either scope, apart from the Threads shared with you there. The Channel itself is never a result. Admins get no extra reach.
 - Archived channels, with an "Archived" badge on their results.
 - Resolved threads, by default.
 - Never deleted Threads or Thread Responses. Content by Deactivated Staff members stays searchable, and they can still be picked in the From filter.
@@ -362,6 +376,6 @@ Source: [Choose Ping's stack and hosting](https://github.com/sparklanguages/ping
 
 ## Audit log
 
-Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, and a success on a Trusted device says so), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, and company Admins editing or deleting other people's content. Reads are not logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
+Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, and a success on a Trusted device says so), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, sharing and unsharing a Private channel's Thread, and company Admins editing or deleting other people's content. Reads are not logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
 
 Source: [How is Ping deployed, backed up and monitored?](https://github.com/sparklanguages/ping/issues/12#issuecomment-6862919205)

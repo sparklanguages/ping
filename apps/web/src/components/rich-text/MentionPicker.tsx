@@ -1,5 +1,5 @@
 // The @ picker (screens.md › Composer): typing @ in the editor lists the Staff members who
-// can read the Thread, and picking one adds a Mention node that stores their ID. Focus
+// can be Mentioned, and picking one adds a Mention node that stores their ID. Focus
 // stays in the editor throughout: the arrow keys move the active option, announced through
 // aria-activedescendant, Enter or Tab picks it, and Escape closes the list (not the dialog
 // around the composer).
@@ -11,6 +11,8 @@ import { matchMentionCandidates } from './mention-query';
 
 /** The picker while it's open: who it offers, which one is active, and where the @ is. */
 export type Picking = {
+  /** What's typed after the @. */
+  query: string;
   items: MentionCandidate[];
   selected: number;
   /** Where the list opens, below the typed @, inside the editor's frame. */
@@ -27,10 +29,24 @@ export type PickerSource = {
   setPicking: SetPicking;
 };
 
+/**
+ * The open picker with the candidates as they are now. The extension only matches them when a
+ * key is pressed, so a list that loads after the @ was typed would never show.
+ */
+export function withCandidates(
+  picking: Picking | null,
+  candidates: readonly MentionCandidate[],
+): Picking | null {
+  if (!picking) return null;
+  const items = matchMentionCandidates(candidates, picking.query);
+  return { ...picking, items, selected: Math.min(picking.selected, Math.max(items.length - 1, 0)) };
+}
+
 /** The Mention extension, wired to the picker through `source`. */
 export function mentionExtension(source: RefObject<PickerSource>) {
   const show = (props: SuggestionProps<MentionCandidate>) =>
     source.current.setPicking((last) => ({
+      query: props.query,
       items: props.items,
       // Keep the active option while typing narrows the list, as long as it's there.
       selected: last ? Math.min(last.selected, Math.max(props.items.length - 1, 0)) : 0,
@@ -77,11 +93,10 @@ function pickerKeyDown(source: PickerSource, { event }: SuggestionKeyDownProps):
   }
   const picking = source.picking;
   if (!picking || picking.items.length === 0) return false;
+  const count = picking.items.length;
   const step = (by: number) =>
     source.setPicking((last) =>
-      last && last.items.length > 0
-        ? { ...last, selected: (last.selected + by + last.items.length) % last.items.length }
-        : last,
+      last ? { ...last, selected: (last.selected + by + count) % count } : last,
     );
   switch (event.key) {
     case 'ArrowDown':
@@ -120,7 +135,7 @@ export function MentionPicker({ id, picking }: { id: string; picking: Picking })
     >
       {picking.items.length === 0 ? (
         <p className="px-2 py-1.5 text-sm text-muted-foreground">
-          No one by that name can read this Thread.
+          No active Staff member by that name.
         </p>
       ) : (
         picking.items.map((item, index) => (
@@ -135,9 +150,12 @@ export function MentionPicker({ id, picking }: { id: string; picking: Picking })
             // Keep focus, and the typed @, in the editor while clicking.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => picking.choose(item)}
-            className="cursor-pointer truncate rounded-md px-2 py-1.5 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground"
+            className="flex cursor-pointer items-baseline gap-2 rounded-md px-2 py-1.5 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground"
           >
-            {item.name}
+            <span className="truncate">{item.name}</span>
+            {item.isMember ? null : (
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">Not in Channel</span>
+            )}
           </div>
         ))
       )}

@@ -151,6 +151,8 @@ function ChannelBar({
   listControls: ReactNode;
 }) {
   const isPrivate = channel.visibility === 'private';
+  // Someone here through a Shared Thread: they take part in it, and in nothing else.
+  const hasOnlyShares = isPrivate && !channel.isMember;
   // The Channel name and the Settings button open the one dialog.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const openSettings = () => setSettingsOpen(true);
@@ -201,7 +203,7 @@ function ChannelBar({
         </span>
         <ChannelActions
           channel={channel}
-          startThread={channel.isArchived ? null : startThread}
+          startThread={hasOnlyShares || channel.isArchived ? null : startThread}
           onOpenSettings={openSettings}
         />
       </div>
@@ -263,7 +265,7 @@ function ChannelActions({
   onOpenSettings(): void;
 }) {
   const join = useJoinChannel();
-  const canJoin = !channel.isArchived && !channel.isMember;
+  const canJoin = !channel.isArchived && !channel.isMember && channel.visibility === 'public';
   return (
     <>
       {/* With Join, the buttons take a row of their own on a phone, which + New Thread fills.

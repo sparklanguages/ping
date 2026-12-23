@@ -293,6 +293,30 @@ describe('Search', () => {
       },
     );
 
+    it.each(['member', 'admin'] as const)(
+      'finds a %s only the Thread shared with them in a Private channel, in every scope',
+      async (role) => {
+        const word = unique();
+        const { member, channel, threadIds } = await privateRoom(word);
+        const [id = ''] = threadIds;
+        const sharee = await createStaffMember({ role });
+        const thread = { id, channelId: channel.id };
+        await insertThreadShare({ thread, staffId: sharee.id, sharedBy: member.id });
+        for (const { threads, channels } of [await as(sharee), await asWider(sharee)]) {
+          expect(idsOf(await threads({ q: word }))).toEqual([id]);
+          expect(idsOf(await threads({ q: word, in: channel.id }))).toEqual([id]);
+          expect((await channels(word)).channels).toEqual([]);
+        }
+        await asOwner((query) =>
+          query('update channel set archived_at = now(), archived_by = $2 where id = $1', [
+            channel.id,
+            member.id,
+          ]),
+        );
+        expect(idsOf(await (await asWider(sharee)).threads({ q: word }))).toEqual([]);
+      },
+    );
+
     it('finds a Private channel’s content for its members, company Admins included', async () => {
       const word = unique();
       const room = await privateRoom(word);

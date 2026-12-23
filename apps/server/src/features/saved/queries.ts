@@ -1,18 +1,19 @@
 // The Saved feature's queries. Each takes the request's ActorTx from withActorTx, so
 // row-level security applies to every one: the actor reads and writes only their own Saved
-// Threads, in Channels they can read.
+// Threads, where they can still read them.
 import { type SavedPage, type SavedSummary, THREAD_PAGE_SIZE } from '@ping/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import { threadPreviewSql, threadRowColumns, toThreadRow } from '../../db/thread-row';
+import { isSharedSql } from '../../db/thread-share';
 import { canReact } from '../../permissions/reaction';
-import type { ThreadChannelAccess } from '../../permissions/thread';
+import type { ThreadChannelAccess, ThreadShareState } from '../../permissions/thread';
 
 const { channel, channelMember, ping, savedThread, staffMember, thread, user } = schema;
 
 /**
- * The Thread's Channel, as the permissions module needs it, when the Thread is in that
+ * The Thread's Channel, and whether the Thread is shared with the actor, when the Thread is in that
  * Channel. Undefined when either is missing or hidden. (Other features have their own;
  * features don't share code.)
  */
@@ -20,12 +21,13 @@ export async function findSavedChannel(
   { tx, actor }: ActorTx,
   channelId: string,
   threadId: string,
-): Promise<ThreadChannelAccess | undefined> {
+): Promise<(ThreadChannelAccess & ThreadShareState) | undefined> {
   const [row] = await tx
     .select({
       visibility: channel.visibility,
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
+      isShared: isSharedSql(actor.staffId),
     })
     .from(thread)
     .innerJoin(channel, eq(channel.id, thread.channelId))

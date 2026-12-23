@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { limitedList } from './limited-list';
 import type { RichTextBlock, RichTextDoc, RichTextInline, RichTextListItem } from './rich-text';
 
-/** Someone the @ picker offers: an active Staff member who can read the Thread. */
+/** Someone the @ picker offers: an active Staff member, in the Channel or not. */
 export type MentionCandidate = {
   staffId: string;
   name: string;
@@ -22,8 +22,9 @@ const staffIds = limitedList(z.uuid({ error: 'That isn’t a Staff member.' }).t
 
 /**
  * What to do with the newly Mentioned people who are in neither the Channel nor the Thread:
- * `add` shares the Thread with them, `dontAdd` only Pings them for this Mention. A save that
- * leaves one of them out is refused with MENTION_OUTSIDE and saves nothing. Anyone here who
+ * `add` shares the Thread with them, `dontAdd` only Pings them for this Mention, or not at
+ * all in a Private channel, where they can't read the Thread. A save that leaves one of them
+ * out is refused with MENTION_OUTSIDE and saves nothing. Anyone here who
  * isn't one of them is ignored.
  */
 export const mentionChoices = z

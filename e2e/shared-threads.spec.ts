@@ -240,7 +240,7 @@ test('an edit that Mentions someone outside asks too, and an author who was remo
   await description.click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('@');
-  await expect(page.getByRole('option')).toHaveText(['Marta Ruiz']);
+  await expect(page.getByRole('option')).toHaveText([/^Marta Ruiz/]);
 });
 
 test('being added to the Channel keeps an open New Thread dialog, with its text and files', async ({
@@ -275,4 +275,136 @@ test('being added to the Channel keeps an open New Thread dialog, with its text 
   await expect(page.getByText('Join', { exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel('Title')).toHaveValue('Lost keys');
   await expect(dialog.getByText('keys.csv')).toBeVisible();
+});
+
+// From "Shared Threads in Private channels" (#221). Laura creates a Private channel of her
+// own, so Owners stays hidden from Pablo for channel.spec.ts.
+test('someone outside a Private channel reads only the Thread shared with them, until they’re removed', async ({
+  page,
+  browser,
+}) => {
+  const run = `${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'laura.gomez@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(`Contracts ${run}`);
+  await create.getByRole('radio', { name: /^Private/ }).check();
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  await expect(page).toHaveURL(/\/channels\/[0-9a-f-]{36}$/);
+  const channelUrl = page.url();
+  const channelId = channelUrl.split('/').at(-1) ?? '';
+  const hiddenTitle = `Salaries ${run}`;
+  await expect(await startThread(page, hiddenTitle, { channelId })).toBeVisible();
+  const hiddenUrl = page.url();
+
+  // Mentioning Pablo says what not adding them means here.
+  const title = `Lease ${run}`;
+  await page.goto(channelUrl);
+  await page.getByRole('button', { name: 'New Thread' }).click();
+  const newThread = page.getByRole('dialog', { name: 'New Thread' });
+  await newThread.getByLabel('Title').fill(title);
+  await newThread.getByRole('textbox', { name: 'Description' }).click();
+  await mention(page, 'Pablo Serra');
+  await newThread.getByRole('button', { name: 'Start Thread' }).click();
+  const ask = page.getByRole('dialog', { name: 'Add Pablo Serra to this Thread?' });
+  await expect(ask.getByText(/Otherwise they won’t be notified\.$/)).toBeVisible();
+  await ask.getByRole('button', { name: 'Add and start' }).click();
+  const panel = page.getByRole('region', { name: title });
+  await expect(panel.getByRole('button', { name: 'Shared with 1: Pablo Serra' })).toBeVisible();
+  const threadUrl = page.url();
+
+  // Pablo sees the Channel and that one Thread, and can't start another.
+  const pablo = await signedInAs(browser, 'pablo.serra@example.com');
+  await pablo.goto(channelUrl);
+  await expect(pablo.getByRole('heading', { name: title })).toBeVisible();
+  await expect(pablo.getByRole('heading', { name: hiddenTitle })).toHaveCount(0);
+  await expect(pablo.getByRole('button', { name: 'New Thread' })).toHaveCount(0);
+  await expect(pablo.getByRole('button', { name: 'Join' })).toHaveCount(0);
+  await pablo.goto(hiddenUrl);
+  await expect(pablo.getByText('Thread not found')).toBeVisible();
+  await pablo.goto(threadUrl);
+  const pabloPanel = pablo.getByRole('region', { name: title });
+  await sendThreadResponse(pablo, pabloPanel, 'Signed.');
+
+  // Unshared, the Channel goes from the page they have open.
+  await panel.getByRole('button', { name: 'Shared with 1: Pablo Serra' }).click();
+  await page
+    .getByRole('dialog', { name: 'Shared with' })
+    .getByRole('button', { name: 'Remove Pablo Serra' })
+    .click();
+  await expect(pablo.getByText('Channel not found')).toBeVisible();
+
+  // Shared again, removing themself takes them to Shared Threads.
+  const share = page.getByRole('dialog', { name: 'Share this Thread' });
+  await share.getByRole('textbox', { name: 'Add someone by name' }).fill('pablo');
+  await share.getByRole('button', { name: 'Pablo Serra' }).click();
+  await pablo.goto(threadUrl);
+  await pabloPanel.getByRole('button', { name: 'Shared with 1: You' }).click();
+  await pablo
+    .getByRole('dialog', { name: 'Shared with' })
+    .getByRole('button', { name: 'Remove me' })
+    .click();
+  await expect(pablo).toHaveURL(/\/shared$/);
+  await pablo.goto(threadUrl);
+  await expect(pablo.getByText('Channel not found')).toBeVisible();
+});
+
+test('unsharing one of two Threads in a Private channel hides it in the open panel, and keeps the other', async ({
+  page,
+  browser,
+}) => {
+  const run = `${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'laura.gomez@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(`Leases ${run}`);
+  await create.getByRole('radio', { name: /^Private/ }).check();
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  await expect(page).toHaveURL(/\/channels\/[0-9a-f-]{36}$/);
+  const channelId = page.url().split('/').at(-1) ?? '';
+  const share = page.getByRole('dialog', { name: 'Share this Thread' });
+  const titles = { kept: `Kept ${run}`, ended: `Ended ${run}` };
+  for (const title of [titles.kept, titles.ended]) {
+    const panel = await startThread(page, title, { channelId });
+    await panel.getByRole('button', { name: 'Share Thread' }).click();
+    await share.getByRole('textbox', { name: 'Add someone by name' }).fill('pablo');
+    await share.getByRole('button', { name: 'Pablo Serra' }).click();
+    await expect(page.getByRole('dialog', { name: 'Shared with' })).toBeVisible();
+  }
+
+  const pablo = await signedInAs(browser, 'pablo.serra@example.com');
+  await pablo.goto(page.url());
+  await expect(pablo.getByRole('region', { name: titles.ended })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Pablo Serra' }).click();
+
+  // Nothing of it is left: not its title, nor its controls.
+  await expect(pablo.getByText('Thread not found')).toBeVisible();
+  await expect(pablo.getByText(titles.ended)).toHaveCount(0);
+  await expect(pablo.getByRole('button', { name: /^Shared with|^Resolve$/ })).toHaveCount(0);
+  await pablo.goto(`/channels/${channelId}`);
+  await expect(pablo.getByRole('heading', { name: titles.kept })).toBeVisible();
+  await expect(pablo.getByRole('heading', { name: titles.ended })).toHaveCount(0);
+});
+
+test('the @ picker fills in when the list of Staff members loads after the @ was typed', async ({
+  page,
+}) => {
+  await signIn(page, 'laura.gomez@example.com');
+  let letThrough = () => {};
+  const held = new Promise<void>((resolve) => {
+    letThrough = resolve;
+  });
+  await page.route('**/mention-candidates', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/channels/${SEED.teaching}`);
+  await page.getByRole('button', { name: 'New Thread' }).click();
+  await page.getByRole('textbox', { name: 'Description' }).click();
+  await page.keyboard.type('@Pablo');
+  await expect(page.getByText('No active Staff member by that name.')).toBeVisible();
+  letThrough();
+  await expect(page.getByRole('option', { name: 'Pablo Serra' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Description' })).toHaveText(/@Pablo Serra/);
 });

@@ -85,7 +85,7 @@ export function SearchPage() {
           <p className="text-muted-foreground">
             {search.scope === 'my_channels'
               ? 'Type to find Channels you’re in, their Threads and Threads shared with you.'
-              : 'Type to find Channels and Threads in Public channels and the Private channels you’re in.'}
+              : 'Type to find Channels and Threads in Public channels, the Private channels you’re in, and Threads shared with you.'}
           </p>
         </div>
       ) : (
