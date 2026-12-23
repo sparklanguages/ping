@@ -88,3 +88,18 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
       return [staffKeys.all, channelKeys.all, threadKeys.all];
   }
 }
+
+/**
+ * What an event drops from the cache where it isn't on show. After losing a Channel or a
+ * Thread, a Shared Thread may still open the Channel, and invalidating alone would show the
+ * Threads cached before it until the refetch arrives.
+ */
+export function liveRemovals(event: LiveEvent): QueryKey[] {
+  switch (event.kind) {
+    case 'membership.changed':
+    case 'share.changed':
+      return [threadKeys.all];
+    default:
+      return [];
+  }
+}

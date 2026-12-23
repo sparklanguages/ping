@@ -91,7 +91,7 @@ export function ThreadPanel({
       : { label: 'Expand Thread', Icon: Maximize2Icon, next: 'modal' as const };
   return (
     <SidePanel
-      label={thread.data?.title ?? 'Thread'}
+      label={(isGone(thread) ? undefined : thread.data?.title) ?? 'Thread'}
       mode={shown}
       initialFocus={toggleRef}
       onCollapse={() => {
@@ -150,6 +150,14 @@ function ChannelHeading({ channel }: { channel: ThreadChannel | undefined }) {
 }
 
 /**
+ * Whether the Thread was deleted, or can't be read any more. A failed refetch keeps the data
+ * it had, so nothing of it may show once this is true.
+ */
+function isGone({ error }: ReturnType<typeof useThread>): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+/**
  * The Thread view's header, Resolved strip and body, the same in the side panel and the
  * modal. `modeToggle` is the Expand or Collapse button.
  */
@@ -168,6 +176,8 @@ function ThreadContent({
   thread: ReturnType<typeof useThread>;
   modeToggle: ReactNode;
 }) {
+  const gone = isGone(thread);
+  const data = gone ? undefined : thread.data;
   const markRead = useMarkRead();
   const reopen = useReopenThread(channelId, threadId);
   const [resolving, setResolving] = useState(false);
@@ -193,19 +203,19 @@ function ThreadContent({
         </Link>
         <ChannelHeading channel={channel} />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {thread.data && viewer ? (
+          {data && viewer ? (
             <SharedWith
-              thread={thread.data}
+              thread={data}
               channel={channel}
               viewerId={viewer.id}
               triggerRef={shareTrigger}
               focusAfter={header}
             />
           ) : null}
-          {thread.data ? (
+          {data ? (
             // On a phone, or in a panel under 32rem, only its icon shows, so the header fits.
             <SaveButton
-              thread={thread.data}
+              thread={data}
               className="max-md:[&>span]:sr-only @max-lg:[&>span]:sr-only"
             />
           ) : thread.isPending ? (
@@ -215,7 +225,7 @@ function ThreadContent({
             </div>
           ) : null}
           {/* Acknowledge: opening the Thread never clears its Ping, so this does. */}
-          {thread.data?.ping ? (
+          {data?.ping ? (
             <Button
               variant="outline"
               size="sm"
@@ -226,7 +236,7 @@ function ThreadContent({
               Mark read
             </Button>
           ) : null}
-          {thread.data?.canResolve && !thread.data.resolvedAt ? (
+          {data?.canResolve && !data.resolvedAt ? (
             <Button variant="outline" size="sm" onClick={() => setResolving(true)}>
               <CircleCheckIcon aria-hidden="true" />
               Resolve
@@ -243,11 +253,11 @@ function ThreadContent({
           </Link>
         </div>
       </header>
-      {thread.data?.resolvedAt ? (
+      {data?.resolvedAt ? (
         <ResolvedStrip
-          resolvedAt={thread.data.resolvedAt}
-          resolvedByName={thread.data.resolvedByName}
-          canReopen={thread.data.canResolve}
+          resolvedAt={data.resolvedAt}
+          resolvedByName={data.resolvedByName}
+          canReopen={data.canResolve}
           reopening={reopen.isPending}
           onReopen={() => reopen.mutate()}
         />
@@ -255,7 +265,7 @@ function ThreadContent({
       {reopen.isError ? (
         <FormError className="mx-4 mt-2 md:mx-5">{reopen.error.message}</FormError>
       ) : null}
-      {resolving ? (
+      {resolving && data ? (
         <ResolveThreadDialog
           channelId={channelId}
           threadId={threadId}
@@ -265,7 +275,7 @@ function ThreadContent({
       {thread.isPending ? (
         <ThreadPanelSkeleton />
       ) : thread.isError ? (
-        thread.error instanceof ApiError && thread.error.status === 404 ? (
+        gone ? (
           <NotFound
             title="Thread not found"
             note="It may have been deleted, it may not be shared with you any more, or the link is wrong."

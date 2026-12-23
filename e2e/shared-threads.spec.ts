@@ -348,3 +348,40 @@ test('someone outside a Private channel reads only the Thread shared with them, 
   await pablo.goto(threadUrl);
   await expect(pablo.getByText('Channel not found')).toBeVisible();
 });
+
+test('unsharing one of two Threads in a Private channel hides it in the open panel, and keeps the other', async ({
+  page,
+  browser,
+}) => {
+  const run = `${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'laura.gomez@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(`Leases ${run}`);
+  await create.getByRole('radio', { name: /^Private/ }).check();
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  await expect(page).toHaveURL(/\/channels\/[0-9a-f-]{36}$/);
+  const channelId = page.url().split('/').at(-1) ?? '';
+  const share = page.getByRole('dialog', { name: 'Share this Thread' });
+  const titles = { kept: `Kept ${run}`, ended: `Ended ${run}` };
+  for (const title of [titles.kept, titles.ended]) {
+    const panel = await startThread(page, title, { channelId });
+    await panel.getByRole('button', { name: 'Share Thread' }).click();
+    await share.getByRole('textbox', { name: 'Add someone by name' }).fill('pablo');
+    await share.getByRole('button', { name: 'Pablo Serra' }).click();
+    await expect(page.getByRole('dialog', { name: 'Shared with' })).toBeVisible();
+  }
+
+  const pablo = await signedInAs(browser, 'pablo.serra@example.com');
+  await pablo.goto(page.url());
+  await expect(pablo.getByRole('region', { name: titles.ended })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Pablo Serra' }).click();
+
+  // Nothing of it is left: not its title, nor its controls.
+  await expect(pablo.getByText('Thread not found')).toBeVisible();
+  await expect(pablo.getByText(titles.ended)).toHaveCount(0);
+  await expect(pablo.getByRole('button', { name: /^Shared with|^Resolve$/ })).toHaveCount(0);
+  await pablo.goto(`/channels/${channelId}`);
+  await expect(pablo.getByRole('heading', { name: titles.kept })).toBeVisible();
+  await expect(pablo.getByRole('heading', { name: titles.ended })).toHaveCount(0);
+});

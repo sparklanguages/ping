@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liveInvalidations } from './live-invalidations';
+import { liveInvalidations, liveRemovals } from './live-invalidations';
 
 const channelId = '00000000-0000-4000-8000-0000000000c1';
 const threadId = '00000000-0000-4000-8000-0000000000d1';
@@ -141,5 +141,16 @@ describe('liveInvalidations', () => {
       ['channels'],
       ['threads'],
     ]);
+  });
+});
+
+describe('liveRemovals', () => {
+  it('drops Threads that aren’t on show when the viewer may have lost them', () => {
+    expect(liveRemovals({ kind: 'membership.changed', staffId })).toEqual([['threads']]);
+    expect(liveRemovals({ kind: 'share.changed', staffId })).toEqual([['threads']]);
+  });
+
+  it('drops nothing for a change that hides nothing', () => {
+    expect(liveRemovals({ kind: 'thread.changed', channelId, threadId })).toEqual([]);
   });
 });
