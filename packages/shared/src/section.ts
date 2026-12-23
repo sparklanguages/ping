@@ -2,6 +2,7 @@
 // schemas both apps use, and the shape the server answers with. Sections are personal:
 // nobody but their owner ever sees them.
 import { z } from 'zod';
+import { limitedList } from './limited-list';
 
 export const SECTION_NAME_MAX = 40;
 
@@ -31,9 +32,11 @@ export const updateSectionBody = z
 
 /** PUT /api/sections/order: every one of the Staff member's Sections, in their new order. */
 export const reorderSectionsBody = z.object({
-  sectionIds: z
-    .array(sectionId, { error: 'List the Sections in their new order.' })
-    .refine((ids) => new Set(ids).size === ids.length, { error: 'List each Section once.' }),
+  sectionIds: limitedList(sectionId, {
+    max: 1_000,
+    tooMany: 'List 1,000 Sections or fewer.',
+    notAList: 'List the Sections in their new order.',
+  }).refine((ids) => new Set(ids).size === ids.length, { error: 'List each Section once.' }),
 });
 
 /** Routes under /api/sections/:sectionId. */

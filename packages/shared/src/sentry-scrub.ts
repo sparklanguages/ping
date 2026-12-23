@@ -37,7 +37,12 @@ type ScrubbableEvent = {
   extra?: unknown;
 };
 
-const EMAIL = /[^\s@"'<>(),;:]+@[^\s@"'<>(),;:]+\.[a-z]{2,}/gi;
+/**
+ * A word, with the rest of the address when it starts one. Matching words that aren't
+ * addresses too means the text is read once: a pattern for addresses alone rescans a long
+ * word from each of its characters, which can block the server for minutes.
+ */
+const WORD_OR_EMAIL = /[^\s@"'<>(),;:]+(@[^\s@"'<>(),;:]+\.[a-z]{2,})?/gi;
 const CREDENTIAL_HEADERS = new Set([
   'cookie',
   'set-cookie',
@@ -53,7 +58,9 @@ const QUERY_PARAMS = /\nparams: [\s\S]*$/;
  * logs, which must never hold message bodies or email addresses.
  */
 export function redactSensitiveText(text: string): string {
-  return text.replace(QUERY_PARAMS, '\nparams: [redacted]').replace(EMAIL, '[email]');
+  return text
+    .replace(QUERY_PARAMS, '\nparams: [redacted]')
+    .replace(WORD_OR_EMAIL, (word: string, domain?: string) => (domain ? '[email]' : word));
 }
 
 /** A URL without its query string and fragment, which can carry emails or tokens. */
@@ -118,8 +125,11 @@ export function scrubSentryBreadcrumb<B extends { message?: string; data?: unkno
   return scrubbed;
 }
 
-/** A URL's query string and fragment, which can carry a token or an email address. */
-const URL_QUERY = /(\bhttps?:\/\/[^\s?#]*)[?#]\S*/gi;
+/**
+ * A URL, up to its query string or fragment, which can carry a token or an email address.
+ * It matches URLs without one too, for the same reason as WORD_OR_EMAIL.
+ */
+const URL_AND_QUERY = /(\bhttps?:\/\/[^\s?#]*)(?:[?#]\S*)?/gi;
 
 type ScrubbableLog = { message: unknown; attributes?: Record<string, unknown> };
 
@@ -138,6 +148,6 @@ export function scrubSentryLog<L extends ScrubbableLog>(log: L): L {
   const attributes = Object.fromEntries(
     Object.entries(log.attributes ?? {}).filter(([key]) => isMetadataAttribute(key)),
   );
-  const message = redactSensitiveText(String(log.message)).replace(URL_QUERY, '$1');
+  const message = redactSensitiveText(String(log.message)).replace(URL_AND_QUERY, '$1');
   return { ...log, message, attributes };
 }

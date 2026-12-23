@@ -1,6 +1,7 @@
 // Attachments (product.md › Attachments): the fixed limits and allowed types both apps use,
 // the request schemas, and the shapes the server answers with.
 import { z } from 'zod';
+import { limitedList } from './limited-list';
 
 /** 20 MB per file, fixed in code for the MVP. */
 export const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
@@ -95,9 +96,11 @@ export const addAttachmentForm = z.object({
 });
 
 /** The Attachments a save adds to its Thread or Thread Response: pending ones, by ID. */
-export const attachmentIds = z
-  .array(z.uuid({ error: 'That isn’t an Attachment.' }), { error: 'That isn’t an Attachment.' })
-  .max(ATTACHMENTS_PER_POST_MAX, ATTACHMENT_MESSAGES.tooMany)
+export const attachmentIds = limitedList(z.uuid({ error: 'That isn’t an Attachment.' }), {
+  max: ATTACHMENTS_PER_POST_MAX,
+  tooMany: ATTACHMENT_MESSAGES.tooMany,
+  notAList: 'That isn’t an Attachment.',
+})
   .refine((ids) => new Set(ids).size === ids.length, 'Attach each file once.')
   .default([]);
 
