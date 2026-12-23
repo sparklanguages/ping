@@ -39,7 +39,10 @@ function send(path: string, init: { cookie?: string; method?: string; body?: unk
 }
 
 function requestEmailChange(staff: StaffFixture, cookie: string, email: string) {
-  return send(`/api/staff/${staff.id}/email`, { cookie, body: { email } });
+  return send(`/api/staff/${staff.id}/email`, {
+    cookie,
+    body: { email, currentPassword: staff.password },
+  });
 }
 
 function confirm(token: string, cookie?: string) {
@@ -80,7 +83,10 @@ describe('changing your email', () => {
     const res = await requestEmailChange(staff, cookie, newEmail.toUpperCase());
     expect(res.status).toBe(202);
     expect(await userRow(staff.id)).toEqual({ name: staff.name, email: staff.email });
-    expect(testApp.mailbox.sent.filter((mail) => mail.to === staff.email)).toEqual([]);
+    // The current address gets a notice, never the link.
+    const [notice, ...others] = testApp.mailbox.sent.filter((mail) => mail.to === staff.email);
+    expect(others).toEqual([]);
+    expect(notice?.text).not.toContain('#token=');
 
     const token = emailChangeTokenFor(testApp.mailbox, newEmail);
     const published: unknown[] = [];
@@ -312,7 +318,7 @@ describe('on staging, with the new address off the allowlist', () => {
     const res = await staging.app.request(`/api/staff/${staff.id}/email`, {
       method: 'POST',
       headers: jsonHeaders({ cookie }),
-      body: JSON.stringify({ email: freshEmail() }),
+      body: JSON.stringify({ email: freshEmail(), currentPassword: staff.password }),
     });
     expect(res.status).toBe(503);
     expect(staging.reported).toEqual([]);
@@ -323,6 +329,7 @@ describe('Better Auth’s own profile routes', () => {
   it.each([
     ['POST', '/api/auth/change-email', { newEmail: 'someone@example.test' }],
     ['POST', '/api/auth/update-user', { name: 'Someone' }],
+    ['POST', '/api/auth/verify-password', { password: 'anything' }],
     ['POST', '/api/auth/send-verification-email', { email: 'someone@example.test' }],
     ['GET', '/api/auth/verify-email?token=anything', undefined],
   ])('answers 404 for %s %s, so Ping’s routes are the only way in', async (method, path, body) => {

@@ -640,7 +640,7 @@ describe('Shared Threads', () => {
         (await admin(`/api/staff/${guest.id}/deactivate`, { method: 'POST' })).status,
       ).toBeLessThan(300);
       expect(
-        (await admin(`/api/staff/${guest.id}/reactivate`, { method: 'POST' })).status,
+        (await admin(`/api/staff/${guest.id}/reactivate`, { method: 'POST', body: {} })).status,
       ).toBeLessThan(300);
       expect((await list(await as(guest))).threads.map((t) => t.id)).toEqual([view.id]);
     });

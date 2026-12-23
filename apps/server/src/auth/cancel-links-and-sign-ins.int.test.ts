@@ -47,7 +47,11 @@ const resetPassword = (token: string) =>
 /** Asks to change the member's own email and returns the link's token. */
 async function askForOwnEmailChange(member: StaffFixture, newEmail: string): Promise<string> {
   const cookie = await startSession(testApp, member.id);
-  const res = await post(`/api/staff/${member.id}/email`, { email: newEmail }, cookie);
+  const res = await post(
+    `/api/staff/${member.id}/email`,
+    { email: newEmail, currentPassword: member.password },
+    cookie,
+  );
   expect(res.status).toBe(202);
   return emailChangeTokenFor(testApp.mailbox, newEmail);
 }
@@ -149,7 +153,7 @@ describe('a Staff member’s unused links and sign-ins in progress', () => {
     const newEmail = freshEmail();
     const asked = await post(
       `/api/staff/${member.id}/admin-email`,
-      { email: newEmail },
+      { email: newEmail, currentPassword: admin.password },
       await startSession(testApp, admin.id),
     );
     expect(asked.status).toBe(202);

@@ -585,7 +585,12 @@ describe('accepting an invite', () => {
     const invited = await testApp.app.request('/api/staff/invites', {
       method: 'POST',
       headers: jsonHeaders({ cookie: adminBrowser.header() }),
-      body: JSON.stringify({ name: 'Nuria Soler', email, role: 'member' }),
+      body: JSON.stringify({
+        name: 'Nuria Soler',
+        email,
+        role: 'member',
+        currentPassword: admin.password,
+      }),
     });
     expect(invited.status).toBe(201);
 

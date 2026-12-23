@@ -648,6 +648,8 @@ export type SignInFailureReason =
 export type AuditEventKind =
   | 'sign_in_succeeded'
   | 'sign_in_failed'
+  // A signed-in Staff member got their own password wrong when Ping asked for it again.
+  | 'password_check_failed'
   | 'staff_invited'
   | 'staff_invite_resent'
   | 'staff_invite_cancelled'

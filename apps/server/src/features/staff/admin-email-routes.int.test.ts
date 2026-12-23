@@ -5,7 +5,12 @@
 // tells the other Admins.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { asOwner, createStaffMember, type StaffFixture } from '../../db/test-support';
+import {
+  asOwner,
+  createStaffMember,
+  type StaffFixture,
+  TEST_PASSWORD,
+} from '../../db/test-support';
 import { liveHub } from '../../lib/sse/publish';
 import {
   createTestApp,
@@ -40,7 +45,10 @@ function send(path: string, init: { cookie?: string; body?: unknown }) {
 }
 
 function adminChangesEmail(cookie: string, target: StaffFixture, email: string) {
-  return send(`/api/staff/${target.id}/admin-email`, { cookie, body: { email } });
+  return send(`/api/staff/${target.id}/admin-email`, {
+    cookie,
+    body: { email, currentPassword: TEST_PASSWORD },
+  });
 }
 
 async function emailOf(staffId: string) {
@@ -249,7 +257,7 @@ describe('an Admin changing a Member’s email', () => {
     const ownEmail = freshEmail();
     await send(`/api/staff/${member.staff.id}/email`, {
       cookie: member.cookie,
-      body: { email: ownEmail },
+      body: { email: ownEmail, currentPassword: TEST_PASSWORD },
     });
 
     expect((await confirm(emailChangeTokenFor(testApp.mailbox, ownEmail))).status).toBe(200);
@@ -266,7 +274,7 @@ describe('an Admin changing a Member’s email', () => {
 
     await send(`/api/staff/${member.staff.id}/email`, {
       cookie: member.cookie,
-      body: { email: ownEmail },
+      body: { email: ownEmail, currentPassword: TEST_PASSWORD },
     });
     const ownToken = emailChangeTokenFor(testApp.mailbox, ownEmail);
     await adminChangesEmail(admin.cookie, member.staff, adminEmail);
@@ -276,7 +284,7 @@ describe('an Admin changing a Member’s email', () => {
     const laterEmail = freshEmail();
     await send(`/api/staff/${member.staff.id}/email`, {
       cookie: member.cookie,
-      body: { email: laterEmail },
+      body: { email: laterEmail, currentPassword: TEST_PASSWORD },
     });
     const res = await confirm(adminToken);
     expect(res.status).toBe(404);

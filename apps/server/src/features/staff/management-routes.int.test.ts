@@ -32,11 +32,14 @@ function request(path: string, init: { method?: string; body?: unknown; cookie?:
 }
 
 const changeRole = (staffId: string, role: 'admin' | 'member') =>
-  request(`/api/staff/${staffId}/role`, { method: 'PATCH', body: { role } });
+  request(`/api/staff/${staffId}/role`, {
+    method: 'PATCH',
+    body: role === 'admin' ? { role, currentPassword: admin.password } : { role },
+  });
 const deactivate = (staffId: string) =>
   request(`/api/staff/${staffId}/deactivate`, { method: 'POST' });
 const reactivate = (staffId: string) =>
-  request(`/api/staff/${staffId}/reactivate`, { method: 'POST' });
+  request(`/api/staff/${staffId}/reactivate`, { method: 'POST', body: {} });
 
 const errorMessage = async (res: Response) =>
   ((await res.json()) as { error: { message: string } }).error.message;

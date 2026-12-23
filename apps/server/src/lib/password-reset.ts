@@ -73,3 +73,8 @@ export function perEmailLimit(options: { max: number; windowMs: number; now?: ()
     },
   };
 }
+
+/** The page that asks for a reset link. */
+export function forgotPasswordLink(appUrl: string): string {
+  return `${appUrl.replace(/\/$/, '')}/forgot-password`;
+}

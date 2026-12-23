@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StaffMemberView } from '@ping/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { asOwner, createStaffMember } from '../../db/test-support';
+import { asOwner, createStaffMember, TEST_PASSWORD } from '../../db/test-support';
 import { hashInviteToken } from '../../lib/invite';
 import { liveHub } from '../../lib/sse/publish';
 import {
@@ -36,7 +36,7 @@ async function invited(name = 'Rosa Ferrer') {
   const res = await testApp.app.request('/api/staff/invites', {
     method: 'POST',
     headers: jsonHeaders({ cookie: adminCookie }),
-    body: JSON.stringify({ name, email, role: 'member' }),
+    body: JSON.stringify({ name, email, role: 'member', currentPassword: TEST_PASSWORD }),
   });
   const { id } = (await res.json()) as StaffMemberView;
   return { id, email, token: inviteTokenFor(testApp.mailbox, email) };

@@ -8,18 +8,31 @@ What Ping does, rule by rule. The screens are in [screens.md](screens.md), and w
 - Each Staff member has one company role: **Admin** or **Member**.
 - Admins invite Staff members, set their role, and Deactivate and reactivate them. They can also edit or delete any Thread or Thread Response in the Channels they can see.
 - Admins see only the Private channels they are members of, and Threads in others that are [shared with them](#shared-threads). Private means private, even to Admins.
+- Every active Admin gets an email when someone is invited as an Admin, made an Admin, or made a Member again. Someone made a Member gets it too. The emails name people, never addresses. A failed one is reported to Sentry and doesn't stop the change.
 - Spark always has at least one active Admin. The last active Admin can't demote or Deactivate themself.
 - A Staff member is in one of three states:
   - **Invited:** an Admin has invited them and they haven't set a password yet.
   - **Active:** they have joined and can sign in.
   - **Deactivated:** they can no longer sign in. See [Deactivation](#deactivation).
 
+### Your password, again
+
+- Ping asks for your own password again before an action that changes who can get in:
+  - changing your own email;
+  - inviting someone, as Admin or Member;
+  - making someone an Admin;
+  - changing a Member's email as an Admin;
+  - reactivating an Admin.
+- The password goes with the action itself. Ping doesn't remember that you typed it, so the next action asks again.
+- After 5 wrong passwords in 15 minutes, these actions are refused until the 15 minutes are over, or until you reset your password. You can still sign in and use the rest of Ping.
+- Wrong passwords are recorded in the [audit log](#audit-log).
+
 ### Profiles
 
 - Every Staff member can change their own display name, on the [User settings](screens.md#user-settings) page.
-- Every Staff member can change their own email there too. Ping sends a link to the new address, and the change takes effect when they open it. They stay signed in, and their Trusted devices stay, but any unused reset link and any sign-in in progress stop working.
+- Every Staff member can change their own email there too. Ping asks for their password, sends a link to the new address and a notice to the current one, and the change takes effect when they open the link. The notice says to reset the password if it wasn't them, which cancels the link. They stay signed in, and their Trusted devices stay, but any unused reset link and any sign-in in progress stop working.
 - An Admin can change an active Member's email from the Staff members screen, for someone who has lost their inbox ([#147](https://github.com/sparklanguages/ping/issues/147)):
-  - Ping sends a link to the new address, and the email changes only when it's opened. At the same time it emails the old address: "[Admin] asked to change your Ping email to [new address]. If you didn't ask for this, tell a Ping Admin."
+  - Ping asks for the Admin's password, then sends a link to the new address. The email changes only when it's opened. At the same time it emails the old address: "[Admin] asked to change your Ping email to [new address]. If you didn't ask for this, tell a Ping Admin."
   - When the link is opened, the Member is signed out everywhere, every device they trusted is forgotten, any unused reset link and any sign-in in progress stop working, and every other active Admin gets an email naming who changed whose email.
   - The link works only while the Admin is still an active Admin and the Member is still an active Member.
   - Admins can't change another Admin's email, their own (that's in User settings), a Deactivated Staff member's (reactivate them first) or an Invited person's.
@@ -57,7 +70,7 @@ Added after the MVP ([#129](https://github.com/sparklanguages/ping/issues/129), 
 
 ### Invites
 
-- An Admin invites someone with a name, an email and a role (Admin or Member). This creates the auth user (with no password yet) and the Staff member in one transaction.
+- An Admin invites someone with a name, an email and a role (Admin or Member), and [their own password](#your-password-again). This creates the auth user (with no password yet) and the Staff member in one transaction.
 - Inviting an email that's already in use is refused. The message says whether that person is active, Invited or Deactivated, and a Deactivated person is offered Reactivate instead.
 - The invite link lasts 7 days and works once. Its token is stored hashed.
 - **Invited** people appear only in the Admins' list of Staff members, with **Resend** and **Cancel**. They can't be added to Channels or mentioned until they join.
@@ -382,6 +395,6 @@ Source: [Choose Ping's stack and hosting](https://github.com/sparklanguages/ping
 
 ## Audit log
 
-Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, and a success on a Trusted device says so), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, a Public channel turning Communal or Local, sharing and unsharing a Private channel's Thread, and company Admins editing or deleting other people's content. Reads are not logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
+Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, and a success on a Trusted device says so), a wrong password when Ping [asks for it again](#your-password-again), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, a Public channel turning Communal or Local, sharing and unsharing a Private channel's Thread, and company Admins editing or deleting other people's content. Reads are not logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
 
 Source: [How is Ping deployed, backed up and monitored?](https://github.com/sparklanguages/ping/issues/12#issuecomment-6862919205)

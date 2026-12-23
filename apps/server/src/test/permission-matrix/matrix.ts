@@ -1104,13 +1104,14 @@ export const MATRIX: MatrixRow[] = [
       route: 'POST /api/staff/invites',
       action: 'invite a Staff member',
       channel: null,
-      request: () => ({
+      request: (ctx) => ({
         path: '/api/staff/invites',
         method: 'POST',
         body: {
           name: 'Rosa Ferrer',
           email: `invitee-${randomUUID()}@example.test`,
           role: 'member',
+          currentPassword: ctx.actor.staff.password,
         },
       }),
     },
@@ -1164,7 +1165,10 @@ export const MATRIX: MatrixRow[] = [
       request: (ctx) => ({
         path: `/api/staff/${ctx.actor.staff.id}/email`,
         method: 'POST',
-        body: { email: `new-${randomUUID()}@example.test` },
+        body: {
+          email: `new-${randomUUID()}@example.test`,
+          currentPassword: ctx.actor.staff.password,
+        },
       }),
     },
     allowed(202),
@@ -1195,7 +1199,10 @@ export const MATRIX: MatrixRow[] = [
       request: (ctx) => ({
         path: `/api/staff/${ctx.target?.id}/email`,
         method: 'POST',
-        body: { email: `new-${randomUUID()}@example.test` },
+        body: {
+          email: `new-${randomUUID()}@example.test`,
+          currentPassword: ctx.actor.staff.password,
+        },
       }),
     },
     refused,
@@ -1213,7 +1220,10 @@ export const MATRIX: MatrixRow[] = [
       request: (ctx) => ({
         path: `/api/staff/${ctx.target?.id}/admin-email`,
         method: 'POST',
-        body: { email: `new-${randomUUID()}@example.test` },
+        body: {
+          email: `new-${randomUUID()}@example.test`,
+          currentPassword: ctx.actor.staff.password,
+        },
       }),
     },
     adminsOnly(202),
@@ -1228,7 +1238,10 @@ export const MATRIX: MatrixRow[] = [
         request: (ctx) => ({
           path: `/api/staff/${ctx.target?.id}/admin-email`,
           method: 'POST',
-          body: { email: `new-${randomUUID()}@example.test` },
+          body: {
+            email: `new-${randomUUID()}@example.test`,
+            currentPassword: ctx.actor.staff.password,
+          },
         }),
       },
       refused,
@@ -1246,7 +1259,7 @@ export const MATRIX: MatrixRow[] = [
       request: (ctx) => ({
         path: `/api/staff/${ctx.target?.id}/role`,
         method: 'PATCH',
-        body: { role: 'admin' },
+        body: { role: 'admin', currentPassword: ctx.actor.staff.password },
       }),
     },
     adminsOnly(200),
@@ -1267,7 +1280,11 @@ export const MATRIX: MatrixRow[] = [
       action: 'reactivate a Deactivated Staff member',
       channel: null,
       target: 'deactivated',
-      request: (ctx) => ({ path: `/api/staff/${ctx.target?.id}/reactivate`, method: 'POST' }),
+      request: (ctx) => ({
+        path: `/api/staff/${ctx.target?.id}/reactivate`,
+        method: 'POST',
+        body: {},
+      }),
     },
     adminsOnly(200),
   ),
@@ -1283,7 +1300,10 @@ export const MATRIX: MatrixRow[] = [
       request: (ctx) => ({
         path: `/api/staff/${ctx.actor.staff.id}/role`,
         method: 'PATCH',
-        body: { role: ctx.actor.staff.role === 'admin' ? 'member' : 'admin' },
+        body: {
+          role: ctx.actor.staff.role === 'admin' ? 'member' : 'admin',
+          currentPassword: ctx.actor.staff.password,
+        },
       }),
     },
     adminsOnly(200),

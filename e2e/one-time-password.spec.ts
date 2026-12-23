@@ -122,6 +122,7 @@ test('a timed-out sign-in from an invite says so on the sign-in page, once', asy
     const invite = marta.getByRole('dialog', { name: 'Invite a Staff member' });
     await invite.getByLabel('Name').fill(`Núria ${id}`);
     await invite.getByLabel('Email').fill(email);
+    await invite.getByLabel('Your password').fill(PASSWORD);
     await invite.getByRole('button', { name: 'Send invite' }).click();
     await expect(invite).toBeHidden();
   } finally {

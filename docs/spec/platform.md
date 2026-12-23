@@ -136,7 +136,7 @@ Spark pays for every account. Expected cost is about $11 (€10) a month, with a
 
 - **Transport:** Fly `force_https` and Fly-managed TLS.
 - **Headers:** Hono `secureHeaders` with a strict same-origin CSP. Scripts connect only to Ping: browser errors reach Sentry through Ping's tunnel (see [Monitoring](#monitoring)). The only third-party origin is object storage, for images, which an Attachment opens through a redirect to a signed link.
-- **Auth:** Better Auth's rate limiter on its own routes (sign-in, password reset, and per IP 60 One-time password sends and 150 guesses each 10 minutes, room for a whole office behind one IP), with its counts in the `rate_limit` table; Ping's in-memory IP limiter on invite accept and other routes of its own; and the per-email reset limit. Passwords are at least 12 characters and checked against known breaches. Cookies are `Secure` and `SameSite=Lax`.
+- **Auth:** Better Auth's rate limiter on its own routes (sign-in, password reset, and per IP 60 One-time password sends and 150 guesses each 10 minutes, room for a whole office behind one IP), with its counts in the `rate_limit` table; Ping's in-memory IP limiter on invite accept and other routes of its own; the per-email reset limit; and 5 wrong tries in 15 minutes per Staff member when Ping asks for a password again, also in memory. Passwords are at least 12 characters and checked against known breaches. Cookies are `Secure` and `SameSite=Lax`.
 - **Dependencies:** Renovate weekly with grouped updates, and `pnpm audit` in CI.
 - **Logs** never contain message bodies or email addresses.
 - **Audit log:** see [product.md](product.md#audit-log).

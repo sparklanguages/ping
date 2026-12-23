@@ -20,8 +20,9 @@ import { toast } from '#/components/ui/toast';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { useChangeStaffEmail } from './api';
+import { SignedInUsername } from './SignedInUsername';
 
-const defaultValues: ChangeStaffEmailBody = { email: '' };
+const defaultValues: ChangeStaffEmailBody = { email: '', currentPassword: '' };
 
 /**
  * An Admin changes a Member's email, for someone who has lost their inbox (#147). A link
@@ -68,7 +69,7 @@ export function ChangeStaffEmailDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <form.AppForm>
           <form.Form className="grid gap-5">
             <DialogHeader>
@@ -84,6 +85,17 @@ export function ChangeStaffEmailDialog({
                   type="email"
                   autoComplete="off"
                   description="We’ll send a link to the new address and tell their old one. Their email changes when the link is opened, and they’re signed out everywhere."
+                />
+              )}
+            </form.AppField>
+            <SignedInUsername />
+            <form.AppField name="currentPassword">
+              {(field) => (
+                <field.TextField
+                  label="Your password"
+                  type="password"
+                  autoComplete="current-password"
+                  description="To check it’s you."
                 />
               )}
             </form.AppField>

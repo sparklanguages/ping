@@ -13,6 +13,9 @@ const PASSWORD_MAX = 128;
 export const PASSWORD_MESSAGES = {
   tooShort: `Use at least ${PASSWORD_MIN} characters.`,
   tooLong: `Keep the password to ${PASSWORD_MAX} characters or fewer.`,
+  missing: 'Enter your password.',
+  wrong: 'That isn’t your password.',
+  tooManyTries: 'Too many tries. Wait 15 minutes, or reset your password.',
   breached: 'That password has appeared in a data breach. Choose a different one.',
 } as const;
 
@@ -31,11 +34,20 @@ export const newPassword = z
   .min(PASSWORD_MIN, PASSWORD_MESSAGES.tooShort)
   .max(PASSWORD_MAX, PASSWORD_MESSAGES.tooLong);
 
+/**
+ * Your own password, asked for again before an action that changes who can get into Ping.
+ * Not trimmed: spaces can be part of a password.
+ */
+export const currentPassword = z
+  .string({ error: PASSWORD_MESSAGES.missing })
+  .min(1, PASSWORD_MESSAGES.missing)
+  .max(PASSWORD_MAX, PASSWORD_MESSAGES.tooLong);
+
 /** The sign-in form. */
 export const signInBody = z.object({
   email,
   // Not trimmed: spaces can be part of a password.
-  password: z.string({ error: 'Enter your password.' }).min(1, 'Enter your password.'),
+  password: z.string({ error: PASSWORD_MESSAGES.missing }).min(1, PASSWORD_MESSAGES.missing),
 });
 export type SignInBody = z.input<typeof signInBody>;
 

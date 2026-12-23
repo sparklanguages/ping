@@ -5,6 +5,7 @@ import {
   EMAIL_CHANGE_LIFETIME_SECONDS,
   emailChangeEmail,
   emailChangeNoticeEmail,
+  ownEmailChangeNotice,
 } from './email-change';
 
 describe('emailChangeEmail', () => {
@@ -96,5 +97,25 @@ describe('adminChangedEmailNotice (the other Admins, #147)', () => {
     expect(mail.to).toBe('laura@example.com');
     expect(mail.text).toContain('Marta Ruiz changed Jordi & Co’s Ping email.');
     expect(mail.html).toContain('Jordi &amp; Co’s');
+  });
+});
+
+describe('ownEmailChangeNotice', () => {
+  const mail = ownEmailChangeNotice({
+    to: 'rosa@example.com',
+    name: 'Rosa <b>Ferrer</b>',
+    newEmail: 'rosa.new@example.com',
+    appUrl: 'https://ping.example/',
+  });
+
+  it('tells the current address the new one, and what to do if it wasn’t them', () => {
+    expect(mail.to).toBe('rosa@example.com');
+    expect(mail.text).toContain('asked to change your Ping email to rosa.new@example.com');
+    expect(mail.text).toContain('https://ping.example/forgot-password');
+    expect(mail.text).toContain('If no reset email arrives, tell a Ping Admin straight away.');
+  });
+
+  it('escapes the person’s name in the HTML', () => {
+    expect(mail.html).toContain('Rosa &lt;b&gt;Ferrer&lt;/b&gt;');
   });
 });

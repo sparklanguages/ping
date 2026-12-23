@@ -118,3 +118,12 @@ There is no delay before the change takes effect: a cancel window would only slo
 - **A delay with a cancel link sent to the old address.** Rejected, for the reason above.
 
 Spark has about 20 Staff and a handful of Admins, Doug among them. Patrick accepts that an Admin abusing this would be found out quickly, and judges that enough.
+
+## Amendment (2026-12-23): Ping asks for the password again
+
+Ping asks for the Staff member's own password, in the same request, for five actions that change who can get in: changing your own email, inviting someone, making someone an Admin, changing a Member's email, and reactivating an Admin. [product.md](../spec/product.md#your-password-again) has the rules. Every active Admin is emailed when someone is invited as an Admin, made an Admin or made a Member again.
+
+**Considered instead:**
+
+- **A One-time password by email.** Rejected: the inbox may be open in the same browser, and it uses up the daily email limit.
+- **A recent sign-in.** Rejected: a browser left open just after signing in is unprotected, and people would be sent to sign in halfway through a task.

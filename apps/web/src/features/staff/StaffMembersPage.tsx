@@ -46,6 +46,7 @@ import {
   useStaffMembers,
 } from './api';
 import { ChangeStaffEmailDialog } from './ChangeStaffEmailDialog';
+import { ConfirmPasswordDialog } from './ConfirmPasswordDialog';
 import { InviteDialog } from './InviteDialog';
 
 /**
@@ -211,7 +212,7 @@ function ManageMenu({ person }: { person: StaffMemberView }) {
   const changeRole = useChangeRole();
   const [deactivating, setDeactivating] = useState(false);
   const [changingEmail, setChangingEmail] = useState(false);
-  const nextRole = person.role === 'admin' ? 'member' : 'admin';
+  const [makingAdmin, setMakingAdmin] = useState(false);
 
   return (
     <div className="flex flex-wrap items-center gap-2 max-md:w-full">
@@ -226,11 +227,15 @@ function ManageMenu({ person }: { person: StaffMemberView }) {
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuGroup>
             <DropdownMenuLabel className="truncate">{person.name}</DropdownMenuLabel>
-            <DropdownMenuItem
-              onClick={() => changeRole.mutate({ staffId: person.id, role: nextRole })}
-            >
-              {nextRole === 'admin' ? 'Make Admin' : 'Make Member'}
-            </DropdownMenuItem>
+            {person.role === 'admin' ? (
+              <DropdownMenuItem
+                onClick={() => changeRole.mutate({ staffId: person.id, role: 'member' })}
+              >
+                Make Member
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={() => setMakingAdmin(true)}>Make Admin…</DropdownMenuItem>
+            )}
             {person.role === 'admin' ? (
               <DisabledItemWithReason reason={STAFF_EMAIL_MESSAGES.adminTarget}>
                 Change email
@@ -247,8 +252,22 @@ function ManageMenu({ person }: { person: StaffMemberView }) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {changeRole.isError ? (
+      {changeRole.isError && !makingAdmin ? (
         <FormError className="w-full">{changeRole.error.message}</FormError>
+      ) : null}
+      {makingAdmin ? (
+        <ConfirmPasswordDialog
+          title={`Make ${person.name} an Admin?`}
+          description="They can invite, Deactivate and set the role of Staff members. Every Admin gets an email about it."
+          action="Make Admin"
+          pending="Saving…"
+          confirm={(body) => changeRole.mutateAsync({ staffId: person.id, role: 'admin', ...body })}
+          onClose={() => {
+            setMakingAdmin(false);
+            // The dialog showed any error; the row shouldn't repeat it.
+            changeRole.reset();
+          }}
+        />
       ) : null}
       {deactivating ? (
         <DeactivateDialog person={person} onClose={() => setDeactivating(false)} />
@@ -343,10 +362,13 @@ function DeactivateDialog({ person, onClose }: { person: StaffMemberView; onClos
 
 /**
  * A Deactivated Staff member's menu: Reactivate, which lets them sign in again, and a
- * disabled Change email that says to reactivate first.
+ * disabled Change email that says to reactivate first. Reactivating an Admin asks for your
+ * password.
  */
 function DeactivatedMenu({ person }: { person: StaffMemberView }) {
   const reactivate = useReactivateStaffMember();
+  const [confirming, setConfirming] = useState(false);
+  const isAdmin = person.role === 'admin';
   return (
     <div className="flex flex-wrap items-center gap-2 max-md:w-full">
       <DropdownMenu>
@@ -360,8 +382,12 @@ function DeactivatedMenu({ person }: { person: StaffMemberView }) {
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuGroup>
             <DropdownMenuLabel className="truncate">{person.name}</DropdownMenuLabel>
-            <DropdownMenuItem onClick={() => reactivate.mutate(person.id)}>
-              Reactivate
+            <DropdownMenuItem
+              onClick={() =>
+                isAdmin ? setConfirming(true) : reactivate.mutate({ staffId: person.id })
+              }
+            >
+              {isAdmin ? 'Reactivate…' : 'Reactivate'}
             </DropdownMenuItem>
             <DisabledItemWithReason reason={STAFF_EMAIL_MESSAGES.deactivatedTarget}>
               Change email
@@ -369,8 +395,22 @@ function DeactivatedMenu({ person }: { person: StaffMemberView }) {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {reactivate.isError ? (
+      {reactivate.isError && !confirming ? (
         <FormError className="w-full">{reactivate.error.message}</FormError>
+      ) : null}
+      {confirming ? (
+        <ConfirmPasswordDialog
+          title={`Reactivate ${person.name}?`}
+          description="They’re an Admin, and will be one again. Their Channel memberships come back as they were."
+          action="Reactivate"
+          pending="Reactivating…"
+          confirm={(body) => reactivate.mutateAsync({ staffId: person.id, ...body })}
+          onClose={() => {
+            setConfirming(false);
+            // The dialog showed any error; the row shouldn't repeat it.
+            reactivate.reset();
+          }}
+        />
       ) : null}
     </div>
   );

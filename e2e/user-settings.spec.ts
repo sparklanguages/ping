@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { linkFor } from './outbox';
-import { joinAs, signedInAs, useOwnClientIp } from './support';
+import { joinAs, PASSWORD, signedInAs, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
@@ -44,7 +44,13 @@ test('User settings, from the avatar menu, changes your display name and asks fo
   await expect(
     emailSection.getByText('Enter an email address like name@example.com.'),
   ).toBeVisible();
+  await expect(emailSection.getByText('Enter your password.')).toBeVisible();
   await emailSection.getByLabel('New email').fill(newEmail);
+  await emailSection.getByLabel('Your password').fill('not-my-password');
+  await emailSection.getByRole('button', { name: 'Send link' }).click();
+  await expect(emailSection.getByText('That isn’t your password.')).toBeVisible();
+  await expect(emailSection.getByLabel('Your password')).toBeFocused();
+  await emailSection.getByLabel('Your password').fill(PASSWORD);
   await emailSection.getByRole('button', { name: 'Send link' }).click();
   await expect(emailSection.getByRole('status')).toContainText(`Check ${newEmail} for the link.`);
   await expect(emailSection.getByRole('status')).toContainText(`you sign in with ${email}`);

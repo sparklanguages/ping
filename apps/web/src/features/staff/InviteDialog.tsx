@@ -29,8 +29,14 @@ import { RadioGroupItem } from '#/components/ui/radio-group';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { useInviteStaffMember, useReactivateStaffMember, useStaffMembers } from './api';
+import { SignedInUsername } from './SignedInUsername';
 
-const defaultValues: InviteStaffBody = { name: '', email: '', role: 'member' };
+const defaultValues: InviteStaffBody = {
+  name: '',
+  email: '',
+  role: 'member',
+  currentPassword: '',
+};
 
 /**
  * Invite someone by name, email and role (product.md › Invites). When the server refuses
@@ -42,7 +48,7 @@ export function InviteDialog({ onClose }: { onClose(): void }) {
   const staff = useStaffMembers();
   // A failure no field explains: the email is in use, a refusal, or the network.
   const [formError, setFormError] = useState<string | null>(null);
-  const [reactivateOffer, setReactivateOffer] = useState<StaffMemberView | null>(null);
+  const [reactivateOffer, setReactivateOffer] = useState<ReactivateOfferProps | null>(null);
 
   const form = useAppForm({
     formId: 'invite-staff-member',
@@ -66,7 +72,7 @@ export function InviteDialog({ onClose }: { onClose(): void }) {
                 (person) => person.state === 'deactivated' && person.email === body.email,
               )
             : undefined;
-        if (owner) setReactivateOffer(owner);
+        if (owner) setReactivateOffer({ person: owner, currentPassword: body.currentPassword });
         else setFormError(error.message);
       }
     },
@@ -79,7 +85,7 @@ export function InviteDialog({ onClose }: { onClose(): void }) {
         if (!open) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <form.AppForm>
           <form.Form className="grid gap-5">
             <DialogHeader>
@@ -108,9 +114,20 @@ export function InviteDialog({ onClose }: { onClose(): void }) {
                 </field.RadioGroupField>
               )}
             </form.AppField>
+            <SignedInUsername />
+            <form.AppField name="currentPassword">
+              {(field) => (
+                <field.TextField
+                  label="Your password"
+                  type="password"
+                  autoComplete="current-password"
+                  description="To check it’s you."
+                />
+              )}
+            </form.AppField>
             {formError ? <FormError>{formError}</FormError> : null}
             {reactivateOffer ? (
-              <ReactivateOffer person={reactivateOffer} onReactivated={onClose} />
+              <ReactivateOffer {...reactivateOffer} onReactivated={onClose} />
             ) : null}
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
@@ -123,14 +140,15 @@ export function InviteDialog({ onClose }: { onClose(): void }) {
   );
 }
 
+/** Who to reactivate, and the password typed for the invite, which an Admin needs. */
+type ReactivateOfferProps = { person: StaffMemberView; currentPassword: string };
+
 /** In place of a second invite: the person already exists, Deactivated. */
 function ReactivateOffer({
   person,
+  currentPassword,
   onReactivated,
-}: {
-  person: StaffMemberView;
-  onReactivated(): void;
-}) {
+}: ReactivateOfferProps & { onReactivated(): void }) {
   const reactivate = useReactivateStaffMember();
   return (
     <div className="grid gap-2 rounded-lg border bg-muted p-3" role="status">
@@ -144,7 +162,9 @@ function ReactivateOffer({
         variant="outline"
         className="justify-self-start"
         disabled={reactivate.isPending}
-        onClick={() => reactivate.mutate(person.id, { onSuccess: onReactivated })}
+        onClick={() =>
+          reactivate.mutate({ staffId: person.id, currentPassword }, { onSuccess: onReactivated })
+        }
       >
         {reactivate.isPending ? 'Reactivating…' : `Reactivate ${person.name}`}
       </Button>
