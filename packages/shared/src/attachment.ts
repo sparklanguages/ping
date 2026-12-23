@@ -8,6 +8,8 @@ export const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
 export const ATTACHMENTS_PER_POST_MAX = 5;
 /** How long an added file may wait for its post, before the server sweeps it. */
 export const PENDING_ATTACHMENT_HOURS = 24;
+/** The error code when an upload waited too long for its turn: the composer sends it again. */
+export const UPLOADS_BUSY = 'uploads_busy';
 /** Images are resized in the browser to about this many pixels on the long edge. */
 export const IMAGE_MAX_EDGE = 2048;
 

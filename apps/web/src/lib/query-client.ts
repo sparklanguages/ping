@@ -2,6 +2,7 @@
 // member: App creates it under a key of their ID, so signing out, or another person
 // signing in on the same browser, throws the whole cache away. A cached Private channel
 // can never reach the next person.
+import { UPLOADS_BUSY } from '@ping/shared';
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { ApiError } from './api-client';
 
@@ -9,6 +10,14 @@ import { ApiError } from './api-client';
 export function shouldRetry(failureCount: number, error: unknown): boolean {
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
   return failureCount < 2;
+}
+
+/**
+ * Adding an Attachment is sent again only when the server was busy with other files. It has
+ * already waited there for up to 20 seconds, so ten more tries take a few minutes.
+ */
+export function shouldRetryUpload(failureCount: number, error: unknown): boolean {
+  return error instanceof ApiError && error.code === UPLOADS_BUSY && failureCount < 10;
 }
 
 /**

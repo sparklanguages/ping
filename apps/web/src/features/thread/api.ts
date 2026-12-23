@@ -30,6 +30,7 @@ import {
 } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { ApiError, call, callNoContent, sendFormWithProgress } from '../../lib/api-client';
+import { shouldRetryUpload } from '../../lib/query-client';
 
 const threads = api.api.channels[':channelId'].threads;
 const pings = api.api.pings;
@@ -83,6 +84,8 @@ export function useAddAttachment(channelId: string) {
         onProgress,
       );
     },
+    retry: shouldRetryUpload,
+    retryDelay: 5000,
   });
   return (file: File, onProgress: (fraction: number) => void) =>
     mutation.mutateAsync({ file, onProgress });
