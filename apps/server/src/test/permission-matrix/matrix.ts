@@ -511,14 +511,16 @@ export const MATRIX: MatrixRow[] = [
   ),
 
   // Browse channels, join and leave. From "Browse, join and leave Public channels" (#36).
-  ...rowsFor(
-    {
-      route: 'GET /api/channels/browse',
-      action: 'browse the Public channels',
-      channel: null,
-      request: () => ({ path: '/api/channels/browse' }),
-    },
-    allowed(200),
+  ...(['communal', 'local'] as const).flatMap((list) =>
+    rowsFor(
+      {
+        route: 'GET /api/channels/browse',
+        action: `browse the ${list === 'communal' ? 'Communal' : 'Local'} channels`,
+        channel: null,
+        request: () => ({ path: `/api/channels/browse?list=${list}` }),
+      },
+      allowed(200),
+    ),
   ),
 
   // Join a Public channel: anyone. A member joining again changes nothing.
@@ -745,6 +747,48 @@ export const MATRIX: MatrixRow[] = [
       },
       membershipChange(channel, 200, (actor) => CHANNEL_ROLE[actor] === 'channelAdmin'),
     ),
+  ),
+
+  // Make a Public channel Communal or Local: its Channel admins and any company Admin, outside
+  // an Archived channel. A Private channel is neither, so its members are refused, its Channel
+  // admins included, and nobody else can see it. From "Split Public channels into Communal and
+  // Local on Browse channels" (#132).
+  ...(['public', 'private', 'archived', 'archivedPrivate'] as const).flatMap((channel) =>
+    rowsFor(
+      {
+        route: 'PATCH /api/channels/:channelId',
+        action: `make a ${CHANNEL_KIND_NAME[channel]} channel Communal`,
+        channel,
+        request: (ctx) => ({
+          path: `/api/channels/${ctx.channel?.id}`,
+          method: 'PATCH',
+          body: { publicKind: 'communal' },
+        }),
+      },
+      channel === 'private' || channel === 'archivedPrivate'
+        ? hiddenUnlessMember
+        : membershipChange(
+            channel,
+            200,
+            (actor) => CHANNEL_ROLE[actor] === 'channelAdmin' || ADMINS.has(actor),
+          ),
+    ),
+  ),
+
+  // The same change with another setting beside it: Channel admins only, so a company Admin
+  // can't slip one through.
+  ...rowsFor(
+    {
+      route: 'PATCH /api/channels/:channelId',
+      action: 'make a Public channel Communal and rename it',
+      channel: 'public',
+      request: (ctx) => ({
+        path: `/api/channels/${ctx.channel?.id}`,
+        method: 'PATCH',
+        body: { publicKind: 'communal', name: 'Front desk' },
+      }),
+    },
+    membershipChange('public', 200, (actor) => CHANNEL_ROLE[actor] === 'channelAdmin'),
   ),
 
   // Turn a Public channel Private: Channel admins only, outside an Archived channel.

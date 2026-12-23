@@ -95,6 +95,15 @@ describe('routes', () => {
     });
   });
 
+  it('reads Browse channels with the list to show, and ignores a garbled one', () => {
+    expect(searchOf('/browse?list=local')).toEqual({
+      routeId: '/browse',
+      search: { list: 'local' },
+    });
+    expect(searchOf('/browse?list=x').search).toEqual({ list: undefined });
+    expect(searchOf('/browse').search).toEqual({});
+  });
+
   it('reads the search path with its text, tab and chips', () => {
     expect(
       searchOf(

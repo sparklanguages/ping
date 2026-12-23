@@ -39,6 +39,7 @@ Terms used below:
 | Find and read a Channel ✱ | Anyone who can read it |
 | See a Private channel's name, description and members | Also anyone one of its Threads is shared with, while it isn't Archived. They find it only through that Thread |
 | Edit name, description, "Who can resolve threads?" | Channel admin |
+| Make a Public channel Communal or Local | Channel admin; Admin, member or not. An Admin who isn't Channel admin can change nothing else with it |
 | Turn a Public channel Private | Channel admin |
 | Make a Private channel Public | Nobody |
 | Archive, unarchive ✱ (unarchive) | Channel admin; Admin on a Public channel or a Private channel they're a member of |
@@ -110,8 +111,9 @@ Some ordinary requests must touch rows the acting Staff member can't. Those step
 - **`ping_newly_shared`** creates or bumps the Pings of the people the acting Staff member added to a Thread in the same transaction, other than through a Mention.
 - **`clean_up_lost_access`** drops other people's Ping, Saved and Section rows when they leave or are removed from a Channel, when a Channel turns Private, or when a Private channel's Thread is unshared. It never deletes shares, and keeps the rows for Threads still shared with their owner (see [data-model.md](data-model.md#the-clean-up-routine)).
 - **`deactivate_staff_member`** runs the Deactivation clean-up, promotes a replacement sole Channel admin, archives Channels left with no active members and starts their System threads, including in Private channels the Admin can't see.
-- **`create_channel`** inserts a Channel and its first Channel admin together.
-- **`make_channel_private`** turns a Public channel Private for one of its Channel admins, deletes every share in it, starts its System thread and Pings the Channel's other active members for it. Nothing makes a Channel Public.
+- **`create_channel`** inserts a Channel and its first Channel admin together. It takes whether a Public channel is Communal; the older form without it stays for the previous release's code and creates Local channels.
+- **`make_channel_private`** turns a Public channel Private for one of its Channel admins, stops it being Communal, deletes every share in it, starts its System thread and Pings the Channel's other active members for it. Nothing makes a Channel Public.
+- **`set_channel_communal`** makes a Public channel that isn't Archived Communal or Local, for one of its Channel admins or for a company Admin. It starts no System thread and Pings nobody.
 - **`archive_channel`** archives a Channel for one of its Channel admins, or for a company Admin on a Public channel or a Private channel they're a member of, starts its System thread and Pings the Channel's other active members for it. **`unarchive_channel`** clears `archived_at/by` for the same people, starts its System thread and Pings the Channel's other active members for it.
 - **`admin_set_channel_admin`** lets a company Admin appoint anyone, themself included, as Channel admin of a Public channel (adding them if they aren't a member), or remove the role, never leaving the Channel without an active Channel admin.
 
@@ -140,7 +142,7 @@ Every one of Ping's tables has RLS enabled and forced, with an explicit policy. 
 
 | Table | `ping_app` policy |
 | --- | --- |
-| `channel` | **The visibility rule**, read only: a Channel is visible when it is Public or the current Staff member is a member of it. No Admin exception. `ping_app` has no INSERT or DELETE grant: `create_channel` is the only way to create one, and Channels are never deleted. Update: a Channel's active Channel admins, on `name`, `description` and `resolve_policy` only. `visibility` changes only through `make_channel_private`, so nothing makes a Channel Public. |
+| `channel` | **The visibility rule**, read only: a Channel is visible when it is Public or the current Staff member is a member of it. No Admin exception. `ping_app` has no INSERT or DELETE grant: `create_channel` is the only way to create one, and Channels are never deleted. Update: a Channel's active Channel admins, on `name`, `description` and `resolve_policy` only. `visibility` changes only through `make_channel_private`, so nothing makes a Channel Public. `is_communal` changes only through `set_channel_communal` (and `make_channel_private`, which clears it), and no policy reads it. |
 | `thread`, `thread_response`, `reaction`, `mention`, `attachment` (once attached) | **The visibility rule:** a row is visible when its Channel is Public or the current Staff member is a member of it. No Admin exception. Applied `FOR ALL`. Adding a reaction also needs membership, or the Thread shared with you. |
 | `channel_member` | Read: the visibility rule. Insert: a plain row (not Channel admin) in a Public channel, for yourself (joining) or, as an active member, for anyone (adding people); or any row in a Channel you are Channel admin of. Every insert's `joined_at` must be the transaction's time (its default). Update: Channel admins of that Channel only, and `ping_app` may update only `is_channel_admin`, so nobody backdates a `joined_at` to win auto-promotion. Delete: your own row (leaving), or any row in a Channel you are Channel admin of. No Admin exception: a company Admin appoints or removes Channel admins of a Public channel through `admin_set_channel_admin`. The finer rules, such as the last Channel admin not leaving or losing the role (the server takes a per-Channel lock first, so two Channel admins acting at once can't both go), stay in the permissions module ([ADR 0005](../adr/0005-channel-membership-write-policy.md)). |
 | `attachment` while pending | Its uploader only. `ping_system` reads and deletes pending ones only (the pending-upload sweeper). |

@@ -185,6 +185,9 @@ export const channel = pgTable(
     description: text('description').notNull().default(''),
     visibility: channelVisibility('visibility').notNull(),
     resolvePolicy: resolvePolicy('resolve_policy').notNull().default('any_member'),
+    // A Public channel is Communal (listed on Browse channels) or Local. False for a Private
+    // channel, which is neither. ping_app can't write it: system functions do (0032).
+    isCommunal: boolean('is_communal').notNull().default(false),
     createdAt: createdAt(),
     createdBy: uuid('created_by')
       .notNull()
@@ -205,6 +208,7 @@ export const channel = pgTable(
       'channel_archived_by_with_at',
       sql`(${t.archivedAt} is null) = (${t.archivedBy} is null)`,
     ),
+    check('channel_communal_is_public', sql`not ${t.isCommunal} or ${t.visibility} = 'public'`),
   ],
 );
 
@@ -660,6 +664,10 @@ export type AuditEventKind =
   | 'channel_admin_removed'
   // A Channel admin turned a Public channel Private. No target: channel_id is the Channel.
   | 'channel_made_private'
+  // A Channel admin or a company Admin switched a Public channel between Communal and Local.
+  // No target: channel_id is the Channel.
+  | 'channel_made_communal'
+  | 'channel_made_local'
   // Someone added a Staff member to a Private channel's Thread, or removed one, themself
   // included. target_staff_id is the person, thread_id the Thread.
   | 'thread_shared'

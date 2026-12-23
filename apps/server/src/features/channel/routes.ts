@@ -4,6 +4,7 @@
 // commits. The rules are in docs/conventions.md › Server routes.
 import {
   addChannelMemberBody,
+  browseChannelsQuery,
   channelMemberParams,
   channelParams,
   createChannelBody,
@@ -42,6 +43,7 @@ import {
   cleanUpLostAccess,
   createChannel,
   makeChannelPrivate,
+  setPublicKind,
   unarchiveChannel,
 } from '../../system-actions';
 import {
@@ -58,6 +60,7 @@ import {
   listPublicChannels,
   recordChannelMadePrivate,
   recordMembershipChange,
+  recordPublicKindChange,
   removeChannelMember,
   setChannelAdminRole,
   updateChannelSettings,
@@ -91,12 +94,14 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(created, 201);
       })
 
-      // Browse channels: every Public channel, with a Join button or "Joined". Registered
-      // before /:channelId, which would refuse "browse" as a Channel ID.
-      .get('/browse', signedIn(auth), async (c) => {
+      // Browse channels: the Communal Public channels, the Local ones, or both when no list is
+      // named, with a Join button or "Joined". Registered before /:channelId, which would refuse
+      // "browse" as a Channel ID.
+      .get('/browse', signedIn(auth), validate('query', browseChannelsQuery), async (c) => {
+        const { list } = c.req.valid('query');
         const channels = await withActorTx(c, (ctx) => {
           requireCanBrowseChannels(ctx.actor);
-          return listPublicChannels(ctx);
+          return listPublicChannels(ctx, list);
         });
         return c.json(channels);
       })
@@ -117,7 +122,9 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(channel);
       })
 
-      // Change a Channel's settings: Channel admins only, outside an Archived channel.
+      // Change a Channel's settings: Channel admins only, outside an Archived channel. A
+      // company Admin may also make a Public channel Communal or Local, and nothing else; that
+      // change goes in the audit log, starts no System thread and Pings nobody.
       // Turning a Public channel Private also starts its System thread and, in the same
       // transaction, drops every non-member's Pings and Saved Threads. Nobody makes a
       // Private channel Public.
@@ -128,15 +135,19 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         validate('json', updateChannelBody),
         async (c) => {
           const { channelId } = c.req.valid('param');
-          const { visibility, ...settings } = c.req.valid('json');
+          const change = c.req.valid('json');
+          const { visibility, publicKind, ...settings } = change;
           const result = await withActorTx(c, async (ctx) => {
             // Turning Private changes who may be in it, so it takes the membership lock:
             // a join or add racing it waits, then finds the Channel Private.
             if (visibility === 'private') await lockChannelMembership(ctx.tx, channelId);
             const found = await findChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
-            requireCanChangeChannelSettings(ctx.actor, found, { visibility });
+            requireCanChangeChannelSettings(ctx.actor, found, change);
             await updateChannelSettings(ctx, channelId, settings);
+            if (publicKind && (await setPublicKind(ctx.tx, channelId, publicKind))) {
+              await recordPublicKindChange(ctx, channelId, publicKind);
+            }
             // Visibility first: the clean-up works from the Channel being Private.
             const systemThreadId =
               visibility === 'private' ? await makeChannelPrivate(ctx.tx, channelId) : null;
@@ -146,7 +157,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
             }
             return { channel: await findChannel(ctx, channelId), systemThreadId };
           });
-          // The actor is its Channel admin, in the same transaction: it can't be hidden.
+          // The actor could change it a moment ago, in the same transaction: it can't be hidden.
           if (!result.channel) throw new Error('A changed Channel did not read back');
           publish({ kind: 'channel.changed', channelId });
           if (result.systemThreadId) {

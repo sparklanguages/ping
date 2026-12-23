@@ -64,6 +64,8 @@ type SeedChannel = {
   name: string;
   description: string;
   visibility: 'public' | 'private';
+  /** A Public channel is Local unless this is set. */
+  communal?: boolean;
   /** The first member is the Channel's creator and its Channel admin. */
   members: readonly { email: string }[];
 };
@@ -74,6 +76,7 @@ export const SEED_CHANNELS: readonly SeedChannel[] = [
     name: 'Front desk',
     description: 'Reception, visitors and the day’s arrivals.',
     visibility: 'public',
+    communal: true,
     members: [
       { email: 'marta.ruiz@example.com' },
       { email: 'jordi.puig@example.com' },
@@ -142,9 +145,16 @@ export async function seed(ownerUrl: string): Promise<void> {
     for (const channel of SEED_CHANNELS) {
       const [creator, ...others] = channel.members.map((m) => staffIdByEmail(m.email));
       const inserted = await client.query(
-        `insert into channel (id, name, description, visibility, created_by)
-         values ($1, $2, $3, $4, $5) on conflict (id) do nothing`,
-        [channel.id, channel.name, channel.description, channel.visibility, creator],
+        `insert into channel (id, name, description, visibility, is_communal, created_by)
+         values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing`,
+        [
+          channel.id,
+          channel.name,
+          channel.description,
+          channel.visibility,
+          channel.communal ?? false,
+          creator,
+        ],
       );
       if (inserted.rowCount === 0) continue;
       await client.query(

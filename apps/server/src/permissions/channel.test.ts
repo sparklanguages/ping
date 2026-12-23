@@ -596,6 +596,80 @@ describe('canChangeChannelSettings', () => {
   });
 });
 
+// Communal and Local channels (#132): the one setting a company Admin changes directly.
+describe('canChangeChannelSettings, for Communal or Local', () => {
+  const outsider = {
+    visibility: 'public' as const,
+    isMember: false,
+    isChannelAdmin: false,
+    isArchived: false,
+  };
+  const channelAdmin = { ...outsider, isMember: true, isChannelAdmin: true };
+
+  it.each([
+    ['a Channel admin', member, channelAdmin],
+    ['a company Admin who isn’t in the Channel', admin, outsider],
+    ['a company Admin who is a plain member', admin, { ...outsider, isMember: true }],
+  ])('allows %s', (_name, actor, channel) => {
+    expect(canChangeChannelSettings(actor, channel, { publicKind: 'communal' })).toEqual(allow());
+    expect(canChangeChannelSettings(actor, channel, { publicKind: 'local' })).toEqual(allow());
+  });
+
+  it.each([
+    ['a non-member', outsider],
+    ['a plain member', { ...outsider, isMember: true }],
+  ])('refuses %s, saying who can', (_name, channel) => {
+    expect(canChangeChannelSettings(member, channel, { publicKind: 'communal' })).toEqual(
+      deny({
+        kind: 'refused',
+        message: 'Only Channel admins and company Admins can make this Channel Communal or Local.',
+      }),
+    );
+  });
+
+  it.each([
+    ['name', { name: 'Ops' }],
+    ['description', { description: '' }],
+    ['resolve setting', { resolvePolicy: 'any_member' as const }],
+    ['visibility', { visibility: 'public' as const }],
+  ])('refuses a company Admin who changes the %s with it', (_name, other) => {
+    expect(canChangeChannelSettings(admin, outsider, { publicKind: 'communal', ...other })).toEqual(
+      deny({ kind: 'refused', message: 'Only Channel admins change this Channel’s settings.' }),
+    );
+  });
+
+  it('refuses it in a Private channel, even from its Channel admin', () => {
+    expect(
+      canChangeChannelSettings(
+        member,
+        { ...channelAdmin, visibility: 'private' },
+        { publicKind: 'local' },
+      ),
+    ).toEqual(
+      deny({ kind: 'refused', message: 'Only a Public channel can be Communal or Local.' }),
+    );
+  });
+
+  it('hides a Private channel from a company Admin who isn’t in it', () => {
+    expect(
+      canChangeChannelSettings(
+        admin,
+        { ...outsider, visibility: 'private' },
+        { publicKind: 'communal' },
+      ),
+    ).toEqual(deny({ kind: 'hidden' }));
+  });
+
+  it.each([
+    ['a Channel admin', member, channelAdmin],
+    ['a company Admin', admin, outsider],
+  ])('refuses %s in an Archived channel', (_name, actor, channel) => {
+    expect(
+      canChangeChannelSettings(actor, { ...channel, isArchived: true }, { publicKind: 'communal' }),
+    ).toMatchObject({ allow: false, reason: { kind: 'refused' } });
+  });
+});
+
 // Archive and unarchive (#43).
 describe.each([
   ['canArchiveChannel', canArchiveChannel, false],
@@ -679,6 +753,7 @@ describe('channelActions', () => {
     expect(channelActions(member, { ...access, isArchived: false })).toEqual({
       archive: true,
       unarchive: true,
+      setPublicKind: true,
     });
   });
 
@@ -686,12 +761,20 @@ describe('channelActions', () => {
     expect(channelActions(member, { ...access, isArchived: true })).toEqual({
       archive: false,
       unarchive: true,
+      setPublicKind: false,
     });
   });
 
   it('offers neither to a plain member', () => {
     expect(channelActions(member, { ...access, isChannelAdmin: false, isArchived: false })).toEqual(
-      { archive: false, unarchive: false },
+      { archive: false, unarchive: false, setPublicKind: false },
     );
+  });
+
+  it('offers Communal or Local to a company Admin on a Public channel, and never on a Private one', () => {
+    const outsider = { ...access, isMember: false, isChannelAdmin: false, isArchived: false };
+    expect(channelActions(admin, outsider).setPublicKind).toBe(true);
+    const privateChannelAdmin = { ...access, visibility: 'private' as const, isArchived: false };
+    expect(channelActions(admin, privateChannelAdmin).setPublicKind).toBe(false);
   });
 });

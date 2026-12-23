@@ -2,7 +2,13 @@
 // or the actor is a member of it. This is the same for everyone, Admins included. Seeing a
 // Channel is wider: it adds a Private channel with a Thread shared with the actor, and gives
 // none of its other Threads (ADR 0015).
-import type { ChannelMembers, ChannelView, ChannelVisibility } from '@ping/shared';
+import {
+  type ChannelMembers,
+  type ChannelView,
+  type ChannelVisibility,
+  ONLY_PUBLIC_HAS_KIND_MESSAGE,
+  type UpdateChannelBody,
+} from '@ping/shared';
 import type { Actor } from './actor';
 import { allow, type Decision, deny, requireAllowed } from './decision';
 
@@ -216,7 +222,7 @@ export type ChannelAdminTarget = {
   otherActiveChannelAdmins: number;
 };
 
-/** A company Admin's one power over a Public channel: its Channel admins. */
+/** A company Admin's powers over a Public channel: its Channel admins, and Communal or Local. */
 function actsAsCompanyAdmin(actor: Actor, channel: ChannelAccess): boolean {
   return actor.role === 'admin' && channel.visibility === 'public';
 }
@@ -288,18 +294,22 @@ export function canSetChannelAdmin(
 export const PRIVATE_STAYS_PRIVATE_MESSAGE =
   'A Private channel can’t be made Public. Its members wrote in it expecting privacy. Create a new Public channel instead.';
 
-/** A change to a Channel's settings: only a visibility change needs deciding on its own. */
-type SettingsChange = { visibility?: ChannelVisibility };
+/** Whether a change is to Communal or Local and nothing else. */
+function changesOnlyPublicKind({ publicKind, ...others }: UpdateChannelBody): boolean {
+  return publicKind !== undefined && Object.values(others).every((value) => value === undefined);
+}
 
 /**
  * Only Channel admins change a Channel's name, description, "Who can resolve threads?" and
  * visibility; company Admins get no exception (they make themselves Channel admin first).
- * Nothing changes in an Archived channel, and nobody makes a Private channel Public.
+ * They do make a Public channel Communal or Local directly, as long as nothing else changes
+ * with it (#132). Nothing changes in an Archived channel, nobody makes a Private channel
+ * Public, and a Private channel is neither Communal nor Local.
  */
 export function canChangeChannelSettings(
   actor: Actor,
   channel: MembershipAccess,
-  change: SettingsChange,
+  change: UpdateChannelBody,
 ): Decision {
   const read = canReadChannel(actor, channel);
   if (!read.allow) return read;
@@ -312,10 +322,20 @@ export function canChangeChannelSettings(
   if (channel.visibility === 'private' && change.visibility === 'public') {
     return deny({ kind: 'refused', message: PRIVATE_STAYS_PRIVATE_MESSAGE });
   }
-  if (!channel.isChannelAdmin) {
+  if (channel.visibility === 'private' && change.publicKind !== undefined) {
+    return deny({ kind: 'refused', message: ONLY_PUBLIC_HAS_KIND_MESSAGE });
+  }
+  if (channel.isChannelAdmin) return allow();
+  if (!changesOnlyPublicKind(change)) {
     return deny({
       kind: 'refused',
       message: 'Only Channel admins change this Channel’s settings.',
+    });
+  }
+  if (!actsAsCompanyAdmin(actor, channel)) {
+    return deny({
+      kind: 'refused',
+      message: 'Only Channel admins and company Admins can make this Channel Communal or Local.',
     });
   }
   return allow();
@@ -324,7 +344,7 @@ export function canChangeChannelSettings(
 export function requireCanChangeChannelSettings(
   actor: Actor,
   channel: MembershipAccess,
-  change: SettingsChange,
+  change: UpdateChannelBody,
 ): void {
   requireAllowed(canChangeChannelSettings(actor, channel, change));
 }
@@ -370,13 +390,15 @@ export function canUnarchiveChannel(actor: Actor, channel: MembershipAccess): De
 }
 
 /**
- * Which Channel bar controls the actor gets, so the SPA hides the ones the server would
+ * Which Channel controls the actor gets, so the SPA hides the ones the server would
  * refuse. The server still decides each request.
  */
 export function channelActions(actor: Actor, channel: MembershipAccess): ChannelView['can'] {
   return {
     archive: canArchiveChannel(actor, channel).allow,
     unarchive: canUnarchiveChannel(actor, channel).allow,
+    // The answer is the same for either kind.
+    setPublicKind: canChangeChannelSettings(actor, channel, { publicKind: 'local' }).allow,
   };
 }
 

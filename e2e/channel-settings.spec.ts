@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { SEED, signIn, useOwnClientIp } from './support';
+import { SEED, signedInAs, signIn, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
@@ -139,4 +139,123 @@ test('a Channel admin edits the settings, and archives (leaving the sidebar), un
   await expect(dialog).toHaveCount(0);
   await expect(bar.getByText(/^Archived: you can read it/)).toHaveCount(0);
   if (withSidebar) await expect(sidebarLink).toBeVisible();
+});
+
+// Marta is a company Admin and never joins the Channel, so it's the only setting she changes.
+test('a company Admin makes a Channel they aren’t in Communal, and can change nothing else', async ({
+  page,
+  browser,
+}) => {
+  const name = `Class ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'pablo.serra@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(name);
+  // Choosing Private drops the choice; going back to Public starts it at Local again.
+  await create.getByRole('radio', { name: /^Communal/ }).check();
+  await create.getByRole('radio', { name: /^Private/ }).check();
+  await expect(create.getByRole('radio', { name: /^Communal/ })).toHaveCount(0);
+  await create.getByRole('radio', { name: /^Public/ }).check();
+  await expect(create.getByRole('radio', { name: /^Local/ })).toBeChecked();
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Channel' }).getByRole('heading', { name }),
+  ).toBeVisible();
+
+  const marta = await signedInAs(browser, 'marta.ruiz@example.com');
+  await marta.goto(page.url());
+  let dialog = await openSettings(marta);
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Make Private…' })).toHaveCount(0);
+  await expect(dialog.getByRole('radio')).toHaveCount(2);
+  await dialog.getByRole('radio', { name: /^Communal/ }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await marta.goto('/browse');
+  await expect(
+    marta.getByRole('list', { name: 'Communal channels' }).getByRole('link', { name }),
+  ).toBeVisible();
+
+  // Its Channel admin turns it back, among the other settings.
+  await page.reload();
+  dialog = await openSettings(page);
+  await expect(dialog.getByRole('radio', { name: /^Communal/ })).toBeChecked();
+  await dialog.getByRole('radio', { name: /^Local/ }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto('/browse?list=local');
+  await expect(
+    page.getByRole('list', { name: 'Local channels' }).getByRole('link', { name }),
+  ).toBeVisible();
+  await marta.context().close();
+});
+
+test('settings left open while the Channel turns Private still save, without Communal or Local', async ({
+  page,
+  context,
+}) => {
+  const name = `Exams ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'pablo.serra@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(name);
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  const dialog = await openSettings(page);
+  await dialog.getByLabel('Description').fill('Dates and rooms.');
+  await dialog.getByRole('radio', { name: /^Communal/ }).check();
+
+  // The same Channel, turned Private from another tab.
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await (await openSettings(other)).getByRole('button', { name: 'Make Private…' }).click();
+  await other.getByRole('button', { name: 'Make Private', exact: true }).click();
+  await expect(other.getByRole('dialog')).toHaveCount(0);
+
+  await expect(dialog.getByRole('radio', { name: /^Communal/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect((await openSettings(page)).getByLabel('Description')).toHaveValue(
+    'Dates and rooms.',
+  );
+});
+
+// Marta is a company Admin, so losing the Channel admin role leaves her Communal or Local.
+test('a company Admin who loses the Channel admin role while editing is told the edits weren’t saved', async ({
+  page,
+}) => {
+  const name = `Rota ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'marta.ruiz@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(name);
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  const dialog = await openSettings(page);
+  await dialog.getByLabel('Description').fill('Who covers when.');
+
+  // Pablo becomes its Channel admin, then Marta stops being one, both outside this dialog.
+  const channelApi = `/api${new URL(page.url()).pathname}`;
+  const candidates: { staffId: string; name: string }[] = await (
+    await page.request.get(`${channelApi}/member-candidates`)
+  ).json();
+  const pablo = candidates.find((person) => person.name === 'Pablo Serra')?.staffId;
+  const { actorStaffId: marta }: { actorStaffId: string } = await (
+    await page.request.get(`${channelApi}/members`)
+  ).json();
+  const members = `${channelApi}/members`;
+  for (const res of [
+    await page.request.post(members, { data: { staffId: pablo } }),
+    await page.request.patch(`${members}/${pablo}`, { data: { isChannelAdmin: true } }),
+    await page.request.patch(`${members}/${marta}`, { data: { isChannelAdmin: false } }),
+  ]) {
+    expect(res.ok()).toBe(true);
+  }
+
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText(/your changes to the other settings weren’t saved/)).toBeVisible();
+
+  // Communal or Local is still hers to change.
+  await dialog.getByRole('radio', { name: /^Communal/ }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
 });

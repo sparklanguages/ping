@@ -2,7 +2,13 @@
 // URL. Params and search params are validated with the zod schemas in packages/shared; a
 // path that fails them is not found. The server answers every non-API path with
 // index.html, so a deep link loads the app and lands here.
-import { channelParams, searchRouteSearch, threadParams, threadRouteSearch } from '@ping/shared';
+import {
+  browseRouteSearch,
+  channelParams,
+  searchRouteSearch,
+  threadParams,
+  threadRouteSearch,
+} from '@ping/shared';
 import {
   createRootRoute,
   createRoute,
@@ -130,10 +136,12 @@ function ChannelMembersRoute() {
   return <ChannelPage key={channelId} channelId={channelId} tab="members" />;
 }
 
-// Browse channels: every Public channel, to join. Accepting an invite lands here.
+// Browse channels: the Public channels to join, Communal ones first. The list on show lives in
+// the URL, so Back returns to the one before. Accepting an invite lands here.
 const browseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/browse',
+  validateSearch: (raw: Record<string, unknown>) => browseRouteSearch.parse(raw),
   component: BrowseChannelsPage,
 });
 

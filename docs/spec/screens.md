@@ -26,13 +26,22 @@ Dark, on the left, from top to bottom:
 
 Rules:
 
-- The sidebar lists only Channels you're a member of, and never an Archived channel. Public channels you haven't joined are reached through search or Browse channels, which lists every Public channel with a Join button. This keeps the sidebar usable with hundreds of Channels.
+- The sidebar lists only Channels you're a member of, and never an Archived channel. Public channels you haven't joined are reached through search or [Browse channels](#browse-channels). This keeps the sidebar usable with hundreds of Channels.
 - Archiving a Channel takes it out of every member's sidebar at once, from their Sections and the default Channels section. It's still reached through search, Pings, Saved or a link. Unarchiving puts it back in the Section it was in.
 - A Channel with Pings shows in bold with a count.
 - A Private channel shows a lock icon.
 - Sections are personal: you create, name, reorder and collapse your own, and nobody else sees them. A collapsed Section still shows any of its Channels that have Pings.
 - Channels move between Sections by drag and drop in the sidebar. Channels you haven't placed, including ones you've just joined, sit in the default Channels section.
 - The Staff member can drag the sidebar's right edge to make it wider or narrower (200 to 420px), or focus the edge and use the arrow keys. The width is kept in this browser.
+
+### Browse channels
+
+`/browse`, opened from the sidebar. A new Staff member lands here after accepting an invite.
+
+- It lists the **Communal channels** by name, each with its member count, its description and a **Join** button, or "Joined". Clicking the name opens the Channel. A line under the title says what the list is.
+- **See local channels** swaps the list for the **Local channels**, rather than adding one below. The choice is in the URL (`/browse?list=local`), so Back returns to the Communal channels. **See communal channels** does too, for someone who opened the Local list from a link.
+- Archived and Private channels are in neither list.
+- With no Communal channels, it says so and points to See local channels. With no Local channels, it says so and points to Create channel.
 
 ### Channel view
 
@@ -46,7 +55,7 @@ The Channel bar has:
 
 A Staff member viewing a Public channel they haven't joined sees **+ New Thread** and then a secondary **Join** button, before Settings. On a phone the three have a row of their own, which + New Thread fills. Join goes once they've joined.
 
-**Settings** opens the Channel settings dialog for everyone who can read the Channel. Clicking the Channel's name opens the same dialog, as a shortcut: the name looks the same at rest and underlines on hover and focus. The Channel name in the Thread header doesn't open it. The dialog shows the name, the description, "Who can resolve threads?" and the visibility. Channel admins change them there; everyone else, and everyone in an Archived channel, reads them only. A bottom section holds Archive or Unarchive, for whoever may, and Leave, for members. Archive and Leave ask first; Unarchive happens at once. Channel admins manage members from the Members tab.
+**Settings** opens the Channel settings dialog for everyone who can read the Channel. Clicking the Channel's name opens the same dialog, as a shortcut: the name looks the same at rest and underlines on hover and focus. The Channel name in the Thread header doesn't open it. The dialog shows the name, the description, "Who can resolve threads?", the visibility and, for a Public channel, "Communal or Local?". Channel admins change them there. A company Admin who isn't a Channel admin of a Public channel changes only Communal or Local, and reads the rest. Everyone else, and everyone in an Archived channel, reads them only. A bottom section holds Archive or Unarchive, for whoever may, and Leave, for members. Archive and Leave ask first; Unarchive happens at once. Channel admins manage members from the Members tab.
 
 Each **Thread row** is a white card (flat on the feed once Resolved) showing:
 
@@ -188,7 +197,7 @@ Source: the [plan review](README.md#changes-from-the-plan-review).
 - **Sign-in**, **forgot password** and **set password** (from an invite or reset link) pages.
 - **One-time password step** ([#129](https://github.com/sparklanguages/ping/issues/129)), after a correct password when `SIGN_IN_CODES` is on, and after setting a password from an invite: "Check your email", one input (`autocomplete="one-time-code"`, numeric keyboard, pasted spaces stripped) that submits itself once 6 digits are in, **Trust this device for 30 days** (ticked), **Send a new one-time password** with its countdown, and **Use a different account** back to the password. It never shows the email address. A wrong, expired or used-up One-time password and a locked account each say what to do; an expired sign-in, or the last send for it, goes back to the password and says why. From an invite, that means the sign-in page, which shows the same message once (the invite page passes a fixed key, `?restart=timed-out` or `?restart=send-limit`, and the sign-in page removes it).
 - **Accepting an invite** lands the new Staff member on **Browse channels**.
-- **Create channel:** name, description and visibility.
+- **Create channel:** name, description, visibility and, for a Public channel, Communal or Local, starting at Local.
 - **Changing your email** sends a link to the new address, and the change takes effect when you open it. A link an Admin asked for opens the same page.
 - **Leaving as the last active Channel admin** is stopped with an explanation (see [product.md](product.md#members-and-channel-admins)).
 - **Deleting a Thread that has other people's Thread Responses** asks for confirmation and says how many Thread Responses will be deleted.

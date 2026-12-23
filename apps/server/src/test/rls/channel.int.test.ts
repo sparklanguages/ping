@@ -253,6 +253,7 @@ describe('channel UPDATE', () => {
     ['visibility', `visibility = 'private'`],
     ['created_by', 'created_by = created_by'],
     ['archived_at', 'archived_at = now()'],
+    ['is_communal', 'is_communal = true'],
   ])('refuses %s, even from the Channel admin', async (_column, set) => {
     const channelAdmin = await createStaffMember();
     const channel = await insertChannel({
@@ -643,6 +644,14 @@ describe('create_channel', () => {
       `select public.create_channel('Ops', 'Daily operations', $1) as id`,
       [visibility],
     );
+  const createWithKind = (query: Query, visibility: 'public' | 'private', communal: boolean) =>
+    query<{ id: string | null }>(
+      `select public.create_channel('Ops', 'Daily operations', $1, $2) as id`,
+      [visibility, communal],
+    );
+  const isCommunal = async (query: Query, id: string | null | undefined) =>
+    (await query<{ is_communal: boolean }>('select is_communal from channel where id = $1', [id]))
+      .rows[0]?.is_communal;
 
   it('creates a Private channel with the acting Staff member as its Channel admin', async () => {
     const member = await createStaffMember();
@@ -662,12 +671,52 @@ describe('create_channel', () => {
     });
   });
 
+  // The previous release calls it with three arguments, so both forms stay (expand/contract).
+  it('creates a Local channel when it isn’t told which', async () => {
+    const member = await createStaffMember();
+    await asPingApp(member.id, async (query) => {
+      const id = (await create(query, 'public')).rows[0]?.id;
+      expect(await isCommunal(query, id)).toBe(false);
+    });
+  });
+
+  it.each([true, false])('creates a Public channel with is_communal %s', async (communal) => {
+    const member = await createStaffMember();
+    await asPingApp(member.id, async (query) => {
+      const id = (await createWithKind(query, 'public', communal)).rows[0]?.id;
+      expect(await isCommunal(query, id)).toBe(communal);
+      const members = await query(
+        'select staff_id, is_channel_admin from channel_member where channel_id = $1',
+        [id],
+      );
+      expect(members.rows).toEqual([{ staff_id: member.id, is_channel_admin: true }]);
+    });
+  });
+
+  it('refuses a Communal Private channel: a Private channel is neither', async () => {
+    const member = await createStaffMember();
+    await asPingApp(member.id, async (query) => {
+      await expect(createWithKind(query, 'private', true)).rejects.toThrow(
+        /channel_communal_is_public/,
+      );
+    });
+  });
+
+  it('does nothing with is_communal either, unless app.staff_id is an active Staff member', async () => {
+    const deactivated = await createStaffMember({ deactivated: true });
+    for (const staffId of [null, deactivated.id, randomUUID()]) {
+      await asPingApp(staffId, async (query) => {
+        expect((await createWithKind(query, 'public', true)).rows[0]?.id).toBeNull();
+      });
+    }
+  });
+
   it('cannot be steered to another Staff member: it takes no Staff member argument', async () => {
     const member = await createStaffMember();
     const other = await createStaffMember();
     await asPingApp(member.id, async (query) => {
       await expect(
-        query(`select public.create_channel('Ops', '', 'public', $1)`, [other.id]),
+        query(`select public.create_channel('Ops', '', 'public', $1::uuid)`, [other.id]),
       ).rejects.toThrow(/does not exist/);
     });
   });

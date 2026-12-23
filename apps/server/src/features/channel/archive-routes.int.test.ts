@@ -275,7 +275,11 @@ describe('PUT and DELETE /api/channels/:channelId/archived', () => {
     const admin = await createStaffMember({ role: 'admin' });
     const res = await (await as(admin))(archivedPath(channel.id), { method: 'PUT' });
     expect(res.status).toBe(200);
-    expect(((await res.json()) as ChannelView).can).toEqual({ archive: false, unarchive: true });
+    expect(((await res.json()) as ChannelView).can).toEqual({
+      archive: false,
+      unarchive: true,
+      setPublicKind: false,
+    });
   });
 
   it('says why a plain member can’t archive', async () => {

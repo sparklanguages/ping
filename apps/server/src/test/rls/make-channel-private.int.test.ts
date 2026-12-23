@@ -56,6 +56,21 @@ describe('make_channel_private', () => {
     });
   });
 
+  it('stops a Communal channel being Communal: a Private channel is neither', async () => {
+    const channelAdmin = await createStaffMember();
+    const channel = await insertChannel({
+      communal: true,
+      members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+    });
+    await asPingApp(channelAdmin.id, async (query) => {
+      expect(await makePrivate(query, channel.id)).not.toBeNull();
+      const row = await query('select visibility, is_communal from channel where id = $1', [
+        channel.id,
+      ]);
+      expect(row.rows).toEqual([{ visibility: 'private', is_communal: false }]);
+    });
+  });
+
   it('Pings every other active member, but not the actor or anyone Deactivated', async () => {
     const channelAdmin = await createStaffMember();
     const member = await createStaffMember();

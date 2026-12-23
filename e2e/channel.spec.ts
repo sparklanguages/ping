@@ -186,3 +186,30 @@ test('a mistake the server finds is shown on its field, and clears when fixed', 
     page.getByRole('region', { name: 'Channel' }).getByRole('heading', { name: fixed }),
   ).toBeVisible();
 });
+
+// Communal and Local channels (#132). "Teaching" is seeded Local and "Front desk" Communal.
+test('Browse channels lists the Communal channels, and See local channels swaps to the Local ones', async ({
+  page,
+}) => {
+  await signIn(page, 'pablo.serra@example.com');
+  await page.goto('/browse');
+  const communal = page.getByRole('list', { name: 'Communal channels' });
+  const local = page.getByRole('list', { name: 'Local channels' });
+  await expect(communal.getByRole('link', { name: 'Front desk' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Teaching', exact: true })).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'See local channels' }).click();
+  await expect(page).toHaveURL('/browse?list=local');
+  await expect(local.getByRole('link', { name: 'Teaching', exact: true })).toBeVisible();
+  await expect(local.getByRole('button', { name: 'Join Teaching' })).toBeVisible();
+  await expect(communal).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL('/browse');
+  await expect(communal.getByRole('link', { name: 'Front desk' })).toBeVisible();
+
+  // Opened straight from a link there's no Back, so the list has its own way across.
+  await page.goto('/browse?list=local');
+  await page.getByRole('link', { name: 'See communal channels' }).click();
+  await expect(communal.getByRole('link', { name: 'Front desk' })).toBeVisible();
+});

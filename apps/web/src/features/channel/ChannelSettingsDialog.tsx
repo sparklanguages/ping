@@ -2,6 +2,7 @@ import {
   CHANNEL_DESCRIPTION_MAX,
   CHANNEL_NAME_MAX,
   type ChannelView,
+  type PublicKind,
   type ResolvePolicy,
   type UpdateChannelBody,
   updateChannelBody,
@@ -21,22 +22,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from '#/components/ui/dialog';
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-  FieldTitle,
-} from '#/components/ui/field';
-import { RadioGroupItem } from '#/components/ui/radio-group';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { useArchiveChannel, useLeaveChannel, useUnarchiveChannel, useUpdateChannel } from './api';
+import { ChoiceCard } from './ChoiceCard';
+import { PUBLIC_KIND, PUBLIC_KIND_LEGEND, PublicKindChoices } from './PublicKindChoices';
 
 type Props = { channel: ChannelView; onClose(): void };
 
 /** Which dialog shows: the settings, or one of the confirmations that replace them. */
 type Step = 'settings' | 'make-private' | 'archive' | 'leave';
+
+/** The settings only a Channel admin changes in this form. */
+const CHANNEL_ADMIN_FIELDS = ['name', 'description', 'resolvePolicy'] as const;
+
+const EDITS_LOST_MESSAGE =
+  'You’re no longer a Channel admin here, so your changes to the other settings weren’t saved.';
 
 const RESOLVE_CHOICES: Record<ResolvePolicy, { title: string; hint: string }> = {
   any_member: {
@@ -51,8 +52,9 @@ const RESOLVE_CHOICES: Record<ResolvePolicy, { title: string; hint: string }> = 
 
 /**
  * Channel settings (product.md › Channels), for everyone who can read the Channel: name,
- * description, "Who can resolve threads?" and visibility. Its Channel admins change them
- * and can turn a Public channel Private, which offers no way back; everyone else, and
+ * description, "Who can resolve threads?", visibility and, for a Public channel, Communal or
+ * Local. Its Channel admins change them and can turn a Public channel Private, which offers no
+ * way back. A company Admin who isn't one changes only Communal or Local. Everyone else, and
  * everyone in an Archived channel, only reads them. Below sit Archive or Unarchive, for
  * whoever may, and Leave, for members.
  */
@@ -63,8 +65,9 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
   // and remount them, losing the close on success.
   const unarchive = useUnarchiveChannel(channel.id);
   // Settings don't change in an Archived channel, nor while it's being unarchived.
-  const editable =
-    channel.isChannelAdmin && !channel.isArchived && !unarchive.isPending && !unarchive.isSuccess;
+  const changeable = !channel.isArchived && !unarchive.isPending && !unarchive.isSuccess;
+  const editable = channel.isChannelAdmin && changeable;
+  const canSetPublicKind = channel.can.setPublicKind && changeable;
 
   // Kept while a confirmation shows, so Back returns to the same edits.
   const update = useUpdateChannel(channel.id);
@@ -74,6 +77,7 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
     name: channel.name,
     description: channel.description,
     resolvePolicy: channel.resolvePolicy,
+    publicKind: channel.publicKind ?? undefined,
   };
   const form = useAppForm({
     formId: 'channel-settings',
@@ -83,7 +87,26 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
     onSubmit: async ({ value, formApi }) => {
       setFormError(null);
       try {
-        await update.mutateAsync(updateChannelBody.parse(value));
+        // Communal or Local goes only once touched, so saving never undoes someone else's newer
+        // choice, and only while it shows, in case the Channel has turned Private since.
+        const { publicKind, ...others } = value;
+        const touched = canSetPublicKind && formApi.getFieldMeta('publicKind')?.isDirty;
+        const newKind = touched ? publicKind : undefined;
+        // Someone removed their Channel admin role while they were editing. Say so rather than
+        // close as if it had saved, and drop those edits so saving again works.
+        if (!editable) {
+          const lost = CHANNEL_ADMIN_FIELDS.filter((name) => formApi.getFieldMeta(name)?.isDirty);
+          if (lost.length > 0) {
+            for (const name of lost) formApi.resetField(name);
+            setFormError(EDITS_LOST_MESSAGE);
+            return;
+          }
+        }
+        // A company Admin who isn't Channel admin may send nothing else, so untouched there's
+        // nothing to save.
+        if (!editable && !newKind) return onClose();
+        const change = editable ? { ...others, publicKind: newKind } : { publicKind: newKind };
+        await update.mutateAsync(updateChannelBody.parse(change));
         onClose();
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
@@ -102,6 +125,21 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
     return <LeaveDialog channel={channel} onDone={onClose} onBack={back} />;
   }
 
+  const publicKindField = (
+    <form.AppField name="publicKind">
+      {(field) => (
+        <field.RadioGroupField legend={PUBLIC_KIND_LEGEND}>
+          <PublicKindChoices />
+        </field.RadioGroupField>
+      )}
+    </form.AppField>
+  );
+  const saveOrCancel = (
+    <DialogFooter>
+      <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+      <form.SubmitButton pending="Saving…">Save</form.SubmitButton>
+    </DialogFooter>
+  );
   const actions = (
     <ChannelActions channel={channel} unarchive={unarchive} onDone={onClose} onConfirm={setStep} />
   );
@@ -112,7 +150,8 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
         if (!open) onClose();
       }}
     >
-      <DialogContent>
+      {/* Taller than a phone, so it scrolls. */}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         {editable ? (
           <form.AppForm>
             <form.Form className="grid gap-5">
@@ -136,8 +175,11 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
               <form.AppField name="resolvePolicy">
                 {(field) => (
                   <field.RadioGroupField legend="Who can resolve threads?">
-                    <ResolveChoice value="any_member" />
-                    <ResolveChoice value="author_and_channel_admins" />
+                    <ChoiceCard value="any_member" {...RESOLVE_CHOICES.any_member} />
+                    <ChoiceCard
+                      value="author_and_channel_admins"
+                      {...RESOLVE_CHOICES.author_and_channel_admins}
+                    />
                   </field.RadioGroupField>
                 )}
               </form.AppField>
@@ -149,12 +191,27 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
                   </Button>
                 ) : null}
               </VisibilitySection>
+              {canSetPublicKind ? publicKindField : null}
               {formError ? <FormError>{formError}</FormError> : null}
               {actions}
-              <DialogFooter>
-                <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-                <form.SubmitButton pending="Saving…">Save</form.SubmitButton>
-              </DialogFooter>
+              {saveOrCancel}
+            </form.Form>
+          </form.AppForm>
+        ) : canSetPublicKind ? (
+          <form.AppForm>
+            <form.Form className="grid gap-5">
+              <DialogHeader>
+                <DialogTitle>Channel settings</DialogTitle>
+                <DialogDescription>
+                  As an Admin you can make it Communal or Local. Only its Channel admins can change
+                  the rest.
+                </DialogDescription>
+              </DialogHeader>
+              <ReadOnlySettings channel={channel} />
+              {publicKindField}
+              {formError ? <FormError>{formError}</FormError> : null}
+              {actions}
+              {saveOrCancel}
             </form.Form>
           </form.AppForm>
         ) : (
@@ -169,7 +226,9 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
                 <DialogDescription>Only its Channel admins can change these.</DialogDescription>
               )}
             </DialogHeader>
-            <ReadOnlySettings channel={channel} />
+            <ReadOnlySettings channel={channel}>
+              {channel.publicKind ? <ReadOnlyPublicKind publicKind={channel.publicKind} /> : null}
+            </ReadOnlySettings>
             {actions}
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
@@ -181,8 +240,22 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
   );
 }
 
-/** The settings as text, for anyone who can't change them. */
-function ReadOnlySettings({ channel }: { channel: ChannelView }) {
+/** Communal or Local as text, the last row of the read-only settings. */
+function ReadOnlyPublicKind({ publicKind }: { publicKind: PublicKind }) {
+  const { title, hint } = PUBLIC_KIND[publicKind];
+  return (
+    <div className="grid gap-1">
+      <dt className="font-semibold">{PUBLIC_KIND_LEGEND}</dt>
+      <dd>
+        {title}
+        <span className="block text-muted-foreground">{hint}</span>
+      </dd>
+    </div>
+  );
+}
+
+/** The settings as text, for anyone who can't change them. Its children are further rows. */
+function ReadOnlySettings({ channel, children }: { channel: ChannelView; children?: ReactNode }) {
   const resolve = RESOLVE_CHOICES[channel.resolvePolicy];
   return (
     <dl className="grid gap-4 text-sm">
@@ -207,6 +280,7 @@ function ReadOnlySettings({ channel }: { channel: ChannelView }) {
         <dt className="font-semibold">Visibility</dt>
         <dd className="text-muted-foreground">{visibilityNote(channel)}</dd>
       </div>
+      {children}
     </dl>
   );
 }
@@ -229,22 +303,6 @@ function VisibilitySection({ channel, children }: { channel: ChannelView; childr
         {children}
       </div>
     </section>
-  );
-}
-
-/** One "Who can resolve threads?" option as a card: the radio, its name and what it means. */
-function ResolveChoice({ value }: { value: ResolvePolicy }) {
-  const { title, hint } = RESOLVE_CHOICES[value];
-  return (
-    <FieldLabel>
-      <Field orientation="horizontal">
-        <RadioGroupItem value={value} />
-        <FieldContent>
-          <FieldTitle>{title}</FieldTitle>
-          <FieldDescription>{hint}</FieldDescription>
-        </FieldContent>
-      </Field>
-    </FieldLabel>
   );
 }
 

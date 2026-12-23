@@ -10,6 +10,21 @@ const channelVisibility = z.enum(['public', 'private'], { error: 'Choose Public 
 export type ChannelVisibility = z.infer<typeof channelVisibility>;
 
 /**
+ * The two kinds of Public channel: Communal ones are listed on Browse channels, Local ones a
+ * step further away. It never changes who can read a Channel. A Private channel is neither.
+ */
+const publicKind = z.enum(['communal', 'local'], { error: 'Choose Communal or Local.' });
+export type PublicKind = z.infer<typeof publicKind>;
+
+/** Why a Private channel can't be made Communal or Local, by anyone. */
+export const ONLY_PUBLIC_HAS_KIND_MESSAGE = 'Only a Public channel can be Communal or Local.';
+const NOT_PUBLIC_KIND = { path: ['publicKind'], message: ONLY_PUBLIC_HAS_KIND_MESSAGE };
+
+/** No Private channel is Communal or Local. */
+const kindFitsVisibility = (body: { visibility?: ChannelVisibility; publicKind?: PublicKind }) =>
+  body.visibility !== 'private' || body.publicKind === undefined;
+
+/**
  * "Who can resolve threads?": any Channel member (the default), or only the Thread's
  * author and Channel admins. The same rule decides who can reopen.
  */
@@ -32,12 +47,15 @@ const channelDescription = z
     `Keep the description to ${CHANNEL_DESCRIPTION_MAX} characters or fewer.`,
   );
 
-/** POST /api/channels. */
-export const createChannelBody = z.object({
-  name: channelName,
-  description: channelDescription.default(''),
-  visibility: channelVisibility,
-});
+/** POST /api/channels. A Public channel is Local unless `publicKind` says Communal. */
+export const createChannelBody = z
+  .object({
+    name: channelName,
+    description: channelDescription.default(''),
+    visibility: channelVisibility,
+    publicKind: publicKind.optional(),
+  })
+  .refine(kindFitsVisibility, NOT_PUBLIC_KIND);
 export type CreateChannelBody = z.input<typeof createChannelBody>;
 
 /**
@@ -51,11 +69,26 @@ export const updateChannelBody = z
     description: channelDescription.optional(),
     resolvePolicy: resolvePolicy.optional(),
     visibility: channelVisibility.optional(),
+    publicKind: publicKind.optional(),
   })
+  .refine(kindFitsVisibility, NOT_PUBLIC_KIND)
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     message: 'Change at least one setting.',
   });
 export type UpdateChannelBody = z.input<typeof updateChannelBody>;
+
+/** The lists on Browse channels, each shown on its own. */
+const browseList = z.enum(['communal', 'local'], { error: 'Choose Communal or Local channels.' });
+export type BrowseList = z.infer<typeof browseList>;
+
+/**
+ * GET /api/channels/browse. No list answers every Public channel: the web app always names one,
+ * but tabs opened before Communal and Local existed don't.
+ */
+export const browseChannelsQuery = z.object({ list: browseList.optional() });
+
+/** The SPA's /browse route. No list, or a garbled one, shows the Communal channels. */
+export const browseRouteSearch = z.object({ list: browseList.optional().catch(undefined) });
 
 /** Routes under /api/channels/:channelId, and the SPA's Channel route. */
 export const channelParams = z.object({
@@ -105,16 +138,18 @@ export type ChannelView = {
   name: string;
   description: string;
   visibility: ChannelVisibility;
+  /** Null for a Private channel, which is neither. */
+  publicKind: PublicKind | null;
   resolvePolicy: ResolvePolicy;
   memberCount: number;
   isMember: boolean;
   isChannelAdmin: boolean;
   isArchived: boolean;
   /**
-   * Which Channel bar controls the viewer gets, decided by the server so the SPA only hides
+   * Which Channel controls the viewer gets, decided by the server so the SPA only hides
    * what it would refuse. Unarchiving one that isn't Archived changes nothing.
    */
-  can: { archive: boolean; unarchive: boolean };
+  can: { archive: boolean; unarchive: boolean; setPublicKind: boolean };
 };
 
 /** A row in the sidebar's Channels section: a Channel the Staff member is a member of. */
