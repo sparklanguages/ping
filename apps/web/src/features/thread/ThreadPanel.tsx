@@ -196,7 +196,7 @@ function ThreadContent({
           {thread.data && viewer ? (
             <SharedWith
               thread={thread.data}
-              isPrivate={channel?.visibility === 'private'}
+              channel={channel}
               viewerId={viewer.id}
               triggerRef={shareTrigger}
               focusAfter={header}

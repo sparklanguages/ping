@@ -99,7 +99,7 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 - A Channel always has at least one active Channel admin.
 - Anyone can leave a Channel, except its last active Channel admin. Ping stops them and says another member must be made Channel admin first. If they're the only member, it tells them to archive the Channel, or to add someone and make that person Channel admin.
 - Automatic promotion happens only when a Staff member is Deactivated, never when someone leaves.
-- Someone who leaves a Private channel loses access until they are added back.
+- Someone who leaves a Private channel loses access until they are added back, except to a Thread that was [shared with them](#shared-threads) before they joined.
 
 ### What company Admins can do to a Channel
 

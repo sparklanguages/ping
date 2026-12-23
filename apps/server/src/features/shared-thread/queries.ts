@@ -10,6 +10,7 @@ import {
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
+import { lockPingFanOut } from '../../db/lock-ping-fan-out';
 import { threadRowColumns, toThreadRow } from '../../db/thread-row';
 import {
   isSharedSql,
@@ -103,7 +104,11 @@ export async function removeShare(
     .where(and(eq(threadShare.threadId, where.threadId), eq(threadShare.staffId, staffId)))
     .returning({ staffId: threadShare.staffId });
   if (removed.length === 0) return false;
-  if (where.visibility === 'private') await cleanUpLostAccess(tx, where.channelId);
+  if (where.visibility === 'private') {
+    // Reacting takes no lock on the Thread, so one in progress could leave a Ping behind.
+    await lockPingFanOut(tx, where.threadId);
+    await cleanUpLostAccess(tx, where.channelId);
+  }
   await recordShareChange(tx, actor.staffId, 'thread_unshared', where, [staffId]);
   return true;
 }

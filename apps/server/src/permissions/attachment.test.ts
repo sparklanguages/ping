@@ -50,9 +50,9 @@ describe('canAddAttachment', () => {
   });
 
   it('allows someone a Private channel’s Thread is shared with: they can respond there', () => {
-    const guest = { visibility: 'private', isMember: false, hasSharedThread: true } as const;
-    expect(canAddAttachment(member, channel(guest))).toEqual(allow());
-    expect(canAddAttachment(member, channel({ ...guest, isArchived: true }))).toEqual(
+    const sharee = { visibility: 'private', isMember: false, hasSharedThread: true } as const;
+    expect(canAddAttachment(member, channel(sharee))).toEqual(allow());
+    expect(canAddAttachment(member, channel({ ...sharee, isArchived: true }))).toEqual(
       deny({ kind: 'hidden' }),
     );
   });
@@ -99,11 +99,11 @@ describe('canDownloadAttachment', () => {
   });
 
   it('goes by the Attachment’s own Thread in a Private channel, not another one shared there', () => {
-    const guest = { visibility: 'private', isMember: false, hasSharedThread: true } as const;
+    const sharee = { visibility: 'private', isMember: false, hasSharedThread: true } as const;
     expect(
-      canDownloadAttachment(member, attachedIn(channel({ ...guest, isShared: true }))),
+      canDownloadAttachment(member, attachedIn(channel({ ...sharee, isShared: true }))),
     ).toEqual(allow());
-    expect(canDownloadAttachment(admin, attachedIn(channel(guest)))).toEqual(
+    expect(canDownloadAttachment(admin, attachedIn(channel(sharee)))).toEqual(
       deny({ kind: 'hidden' }),
     );
   });
@@ -152,9 +152,9 @@ describe('canAttachInEdit', () => {
   });
 
   it('goes by the share in a Private channel, for company Admins too', () => {
-    const guest = channel({ visibility: 'private', isMember: false });
-    expect(canAttachInEdit(admin, guest, shared)).toEqual(allow());
-    expect(canAttachInEdit(admin, guest, notShared)).toEqual(deny({ kind: 'hidden' }));
+    const sharee = channel({ visibility: 'private', isMember: false });
+    expect(canAttachInEdit(admin, sharee, shared)).toEqual(allow());
+    expect(canAttachInEdit(admin, sharee, notShared)).toEqual(deny({ kind: 'hidden' }));
   });
 
   it('refuses everyone in an Archived channel', () => {
@@ -212,7 +212,7 @@ describe('canRemoveAttachment', () => {
 });
 
 describe('canRemoveAttachment through a share in a Private channel', () => {
-  const guest = {
+  const sharee = {
     channel: {
       ...channel({ visibility: 'private', isMember: false, isShared: true }),
       isChannelAdmin: false,
@@ -220,11 +220,11 @@ describe('canRemoveAttachment through a share in a Private channel', () => {
   };
 
   it('allows its uploader', () => {
-    expect(canRemoveAttachment(member, { ...guest, uploaderId: member.staffId })).toEqual(allow());
+    expect(canRemoveAttachment(member, { ...sharee, uploaderId: member.staffId })).toEqual(allow());
   });
 
   it('refuses anyone else, a company Admin included', () => {
-    expect(canRemoveAttachment(admin, { ...guest, uploaderId: member.staffId })).toMatchObject({
+    expect(canRemoveAttachment(admin, { ...sharee, uploaderId: member.staffId })).toMatchObject({
       allow: false,
       reason: { kind: 'refused' },
     });

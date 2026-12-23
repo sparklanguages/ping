@@ -120,7 +120,7 @@ export function MentionPicker({ id, picking }: { id: string; picking: Picking })
     >
       {picking.items.length === 0 ? (
         <p className="px-2 py-1.5 text-sm text-muted-foreground">
-          No one by that name can read this Thread.
+          No active Staff member by that name.
         </p>
       ) : (
         picking.items.map((item, index) => (
@@ -135,9 +135,12 @@ export function MentionPicker({ id, picking }: { id: string; picking: Picking })
             // Keep focus, and the typed @, in the editor while clicking.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => picking.choose(item)}
-            className="cursor-pointer truncate rounded-md px-2 py-1.5 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground"
+            className="flex cursor-pointer items-baseline gap-2 rounded-md px-2 py-1.5 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground"
           >
-            {item.name}
+            <span className="truncate">{item.name}</span>
+            {item.isMember ? null : (
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">Not in Channel</span>
+            )}
           </div>
         ))
       )}

@@ -278,9 +278,9 @@ const memberPath = (ctx: RowContext) =>
   `/api/channels/${ctx.channel?.id}/members/${ctx.target?.id}`;
 
 /** The active standard actors who aren't in the row's Channel. */
-const GUESTS = ACTIVE_ACTORS.filter((actor) => !CHANNEL_ROLE[actor]);
+const SHAREES = ACTIVE_ACTORS.filter((actor) => !CHANNEL_ROLE[actor]);
 
-type GuestRequest = Pick<MatrixRow, 'route' | 'request' | 'response' | 'attachment' | 'target'> & {
+type ShareeRequest = Pick<MatrixRow, 'route' | 'request' | 'response' | 'attachment' | 'target'> & {
   what: string;
   /** What someone the Thread is shared with gets: a company Admin gets nothing more. */
   status: number;
@@ -291,8 +291,8 @@ const onThread = (
   path: string,
   what: string,
   status: number,
-  rest: Partial<GuestRequest> & { body?: (ctx: RowContext) => unknown } = {},
-): GuestRequest => {
+  rest: Partial<ShareeRequest> & { body?: (ctx: RowContext) => unknown } = {},
+): ShareeRequest => {
   const { body, ...fixtures } = rest;
   return {
     route: `${method} /api/channels/:channelId/threads/:threadId${path}`,
@@ -311,7 +311,7 @@ const onThread = (
 };
 
 /** Every request about one Thread, on a Thread and a Thread Response by someone else. */
-const GUEST_REQUESTS: GuestRequest[] = [
+const SHAREE_REQUESTS: ShareeRequest[] = [
   onThread('GET', '', 'read it', 200),
   onThread('PATCH', '', 'edit it', 403, {
     body: () => ({ title: 'Mine now', body: doc('Mine now.') }),
@@ -354,7 +354,7 @@ const GUEST_REQUESTS: GuestRequest[] = [
     request: (ctx) => ({ path: `/api/attachments/${ctx.attachment?.id}` }),
   },
   ...(['onThread', 'ownOnThread'] as const).map(
-    (attachment): GuestRequest => ({
+    (attachment): ShareeRequest => ({
       route: 'DELETE /api/attachments/:attachmentId',
       what: `remove ${attachment === 'onThread' ? 'someone else’s' : 'their own'} Attachment on it`,
       status: attachment === 'onThread' ? 403 : 204,
@@ -369,8 +369,8 @@ const outcome = (status: number): MatrixRow['expect'] =>
     ? { allow: false, status }
     : { allow: true, status };
 
-const guestRows = (): MatrixRow[] =>
-  GUEST_REQUESTS.flatMap(({ what, status, ...request }) =>
+const shareeRows = (): MatrixRow[] =>
+  SHAREE_REQUESTS.flatMap(({ what, status, ...request }) =>
     (
       [
         ['a Private channel’s Thread shared with them', 'private', true, status],
@@ -378,7 +378,7 @@ const guestRows = (): MatrixRow[] =>
         ['an Archived Private channel’s Thread shared with them', 'archivedPrivate', true, 404],
       ] as const
     ).flatMap(([where, channel, shared, expected]) =>
-      GUESTS.map(
+      SHAREES.map(
         (actor): MatrixRow => ({
           ...request,
           action: `${where}: ${what}`,
@@ -393,7 +393,7 @@ const guestRows = (): MatrixRow[] =>
   );
 
 /** Requests about the Channel, and what someone with a Thread of it shared with them gets. */
-const guestChannelRows = (): MatrixRow[] => {
+const shareeChannelRows = (): MatrixRow[] => {
   const at = (
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
@@ -430,7 +430,7 @@ const guestChannelRows = (): MatrixRow[] => {
     }),
   ].flatMap(({ method, path, what, status, body, form, ...fixtures }) =>
     (['private', 'archivedPrivate'] as const).flatMap((channel) =>
-      GUESTS.map(
+      SHAREES.map(
         (actor): MatrixRow => ({
           route: `${method} /api/channels/:channelId${path}`,
           action: `${channel === 'private' ? 'a' : 'an Archived'} Private channel with a Thread shared with them: ${what}`,
@@ -579,7 +579,7 @@ export const MATRIX: MatrixRow[] = [
 
   // Members and Channel admins. From "Channel members and Channel admins" (#37).
 
-  // The Members tab: anyone who can read the Channel.
+  // The Members tab: anyone who can see the Channel.
   ...CHANNEL_KINDS.flatMap((channel) =>
     rowsFor(
       {
@@ -1612,11 +1612,11 @@ export const MATRIX: MatrixRow[] = [
   // Everything on a Private channel's Thread, for the two actors who aren't in the Channel
   // (#221, ADR 0015): with the Thread shared with them, with only another of the Channel's
   // Threads shared with them, and with the Channel Archived. Outside the first, it's all hidden.
-  ...guestRows(),
+  ...shareeRows(),
 
   // What a Shared Thread gives of the Private channel itself: its name, members and lists, and
   // nothing that belongs to its members.
-  ...guestChannelRows(),
+  ...shareeChannelRows(),
 
   // The Shared Threads screen and its count: everyone lists their own.
   ...rowsFor(
@@ -1960,7 +1960,7 @@ export const MATRIX: MatrixRow[] = [
 
   // Mentions. From "Mentions" (#49).
 
-  // The @ picker's list: anyone who can read the Channel.
+  // The @ picker's list: anyone who can see the Channel.
   ...CHANNEL_KINDS.flatMap((channel) =>
     rowsFor(
       {
@@ -2170,7 +2170,7 @@ export const MATRIX: MatrixRow[] = [
     ];
   }),
 
-  // Add an Attachment while writing: anyone who can read the Channel, because they may
+  // Add an Attachment while writing: anyone who can see the Channel, because they may
   // start a Thread there. Nobody in an Archived channel.
   ...(['public', 'private', 'archived'] as const).flatMap((channel) =>
     rowsFor(

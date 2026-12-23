@@ -152,7 +152,7 @@ function ChannelBar({
 }) {
   const isPrivate = channel.visibility === 'private';
   // Someone here through a Shared Thread: they take part in it, and in nothing else.
-  const isGuest = isPrivate && !channel.isMember;
+  const hasOnlyShares = isPrivate && !channel.isMember;
   // The Channel name and the Settings button open the one dialog.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const openSettings = () => setSettingsOpen(true);
@@ -203,7 +203,7 @@ function ChannelBar({
         </span>
         <ChannelActions
           channel={channel}
-          startThread={isGuest || channel.isArchived ? null : startThread}
+          startThread={hasOnlyShares || channel.isArchived ? null : startThread}
           onOpenSettings={openSettings}
         />
       </div>

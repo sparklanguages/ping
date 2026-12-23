@@ -61,10 +61,10 @@ describe('canMentionInEdit', () => {
   });
 
   it('goes by the share in a Private channel, for company Admins too', () => {
-    const guest = { ...outsider, visibility: 'private' } as const;
+    const sharee = { ...outsider, visibility: 'private' } as const;
     const admin: Actor = { ...member, role: 'admin' };
-    expect(canMentionInEdit(admin, guest, { isShared: true })).toEqual(allow());
-    expect(canMentionInEdit(admin, guest, { isShared: false })).toEqual(deny({ kind: 'hidden' }));
+    expect(canMentionInEdit(admin, sharee, { isShared: true })).toEqual(allow());
+    expect(canMentionInEdit(admin, sharee, { isShared: false })).toEqual(deny({ kind: 'hidden' }));
   });
 
   it('refuses an author who can no longer respond', () => {

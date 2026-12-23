@@ -1,6 +1,6 @@
 // The Channel feature's queries. Each takes the request's ActorTx from withActorTx, so
 // row-level security applies to every one and the actor always matches app.staff_id: a
-// Private channel the actor isn't in reads as missing.
+// Private channel the actor isn't in, with no Thread shared with them, reads as missing.
 import type {
   BrowseChannel,
   ChannelMemberView,

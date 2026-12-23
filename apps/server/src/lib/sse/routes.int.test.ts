@@ -245,7 +245,7 @@ describe('GET /api/live', () => {
   it.each(['member', 'admin'] as const)(
     'sends a %s with a Shared Thread in a Private channel nothing about its other Threads',
     async (role) => {
-      const [guest, insider] = await Promise.all([
+      const [sharee, insider] = await Promise.all([
         createStaffMember({ role }),
         createStaffMember(),
       ]);
@@ -255,9 +255,9 @@ describe('GET /api/live', () => {
       });
       const where = { channelId: channel.id, authorId: insider.id };
       const [shared, other] = [await insertThread(where), await insertThread(where)];
-      await insertThreadShare({ thread: shared, staffId: guest.id, sharedBy: insider.id });
+      await insertThreadShare({ thread: shared, staffId: sharee.id, sharedBy: insider.id });
       const mark = await sentinel();
-      const stream = await openStream(guest);
+      const stream = await openStream(sharee);
       const about = (threadId: string): LiveEvent[] => [
         { kind: 'thread.changed', channelId: channel.id, threadId },
         {

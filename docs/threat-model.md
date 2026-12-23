@@ -99,7 +99,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - invariants:
   - I13 A body holds only allowlisted nodes, marks and attributes, and its links are `http`, `https` or `mailto`. Enforced: `packages/shared/src/rich-text.ts` `checkNode`, `isAllowedLinkHref`.
   - I14 Search returns only what the actor can read, through the request's own transaction. Enforced: `apps/server/src/features/search/queries.ts` `searchThreads`, `searchChannels`.
-  - I15 Someone a Thread is shared with takes part in that Thread only. In a Private channel they read it only while it's shared with them and the Channel isn't Archived, and every other Thread there answers 404. Enforced: `apps/server/src/permissions/thread-share.ts` `isSharedWithActor`, `apps/server/src/permissions/thread.ts` `canReadThread`, and the `…_shared_…` policies in `apps/server/src/db/schema.ts`.
+  - I15 Someone a Thread is shared with takes part in that Thread only. In a Private channel they read it only while it's shared with them and the Channel isn't Archived, and every other Thread there answers 404. Enforced: `apps/server/src/permissions/thread-share.ts` `isSharedWithActor`, `apps/server/src/permissions/thread.ts` `canReadThread`, and the `…_shared_…` policies in `apps/server/src/db/migrations/0031_private_channel_shares.sql`.
   - I16 Any active Staff member can be Mentioned, and a Mention gives no access: someone who can't read the Thread gets no Ping. Enforced: `apps/server/src/permissions/mention.ts` `canMention`, `fan_out_pings`.
 - sinks: SQL full-text queries, stored bodies, creating other people's Pings
 

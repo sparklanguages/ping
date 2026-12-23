@@ -124,19 +124,21 @@ describe('canUnshareThread', () => {
 
 describe('canUnshareThread through a share in a Private channel', () => {
   const other = '00000000-0000-4000-8000-0000000000b1';
-  const guest = { ...channel('private', false), isChannelAdmin: false };
+  const sharee = { ...channel('private', false), isChannelAdmin: false };
   const share = { staffId: other, sharedBy: other, threadAuthorId: other, isShared: true };
 
   it('allows themself and those they added', () => {
-    expect(canUnshareThread(member, guest, { ...share, staffId: member.staffId })).toEqual(allow());
-    expect(canUnshareThread(member, guest, { ...share, sharedBy: member.staffId })).toEqual(
+    expect(canUnshareThread(member, sharee, { ...share, staffId: member.staffId })).toEqual(
+      allow(),
+    );
+    expect(canUnshareThread(member, sharee, { ...share, sharedBy: member.staffId })).toEqual(
       allow(),
     );
   });
 
   it('refuses a company Admin anyone else, and hides it once they aren’t in the Thread', () => {
-    expect(refusal(canUnshareThread(admin, guest, share))).toBe('refused');
-    expect(refusal(canUnshareThread(admin, guest, { ...share, isShared: false }))).toBe('hidden');
+    expect(refusal(canUnshareThread(admin, sharee, share))).toBe('refused');
+    expect(refusal(canUnshareThread(admin, sharee, { ...share, isShared: false }))).toBe('hidden');
   });
 });
 

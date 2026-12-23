@@ -1,6 +1,6 @@
 // The Thread feature's queries. Each takes the request's ActorTx from withActorTx, so
 // row-level security applies to every one: a Private channel the actor isn't in, and its
-// Threads, read as missing.
+// Threads, read as missing, apart from a Thread shared with them.
 import {
   extractBodyText,
   type RichTextDoc,

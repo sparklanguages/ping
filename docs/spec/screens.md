@@ -117,10 +117,11 @@ There's no preview, author, Thread number, reactions or Acknowledge button. Titl
 ### Composer
 
 - A TipTap editor with the allowed formatting only: headings, bold, italic, underline, strikethrough, inline code, code blocks, bullet and numbered lists, blockquotes, links, Mentions (@) and emoji.
+- The @ picker offers every active Staff member, and marks those outside the Channel "Not in Channel".
 - A new Thread has a title and a description.
 - On a Resolved thread the composer gives way to a note (see [Thread view](#thread-view)). Anything being written when the Thread was resolved is kept, and is there again once it's reopened. A send that arrives just after the Thread was resolved is refused, the note says it wasn't sent, and nothing written is lost. Focus moves from the composer to the note. A file that waited more than 24 hours to be sent has been swept, so once the Thread is reopened it says to attach it again.
 - An edit opened on a Resolved thread, or by an author who can no longer respond, has no Attach files, and @ offers only the people already Mentioned. A company Admin keeps both on an open Thread.
-- **The Mention dialog.** Sending a post that newly Mentions people who are in neither the Channel nor the Thread first asks whether to add them ([product.md](product.md#mentions)). For one person: "Add Núria Costa to this Thread?", with Cancel, "Send without adding" and "Add and send". For several, a list with everyone ticked, and "Add 3 and send". Starting a Thread says "start" and an edit says "save". Cancel goes back to the text, unsent.
+- **The Mention dialog.** Sending a post that newly Mentions people who are in neither the Channel nor the Thread first asks whether to add them ([product.md](product.md#mentions)). For one person: "Add Núria Costa to this Thread?", with Cancel, "Send without adding" and "Add and send". For several, a list with everyone ticked, and "Add 3 and send". Starting a Thread says "start" and an edit says "save". Cancel goes back to the text, unsent. In a Private channel it says that whoever is added can read the Thread, and that anyone else won't be notified.
 - Attachments can be added while writing, with upload progress shown before sending. Images show inline previews and other files show as chips.
 
 ### User settings

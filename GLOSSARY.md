@@ -46,7 +46,7 @@ _Avoid_: Observation, obs, group, room
 A Channel that any Staff member can find and view.
 
 **Private channel**:
-A Channel that only its members can find and view.
+A Channel that only its members can find and view, apart from a Shared Thread, which also shows its person the Channel's name, description and members.
 
 **Channel member**:
 A Staff member who belongs to a Channel. Anyone can join a Public channel and add others to it. Only Channel admins add Staff members to a Private channel. Anyone can leave a Channel, except its last active Channel admin.
@@ -80,7 +80,7 @@ A message sent inside a Thread to discuss its sub-topic.
 _Avoid_: Response (on its own), reply, comment, respuesta
 
 **Thread link**:
-The address of a Thread, copied with Copy link from the Thread's menu, to paste into another Thread or Thread Response. It opens the Thread for anyone who can read its Channel.
+The address of a Thread, copied with Copy link from the Thread's menu, to paste into another Thread or Thread Response. It opens the Thread for anyone who can read it.
 _Avoid_: Permalink, share link
 
 **Thread Response link**:
@@ -108,7 +108,7 @@ When a Thread was last active: the later of when it was started and when its new
 _Avoid_: Last updated, last modified
 
 **Mention**:
-Naming a Staff member in a Thread or Thread Response with @ so that they always get a Ping. Only Staff members who can read the Thread can be mentioned. Mentioning someone who is in neither the Channel nor the Thread asks whether to add them to the Thread too.
+Naming a Staff member in a Thread or Thread Response with @ so that they get a Ping. Any active Staff member can be mentioned. Mentioning someone who is in neither the Channel nor the Thread asks whether to add them to the Thread too. In a Private channel, someone who isn't added gets no Ping, because they can't read the Thread.
 
 ## Attention
 

@@ -13,6 +13,7 @@ import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { useAddToThread, useMentionCandidates, useUnshare } from './api';
 import { firstName } from './first-name';
+import type { ThreadChannel } from './thread-channel';
 
 /** How many avatars fit before the rest become "+N", which takes the place of one. */
 const AVATARS_MAX = 3;
@@ -24,14 +25,14 @@ const AVATARS_MAX = 3;
  */
 export function SharedWith({
   thread,
-  isPrivate,
+  channel,
   viewerId,
   triggerRef,
   focusAfter,
 }: {
   thread: ThreadView;
-  /** Whether its Channel is Private, where only this lets people outside it read the Thread. */
-  isPrivate: boolean;
+  /** Undefined until the Channel has loaded. */
+  channel: ThreadChannel | undefined;
   viewerId: string;
   triggerRef: RefObject<HTMLButtonElement | null>;
   /** Its first control takes focus when this goes, or the viewer has removed themself. */
@@ -42,6 +43,8 @@ export function SharedWith({
   const leaving = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  // In a Private channel, only this lets people outside it read the Thread.
+  const isPrivate = channel?.visibility === 'private';
   const unshare = useUnshare(thread.channelId, thread.id, {
     // Outside a Private channel, removing yourself hides the Thread, so move off it.
     hidesFrom: isPrivate ? viewerId : null,

@@ -770,6 +770,34 @@ describe('Shared Threads', () => {
       expect(saved.rowCount).toBe(0);
     });
 
+    it('leaves no Ping behind from a reaction saved while they’re being unshared', async () => {
+      const { guest, channel, shared, thread, asMember } = await privateRoom();
+      const unsharing = await asOwner(async (query) => {
+        await query('delete from ping where thread_id = $1', [shared.id]);
+        // What fan_out_pings does for the reaction, not committed yet.
+        await query('begin');
+        await query(`select pg_advisory_xact_lock(hashtext('ping.fan_out'), hashtext($1))`, [
+          shared.id,
+        ]);
+        await query(
+          'insert into ping (staff_id, thread_id, channel_id, count) values ($1, $2, $3, 1)',
+          [guest.id, shared.id, channel.id],
+        );
+        let done = false;
+        const request = Promise.resolve(
+          asMember(`${thread}/share/${guest.id}`, { method: 'DELETE' }),
+        ).finally(() => {
+          done = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(done).toBe(false);
+        await query('commit');
+        return { response: await request };
+      });
+      expect(unsharing.response.status).toBe(204);
+      expect(await pingsOf(shared.id)).toEqual({});
+    });
+
     it('lets them remove themself, and not come back', async () => {
       const { shared, thread, asGuest } = await privateRoom();
       expect((await asGuest(`${thread}/share`, { method: 'DELETE' })).status).toBe(204);

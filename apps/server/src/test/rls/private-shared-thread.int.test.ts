@@ -65,13 +65,13 @@ const insertAttention = (staffId: string, thread: ThreadFixture) =>
   });
 
 /**
- * A Private channel with two Threads in it. `guest` isn't a member: `shared` is shared with
- * them, by a plain member, and `other` with someone else. The guest has a Ping and a Saved row
+ * A Private channel with two Threads in it. `sharee` isn't a member: `shared` is shared with
+ * them, by a plain member, and `other` with someone else. The sharee has a Ping and a Saved row
  * on both, though only a bug could leave them one on `other`.
  */
-async function privateChannel(options: { guestRole?: 'admin' | 'member' } = {}) {
-  const guest = await createStaffMember({ role: options.guestRole });
-  const otherGuest = await createStaffMember();
+async function privateChannel(options: { shareeRole?: 'admin' | 'member' } = {}) {
+  const sharee = await createStaffMember({ role: options.shareeRole });
+  const otherSharee = await createStaffMember();
   const channelAdmin = await createStaffMember();
   const member = await createStaffMember();
   const channel = await insertChannel({
@@ -80,11 +80,11 @@ async function privateChannel(options: { guestRole?: 'admin' | 'member' } = {}) 
   });
   const shared = await threadWithContent(channel.id, channelAdmin.id);
   const other = await threadWithContent(channel.id, channelAdmin.id);
-  await insertThreadShare({ thread: shared.thread, staffId: guest.id, sharedBy: member.id });
-  await insertThreadShare({ thread: other.thread, staffId: otherGuest.id, sharedBy: member.id });
-  await insertAttention(guest.id, shared.thread);
-  await insertAttention(guest.id, other.thread);
-  return { guest, otherGuest, channelAdmin, member, channel, shared, other };
+  await insertThreadShare({ thread: shared.thread, staffId: sharee.id, sharedBy: member.id });
+  await insertThreadShare({ thread: other.thread, staffId: otherSharee.id, sharedBy: member.id });
+  await insertAttention(sharee.id, shared.thread);
+  await insertAttention(sharee.id, other.thread);
+  return { sharee, otherSharee, channelAdmin, member, channel, shared, other };
 }
 type World = Awaited<ReturnType<typeof privateChannel>>;
 
@@ -215,10 +215,10 @@ const setArchived = (world: World, archived: boolean) =>
 describe('reading through a share in a Private channel', () => {
   it.each(['member', 'admin'] as const)(
     'gives a %s the Channel, its members and that Thread, and nothing of the other Threads',
-    async (guestRole) => {
-      const { guest, channel, shared, other } = await privateChannel({ guestRole });
-      expect(await seenBy(guest.id, channel.id)).toEqual(THE_SHARED_THREAD);
-      await asPingApp(guest.id, async (query) => {
+    async (shareeRole) => {
+      const { sharee, channel, shared, other } = await privateChannel({ shareeRole });
+      expect(await seenBy(sharee.id, channel.id)).toEqual(THE_SHARED_THREAD);
+      await asPingApp(sharee.id, async (query) => {
         const { rows } = await query<{ id: string }>('select id from thread where id = any($1)', [
           [shared.thread.id, other.thread.id],
         ]);
@@ -254,8 +254,8 @@ describe('reading through a share in a Private channel', () => {
   });
 
   it('gives ping_reader nothing', async () => {
-    const { guest, channel, shared } = await privateChannel();
-    await asPingReader(guest.id, async (query) => {
+    const { sharee, channel, shared } = await privateChannel();
+    await asPingReader(sharee.id, async (query) => {
       for (const [table, id] of [
         ['channel', channel.id],
         ['thread', shared.thread.id],
@@ -269,14 +269,14 @@ describe('reading through a share in a Private channel', () => {
       'current_staff_private_shared_thread_ids',
       'current_staff_private_shared_channel_ids',
     ]) {
-      await asPingReader(guest.id, (query) =>
+      await asPingReader(sharee.id, (query) =>
         expect(query(`select public.${helper}()`)).rejects.toMatchObject(RLS),
       );
     }
   });
 
   it('runs the helpers a fixed number of times, however many rows there are', async () => {
-    const { guest, channel, channelAdmin, shared } = await privateChannel();
+    const { sharee, channel, channelAdmin, shared } = await privateChannel();
     for (let i = 0; i < 5; i++) {
       await insertReaction({
         channelId: channel.id,
@@ -285,7 +285,7 @@ describe('reading through a share in a Private channel', () => {
         emoji: `emoji-${i}`,
       });
     }
-    await asPingApp(guest.id, async (query) => {
+    await asPingApp(sharee.id, async (query) => {
       const { rows } = await query<{ 'QUERY PLAN': string }>(
         'explain (analyze, verbose, costs off, timing off) select id from reaction where channel_id = $1',
         [channel.id],
@@ -301,56 +301,56 @@ describe('reading through a share in a Private channel', () => {
 
 describe('when a share stops giving access', () => {
   it('is removed', async () => {
-    const { guest, channel, shared } = await privateChannel();
+    const { sharee, channel, shared } = await privateChannel();
     await asOwner((query) =>
       query('delete from thread_share where thread_id = $1', [shared.thread.id]),
     );
-    expect(await seenBy(guest.id, channel.id)).toEqual(NOTHING);
+    expect(await seenBy(sharee.id, channel.id)).toEqual(NOTHING);
   });
 
   it('the Channel is Archived, until it’s unarchived', async () => {
     const world = await privateChannel();
     await setArchived(world, true);
-    expect(await seenBy(world.guest.id, world.channel.id)).toEqual(NOTHING);
-    await asPingApp(world.guest.id, (query) =>
+    expect(await seenBy(world.sharee.id, world.channel.id)).toEqual(NOTHING);
+    await asPingApp(world.sharee.id, (query) =>
       expect(respond(query, world.shared.thread)).rejects.toMatchObject(RLS),
     );
     await setArchived(world, false);
-    expect(await seenBy(world.guest.id, world.channel.id)).toEqual(THE_SHARED_THREAD);
+    expect(await seenBy(world.sharee.id, world.channel.id)).toEqual(THE_SHARED_THREAD);
   });
 
   it('they’re Deactivated, until they’re reactivated', async () => {
-    const { guest, channelAdmin, channel } = await privateChannel();
+    const { sharee, channelAdmin, channel } = await privateChannel();
     const setDeactivated = (by: string | null) =>
       asOwner((query) =>
         query(
           `update staff_member set deactivated_at = case when $2::uuid is null then null else now() end,
                                    deactivated_by = $2 where id = $1`,
-          [guest.id, by],
+          [sharee.id, by],
         ),
       );
     await setDeactivated(channelAdmin.id);
-    expect(await seenBy(guest.id, channel.id)).toEqual(NOTHING);
+    expect(await seenBy(sharee.id, channel.id)).toEqual(NOTHING);
     await setDeactivated(null);
-    expect(await seenBy(guest.id, channel.id)).toEqual(THE_SHARED_THREAD);
+    expect(await seenBy(sharee.id, channel.id)).toEqual(THE_SHARED_THREAD);
   });
 });
 
 describe('writing through a share in a Private channel', () => {
   it('never starts a Thread, joins, or changes the Channel or its members', async () => {
-    const { guest, member, channel } = await privateChannel({ guestRole: 'admin' });
-    await asPingApp(guest.id, (query) =>
+    const { sharee, member, channel } = await privateChannel({ shareeRole: 'admin' });
+    await asPingApp(sharee.id, (query) =>
       expect(startThread(query, channel.id)).rejects.toMatchObject(RLS),
     );
-    await asPingApp(guest.id, (query) =>
+    await asPingApp(sharee.id, (query) =>
       expect(
         query('insert into channel_member (channel_id, staff_id) values ($1, $2)', [
           channel.id,
-          guest.id,
+          sharee.id,
         ]),
       ).rejects.toMatchObject(RLS),
     );
-    await asPingApp(guest.id, async (query) => {
+    await asPingApp(sharee.id, async (query) => {
       const results = [
         await query(`update channel set name = 'Mine' where id = $1`, [channel.id]),
         await query('update channel_member set is_channel_admin = true where channel_id = $1', [
@@ -366,42 +366,42 @@ describe('writing through a share in a Private channel', () => {
   });
 
   it('responds in the Thread, and in no other', async () => {
-    const { guest, shared, other } = await privateChannel();
-    await asPingApp(guest.id, async (query) => {
+    const { sharee, shared, other } = await privateChannel();
+    await asPingApp(sharee.id, async (query) => {
       const id = await respond(query, shared.thread);
       const edited = await query(`update thread_response set body_text = 'x' where id = $1`, [id]);
       expect(edited.rowCount).toBe(1);
     });
-    await asPingApp(guest.id, (query) =>
+    await asPingApp(sharee.id, (query) =>
       expect(respond(query, other.thread)).rejects.toMatchObject(RLS),
     );
   });
 
   it('can’t write a row that names the shared Thread and another Channel', async () => {
-    const { guest, shared } = await privateChannel();
+    const { sharee, shared } = await privateChannel();
     const elsewhere = await insertChannel();
-    await asPingApp(guest.id, (query) =>
+    await asPingApp(sharee.id, (query) =>
       // The composite foreign key, not a policy.
       expect(respond(query, shared.thread, elsewhere.id)).rejects.toMatchObject({ code: '23503' }),
     );
   });
 
   it('resolves the Thread and moves its Latest activity, and touches no other', async () => {
-    const { guest, shared, other } = await privateChannel();
-    await asPingApp(guest.id, async (query) => {
+    const { sharee, shared, other } = await privateChannel();
+    await asPingApp(sharee.id, async (query) => {
       const update = `update thread set resolved_at = now(), resolved_by = $2,
                                         latest_activity_at = now() where id = $1`;
-      expect((await query(update, [shared.thread.id, guest.id])).rowCount).toBe(1);
-      expect((await query(update, [other.thread.id, guest.id])).rowCount).toBe(0);
+      expect((await query(update, [shared.thread.id, sharee.id])).rowCount).toBe(1);
+      expect((await query(update, [other.thread.id, sharee.id])).rowCount).toBe(0);
     });
   });
 
   it('deletes the Thread only as its author', async () => {
-    const { guest, member, channel, shared } = await privateChannel({ guestRole: 'admin' });
-    const own = await insertThread({ channelId: channel.id, authorId: guest.id });
-    const ownUnshared = await insertThread({ channelId: channel.id, authorId: guest.id });
-    await insertThreadShare({ thread: own, staffId: guest.id, sharedBy: member.id });
-    await asPingApp(guest.id, async (query) => {
+    const { sharee, member, channel, shared } = await privateChannel({ shareeRole: 'admin' });
+    const own = await insertThread({ channelId: channel.id, authorId: sharee.id });
+    const ownUnshared = await insertThread({ channelId: channel.id, authorId: sharee.id });
+    await insertThreadShare({ thread: own, staffId: sharee.id, sharedBy: member.id });
+    await asPingApp(sharee.id, async (query) => {
       const remove = async (id: string) =>
         (await query('delete from thread where id = $1', [id])).rowCount;
       expect(await remove(shared.thread.id)).toBe(0);
@@ -411,8 +411,8 @@ describe('writing through a share in a Private channel', () => {
   });
 
   it('changes nobody else’s Thread Response, even as a company Admin', async () => {
-    const { guest, shared } = await privateChannel({ guestRole: 'admin' });
-    await asPingApp(guest.id, async (query) => {
+    const { sharee, shared } = await privateChannel({ shareeRole: 'admin' });
+    await asPingApp(sharee.id, async (query) => {
       const edited = await query(`update thread_response set body_text = 'x' where id = $1`, [
         shared.response.id,
       ]);
@@ -421,15 +421,15 @@ describe('writing through a share in a Private channel', () => {
   });
 
   it('reacts to the Thread and its Thread Responses, and to nothing else', async () => {
-    const { guest, channel, shared, other } = await privateChannel();
+    const { sharee, channel, shared, other } = await privateChannel();
     const channelId = channel.id;
     for (const target of [
       { channelId, threadId: shared.thread.id },
       { channelId, threadResponseId: shared.response.id },
     ]) {
-      await asPingApp(guest.id, async (query) => {
-        expect((await query(...onPost('reaction', target, guest.id))).rowCount).toBe(1);
-        const taken = await query('delete from reaction where staff_id = $1', [guest.id]);
+      await asPingApp(sharee.id, async (query) => {
+        expect((await query(...onPost('reaction', target, sharee.id))).rowCount).toBe(1);
+        const taken = await query('delete from reaction where staff_id = $1', [sharee.id]);
         expect(taken.rowCount).toBe(1);
       });
     }
@@ -437,33 +437,33 @@ describe('writing through a share in a Private channel', () => {
       { channelId, threadId: other.thread.id },
       { channelId, threadResponseId: other.response.id },
     ]) {
-      await asPingApp(guest.id, (query) =>
-        expect(query(...onPost('reaction', target, guest.id))).rejects.toMatchObject(RLS),
+      await asPingApp(sharee.id, (query) =>
+        expect(query(...onPost('reaction', target, sharee.id))).rejects.toMatchObject(RLS),
       );
     }
   });
 
   it('takes back only their own reaction, and clears a Thread Response’s once it’s deleted', async () => {
-    const { guest, channelAdmin, channel, shared } = await privateChannel();
-    await asPingApp(guest.id, async (query) => {
+    const { sharee, channelAdmin, channel, shared } = await privateChannel();
+    await asPingApp(sharee.id, async (query) => {
       const others = await query('delete from reaction where id = any($1)', [shared.reactions]);
       expect(others.rowCount).toBe(0);
     });
     const response = await insertThreadResponse({
       threadId: shared.thread.id,
       channelId: channel.id,
-      authorId: guest.id,
+      authorId: sharee.id,
     });
     await insertReaction({
       channelId: channel.id,
       threadResponseId: response.id,
       staffId: channelAdmin.id,
     });
-    await asPingApp(guest.id, async (query) => {
+    await asPingApp(sharee.id, async (query) => {
       await query(
         `update thread_response set body = null, body_text = null, deleted_at = now(), deleted_by = $2
           where id = $1`,
-        [response.id, guest.id],
+        [response.id, sharee.id],
       );
       const cleared = await query('delete from reaction where thread_response_id = $1', [
         response.id,
@@ -474,10 +474,10 @@ describe('writing through a share in a Private channel', () => {
 
   it.each(['member', 'admin'] as const)(
     'lets a %s Mention people only in their own posts',
-    async (guestRole) => {
-      const { guest, member, channel, shared, other } = await privateChannel({ guestRole });
+    async (shareeRole) => {
+      const { sharee, member, channel, shared, other } = await privateChannel({ shareeRole });
       const channelId = channel.id;
-      await asPingApp(guest.id, async (query) => {
+      await asPingApp(sharee.id, async (query) => {
         const threadResponseId = await respond(query, shared.thread);
         const mention = onPost('mention', { channelId, threadResponseId }, member.id);
         expect((await query(...mention)).rowCount).toBe(1);
@@ -493,7 +493,7 @@ describe('writing through a share in a Private channel', () => {
         { channelId, threadResponseId: shared.response.id },
         { channelId, threadId: other.thread.id },
       ]) {
-        await asPingApp(guest.id, (query) =>
+        await asPingApp(sharee.id, (query) =>
           expect(query(...onPost('mention', target, member.id))).rejects.toMatchObject(RLS),
         );
       }
@@ -509,11 +509,11 @@ describe('writing through a share in a Private channel', () => {
 
   it.each(['member', 'admin'] as const)(
     'lets a %s attach their own file to their own post, and to no other',
-    async (guestRole) => {
-      const { guest, channel, shared, other } = await privateChannel({ guestRole });
+    async (shareeRole) => {
+      const { sharee, channel, shared, other } = await privateChannel({ shareeRole });
       const channelId = channel.id;
-      const pending = await insertAttachment({ uploaderId: guest.id });
-      await asPingApp(guest.id, async (query) => {
+      const pending = await insertAttachment({ uploaderId: sharee.id });
+      await asPingApp(sharee.id, async (query) => {
         const threadResponseId = await respond(query, shared.thread);
         const attached = await attach(query, pending.id, { channelId, threadResponseId });
         expect(attached.rowCount).toBe(1);
@@ -524,7 +524,7 @@ describe('writing through a share in a Private channel', () => {
         { channelId, threadId: other.thread.id },
         { channelId, threadResponseId: other.response.id },
       ]) {
-        await asPingApp(guest.id, (query) =>
+        await asPingApp(sharee.id, (query) =>
           expect(attach(query, pending.id, target)).rejects.toMatchObject(RLS),
         );
       }
@@ -532,9 +532,9 @@ describe('writing through a share in a Private channel', () => {
   );
 
   it('attaches nobody else’s pending file, and sees none', async () => {
-    const { guest, member, channel, shared } = await privateChannel();
+    const { sharee, member, channel, shared } = await privateChannel();
     const theirs = await insertAttachment({ uploaderId: member.id });
-    await asPingApp(guest.id, async (query) => {
+    await asPingApp(sharee.id, async (query) => {
       const threadResponseId = await respond(query, shared.thread);
       const attached = await attach(query, theirs.id, { channelId: channel.id, threadResponseId });
       expect(attached.rowCount).toBe(0);
@@ -543,21 +543,21 @@ describe('writing through a share in a Private channel', () => {
 
   it.each(['member', 'admin'] as const)(
     'lets a %s remove only a file they added',
-    async (guestRole) => {
-      const { guest, channel, shared, other } = await privateChannel({ guestRole });
+    async (shareeRole) => {
+      const { sharee, channel, shared, other } = await privateChannel({ shareeRole });
       const onShared = { channelId: channel.id, threadId: shared.thread.id };
-      const own = await insertAttachment({ ...onShared, uploaderId: guest.id });
+      const own = await insertAttachment({ ...onShared, uploaderId: sharee.id });
       const ownElsewhere = await insertAttachment({
         channelId: channel.id,
         threadId: other.thread.id,
-        uploaderId: guest.id,
+        uploaderId: sharee.id,
       });
-      await asPingApp(guest.id, async (query) => {
+      await asPingApp(sharee.id, async (query) => {
         const remove = async (id: string) =>
           (
             await query('update attachment set removed_at = now(), removed_by = $2 where id = $1', [
               id,
-              guest.id,
+              sharee.id,
             ])
           ).rowCount;
         expect(await remove(own.id)).toBe(1);
@@ -569,8 +569,8 @@ describe('writing through a share in a Private channel', () => {
   );
 
   it('queues no file of another Thread for deletion', async () => {
-    const { guest, other } = await privateChannel();
-    await asPingApp(guest.id, (query) =>
+    const { sharee, other } = await privateChannel();
+    await asPingApp(sharee.id, (query) =>
       expect(
         query('insert into pending_file_deletion (object_key) values ($1)', [other.file.objectKey]),
       ).rejects.toMatchObject(RLS),
@@ -578,23 +578,23 @@ describe('writing through a share in a Private channel', () => {
   });
 
   it('Saves the Thread and Acknowledges its Ping, and no other’s', async () => {
-    const { guest, member, channel, shared, other } = await privateChannel();
-    await asPingApp(guest.id, async (query) => {
+    const { sharee, member, channel, shared, other } = await privateChannel();
+    await asPingApp(sharee.id, async (query) => {
       const cleared = await query('delete from ping where channel_id = $1', [channel.id]);
       expect(cleared.rowCount).toBe(1);
       const unsaved = await query('delete from saved_thread where channel_id = $1', [channel.id]);
       expect(unsaved.rowCount).toBe(1);
       const saved = await query(
         'insert into saved_thread (staff_id, thread_id, channel_id) values ($1, $2, $3)',
-        [guest.id, shared.thread.id, channel.id],
+        [sharee.id, shared.thread.id, channel.id],
       );
       expect(saved.rowCount).toBe(1);
     });
     for (const [staffId, threadId] of [
-      [guest.id, other.thread.id],
+      [sharee.id, other.thread.id],
       [member.id, shared.thread.id],
     ]) {
-      await asPingApp(guest.id, (query) =>
+      await asPingApp(sharee.id, (query) =>
         expect(
           query('insert into saved_thread (staff_id, thread_id, channel_id) values ($1, $2, $3)', [
             staffId,
@@ -609,9 +609,9 @@ describe('writing through a share in a Private channel', () => {
 
 describe('sharing a Private channel’s Thread', () => {
   it('lets a member, and someone it’s shared with, add a person outside the Channel', async () => {
-    const { guest, member, shared } = await privateChannel();
+    const { sharee, member, shared } = await privateChannel();
     const person = await createStaffMember();
-    for (const { id } of [member, guest]) {
+    for (const { id } of [member, sharee]) {
       await asPingApp(id, async (query) => {
         const added = { thread: shared.thread, staffId: person.id, sharedBy: id };
         expect((await share(query, added)).rowCount).toBe(1);
@@ -634,20 +634,20 @@ describe('sharing a Private channel’s Thread', () => {
     },
   );
 
-  it('refuses the guest adding themself, or anyone, to another Thread', async () => {
-    const { guest, other } = await privateChannel({ guestRole: 'admin' });
+  it('refuses the sharee adding themself, or anyone, to another Thread', async () => {
+    const { sharee, other } = await privateChannel({ shareeRole: 'admin' });
     const person = await createStaffMember();
-    for (const staffId of [guest.id, person.id]) {
-      await asPingApp(guest.id, (query) =>
+    for (const staffId of [sharee.id, person.id]) {
+      await asPingApp(sharee.id, (query) =>
         expect(
-          share(query, { thread: other.thread, staffId, sharedBy: guest.id }),
+          share(query, { thread: other.thread, staffId, sharedBy: sharee.id }),
         ).rejects.toMatchObject(RLS),
       );
     }
   });
 
   it('refuses a member, an Invited or a Deactivated person, someone else’s name, and another time', async () => {
-    const { guest, member, channelAdmin, channel, shared } = await privateChannel();
+    const { sharee, member, channelAdmin, channel, shared } = await privateChannel();
     const { thread } = shared;
     const person = await createStaffMember();
     const invited = await createStaffMember({ invited: true });
@@ -656,7 +656,7 @@ describe('sharing a Private channel’s Thread', () => {
       { staffId: channelAdmin.id, sharedBy: member.id },
       { staffId: invited.id, sharedBy: member.id },
       { staffId: gone.id, sharedBy: member.id },
-      { staffId: person.id, sharedBy: guest.id },
+      { staffId: person.id, sharedBy: sharee.id },
     ]) {
       await asPingApp(member.id, (query) =>
         expect(share(query, { thread, ...row })).rejects.toMatchObject(RLS),
@@ -690,18 +690,18 @@ describe('sharing a Private channel’s Thread', () => {
 
   it.each(['member', 'admin'] as const)(
     'lets a %s it’s shared with remove themself and those they added, but nobody else',
-    async (guestRole) => {
-      const { guest, member, shared } = await privateChannel({ guestRole });
+    async (shareeRole) => {
+      const { sharee, member, shared } = await privateChannel({ shareeRole });
       const [added, theirs] = [await createStaffMember(), await createStaffMember()];
       const { thread } = shared;
-      await insertThreadShare({ thread, staffId: added.id, sharedBy: guest.id });
+      await insertThreadShare({ thread, staffId: added.id, sharedBy: sharee.id });
       await insertThreadShare({ thread, staffId: theirs.id, sharedBy: member.id });
-      await asPingApp(guest.id, async (query) => {
+      await asPingApp(sharee.id, async (query) => {
         const remove = async (staffId: string) =>
           (await query('delete from thread_share where staff_id = $1', [staffId])).rowCount;
         expect(await remove(theirs.id)).toBe(0);
         expect(await remove(added.id)).toBe(1);
-        expect(await remove(guest.id)).toBe(1);
+        expect(await remove(sharee.id)).toBe(1);
         // Their own share was the way in.
         expect(await visible(query, thread.channelId)).toEqual(NOTHING);
       });
@@ -709,18 +709,18 @@ describe('sharing a Private channel’s Thread', () => {
   );
 
   it('lets whoever started the Thread, once it’s shared with them, remove anyone', async () => {
-    const { guest, member, channel } = await privateChannel();
+    const { sharee, member, channel } = await privateChannel();
     const person = await createStaffMember();
-    const thread = await insertThread({ channelId: channel.id, authorId: guest.id });
+    const thread = await insertThread({ channelId: channel.id, authorId: sharee.id });
     await insertThreadShare({ thread, staffId: person.id, sharedBy: member.id });
     const remove = () =>
       asPingApp(
-        guest.id,
+        sharee.id,
         async (query) =>
           (await query('delete from thread_share where staff_id = $1', [person.id])).rowCount,
       );
     expect(await remove()).toBe(0);
-    await insertThreadShare({ thread, staffId: guest.id, sharedBy: member.id });
+    await insertThreadShare({ thread, staffId: sharee.id, sharedBy: member.id });
     expect(await remove()).toBe(1);
   });
 });
@@ -735,13 +735,16 @@ describe('losing access to a Private channel', () => {
     query('select public.clean_up_lost_access($1)', [channelId]);
 
   it('one member leaving leaves other people’s shares, Pings and Saved Threads alone', async () => {
-    const { guest, member, channel, shared } = await privateChannel();
+    const { sharee, member, channel, shared } = await privateChannel();
     await insertAttention(member.id, shared.thread);
     await commitAs(member.id, async (query) => {
       await leave(query, channel.id, member.id);
       await cleanUp(query, channel.id);
     });
-    expect(await seenBy(guest.id, channel.id)).toEqual({ ...THE_SHARED_THREAD, channel_member: 1 });
+    expect(await seenBy(sharee.id, channel.id)).toEqual({
+      ...THE_SHARED_THREAD,
+      channel_member: 1,
+    });
     expect(await seenBy(member.id, channel.id)).toEqual(NOTHING);
     await asOwner(async (query) => {
       for (const table of ['ping', 'saved_thread']) {
@@ -749,27 +752,27 @@ describe('losing access to a Private channel', () => {
           `select staff_id, thread_id from ${table} where channel_id = $1`,
           [channel.id],
         );
-        // The guest's on the other Thread went too: they can't read it.
-        expect(rows).toEqual([{ staff_id: guest.id, thread_id: shared.thread.id }]);
+        // The sharee's on the other Thread went too: they can't read it.
+        expect(rows).toEqual([{ staff_id: sharee.id, thread_id: shared.thread.id }]);
       }
     });
   });
 
   it('a share from before someone joined gives nothing extra as a member, and works again once they leave', async () => {
-    const { guest, channel, shared } = await privateChannel();
+    const { sharee, channel, shared } = await privateChannel();
     await asOwner((query) =>
       query('insert into channel_member (channel_id, staff_id) values ($1, $2)', [
         channel.id,
-        guest.id,
+        sharee.id,
       ]),
     );
-    expect((await seenBy(guest.id, channel.id)).thread).toBe(2);
-    await commitAs(guest.id, async (query) => {
-      await leave(query, channel.id, guest.id);
+    expect((await seenBy(sharee.id, channel.id)).thread).toBe(2);
+    await commitAs(sharee.id, async (query) => {
+      await leave(query, channel.id, sharee.id);
       await cleanUp(query, channel.id);
     });
-    expect(await seenBy(guest.id, channel.id)).toEqual(THE_SHARED_THREAD);
-    await asPingApp(guest.id, async (query) => {
+    expect(await seenBy(sharee.id, channel.id)).toEqual(THE_SHARED_THREAD);
+    await asPingApp(sharee.id, async (query) => {
       expect(await respond(query, shared.thread)).toBeTruthy();
     });
   });
@@ -782,27 +785,27 @@ describe('losing access to a Private channel', () => {
       await cleanUp(query, world.channel.id);
     });
     await setArchived(world, false);
-    expect(await seenBy(world.guest.id, world.channel.id)).toEqual({
+    expect(await seenBy(world.sharee.id, world.channel.id)).toEqual({
       ...THE_SHARED_THREAD,
       channel_member: 1,
     });
   });
 
   it('unsharing, then the clean-up, drops that person’s Ping and Saved row', async () => {
-    const { guest, member, channel, shared } = await privateChannel();
+    const { sharee, member, channel, shared } = await privateChannel();
     await asPingApp(member.id, async (query) => {
       const removed = await query('delete from thread_share where thread_id = $1', [
         shared.thread.id,
       ]);
       expect(removed.rowCount).toBe(1);
       await cleanUp(query, channel.id);
-      await actAs(query, guest.id);
+      await actAs(query, sharee.id);
       expect(await visible(query, channel.id)).toEqual(NOTHING);
     });
   });
 
   it('turning a Channel Private leaves no share, Ping or Saved row behind', async () => {
-    const [guest, joined, channelAdmin] = await Promise.all([
+    const [sharee, joined, channelAdmin] = await Promise.all([
       createStaffMember(),
       createStaffMember(),
       createStaffMember(),
@@ -811,17 +814,17 @@ describe('losing access to a Private channel', () => {
       members: [{ staffId: channelAdmin.id, channelAdmin: true }, { staffId: joined.id }],
     });
     const thread = await insertThread({ channelId: channel.id, authorId: channelAdmin.id });
-    for (const staffId of [guest.id, joined.id]) await insertThreadShare({ thread, staffId });
-    await insertAttention(guest.id, thread);
+    for (const staffId of [sharee.id, joined.id]) await insertThreadShare({ thread, staffId });
+    await insertAttention(sharee.id, thread);
     await commitAs(channelAdmin.id, async (query) => {
       await query('select public.make_channel_private($1)', [channel.id]);
       await cleanUp(query, channel.id);
     });
-    expect(await seenBy(guest.id, channel.id)).toEqual(NOTHING);
+    expect(await seenBy(sharee.id, channel.id)).toEqual(NOTHING);
     await asOwner(async (query) => {
       const left = await query('select 1 from thread_share where channel_id = $1', [channel.id]);
       expect(left.rowCount).toBe(0);
-      const pings = await query('select 1 from ping where staff_id = $1', [guest.id]);
+      const pings = await query('select 1 from ping where staff_id = $1', [sharee.id]);
       expect(pings.rowCount).toBe(0);
     });
   });
@@ -829,19 +832,19 @@ describe('losing access to a Private channel', () => {
 
 describe('who gets a Ping for a Private channel’s Shared Thread', () => {
   it('the members and those it’s shared with, for a Thread Response', async () => {
-    const { guest, otherGuest, channelAdmin, member, shared } = await privateChannel();
+    const { sharee, otherSharee, channelAdmin, member, shared } = await privateChannel();
     await asPingApp(member.id, async (query) => {
       const responseId = await respond(query, shared.thread);
       expect(await fanOut(query, shared.thread.id, responseId)).toBe(2);
       expect(await pingCount(query, channelAdmin.id, shared.thread.id)).toBe(1);
-      expect(await pingCount(query, guest.id, shared.thread.id)).toBe(2);
-      expect(await pingCount(query, otherGuest.id, shared.thread.id)).toBeUndefined();
+      expect(await pingCount(query, sharee.id, shared.thread.id)).toBe(2);
+      expect(await pingCount(query, otherSharee.id, shared.thread.id)).toBeUndefined();
     });
   });
 
   it('the members, for a Thread Response by someone it’s shared with', async () => {
-    const { guest, member, shared } = await privateChannel();
-    await asPingApp(guest.id, async (query) => {
+    const { sharee, member, shared } = await privateChannel();
+    await asPingApp(sharee.id, async (query) => {
       const responseId = await respond(query, shared.thread);
       expect(await fanOut(query, shared.thread.id, responseId)).toBe(2);
       expect(await pingCount(query, member.id, shared.thread.id)).toBe(1);
@@ -858,7 +861,7 @@ describe('who gets a Ping for a Private channel’s Shared Thread', () => {
         await query(...onPost('mention', target, id));
       }
       await share(query, { thread: shared.thread, staffId: added.id, sharedBy: member.id });
-      // The Channel admin, the guest and the person added, so not the other.
+      // The Channel admin, the sharee and the person added, so not the other.
       expect(await fanOut(query, shared.thread.id, threadResponseId)).toBe(3);
       expect(await pingCount(query, added.id, shared.thread.id)).toBe(1);
       await actAs(query, notAdded.id);
@@ -867,23 +870,23 @@ describe('who gets a Ping for a Private channel’s Shared Thread', () => {
   });
 
   it('the author, for a reaction by someone it’s shared with, and the other way round', async () => {
-    const { guest, channelAdmin, channel, shared } = await privateChannel();
-    await asPingApp(guest.id, async (query) => {
+    const { sharee, channelAdmin, channel, shared } = await privateChannel();
+    await asPingApp(sharee.id, async (query) => {
       const target = { channelId: channel.id, threadId: shared.thread.id };
-      await query(...onPost('reaction', target, guest.id));
+      await query(...onPost('reaction', target, sharee.id));
       expect(await fanOut(query, shared.thread.id)).toBe(1);
       expect(await pingCount(query, channelAdmin.id, shared.thread.id)).toBe(1);
     });
     const response = await insertThreadResponse({
       threadId: shared.thread.id,
       channelId: channel.id,
-      authorId: guest.id,
+      authorId: sharee.id,
     });
     await asPingApp(channelAdmin.id, async (query) => {
       const target = { channelId: channel.id, threadResponseId: response.id };
       await query(...onPost('reaction', target, channelAdmin.id));
       expect(await fanOut(query, shared.thread.id, response.id)).toBe(1);
-      expect(await pingCount(query, guest.id, shared.thread.id)).toBe(2);
+      expect(await pingCount(query, sharee.id, shared.thread.id)).toBe(2);
     });
   });
 

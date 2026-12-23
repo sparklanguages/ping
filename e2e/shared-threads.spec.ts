@@ -240,7 +240,7 @@ test('an edit that Mentions someone outside asks too, and an author who was remo
   await description.click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('@');
-  await expect(page.getByRole('option')).toHaveText(['Marta Ruiz']);
+  await expect(page.getByRole('option')).toHaveText([/^Marta Ruiz/]);
 });
 
 test('being added to the Channel keeps an open New Thread dialog, with its text and files', async ({
