@@ -236,12 +236,12 @@ describe('Channel routes', () => {
         return ((await res.json()) as BrowseChannel[]).filter((c) => c.name.startsWith(tag));
       };
 
-      // The Communal list is the default.
-      expect(await browse('')).toEqual(await browse('?list=communal'));
+      // Tabs opened before the lists were split name none, and get every Public channel.
+      expect((await browse('')).map((c) => c.id)).toEqual([open.id, joined.id, local.id]);
       expect(await browse('?list=local')).toEqual([
         { id: local.id, name: `${tag} Class`, description: '', memberCount: 0, isMember: false },
       ]);
-      expect(await browse('')).toEqual([
+      expect(await browse('?list=communal')).toEqual([
         { id: open.id, name: `${tag} Alpha`, description: '', memberCount: 1, isMember: false },
         { id: joined.id, name: `${tag} Bravo`, description: '', memberCount: 2, isMember: true },
       ]);

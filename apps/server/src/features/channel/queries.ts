@@ -96,11 +96,12 @@ export function listMemberChannels({ tx, actor }: ActorTx): Promise<SidebarChann
 /**
  * One of Browse channels' lists: the Communal or the Local Public channels, by name, except
  * Archived ones (nobody can join those). Filtered on visibility: row-level security alone
- * would also return the actor's Private channels, which would pass for Local.
+ * would also return the actor's Private channels, which would pass for Local. With no list,
+ * both, for tabs opened before the lists were split.
  */
 export async function listPublicChannels(
   { tx, actor }: ActorTx,
-  list: BrowseList,
+  list: BrowseList | undefined,
 ): Promise<BrowseChannel[]> {
   const rows = await tx
     .select({
@@ -118,7 +119,7 @@ export async function listPublicChannels(
     .where(
       and(
         eq(channel.visibility, 'public'),
-        eq(channel.isCommunal, list === 'communal'),
+        list && eq(channel.isCommunal, list === 'communal'),
         isNull(channel.archivedAt),
       ),
     )

@@ -81,8 +81,11 @@ export type UpdateChannelBody = z.input<typeof updateChannelBody>;
 const browseList = z.enum(['communal', 'local'], { error: 'Choose Communal or Local channels.' });
 export type BrowseList = z.infer<typeof browseList>;
 
-/** GET /api/channels/browse. */
-export const browseChannelsQuery = z.object({ list: browseList.default('communal') });
+/**
+ * GET /api/channels/browse. No list answers every Public channel: the web app always names one,
+ * but tabs opened before Communal and Local existed don't.
+ */
+export const browseChannelsQuery = z.object({ list: browseList.optional() });
 
 /** The SPA's /browse route. No list, or a garbled one, shows the Communal channels. */
 export const browseRouteSearch = z.object({ list: browseList.optional().catch(undefined) });

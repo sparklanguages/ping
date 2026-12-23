@@ -218,3 +218,44 @@ test('settings left open while the Channel turns Private still save, without Com
     'Dates and rooms.',
   );
 });
+
+// Marta is a company Admin, so losing the Channel admin role leaves her Communal or Local.
+test('a company Admin who loses the Channel admin role while editing is told the edits weren’t saved', async ({
+  page,
+}) => {
+  const name = `Rota ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'marta.ruiz@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(name);
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  const dialog = await openSettings(page);
+  await dialog.getByLabel('Description').fill('Who covers when.');
+
+  // Pablo becomes its Channel admin, then Marta stops being one, both outside this dialog.
+  const channelApi = `/api${new URL(page.url()).pathname}`;
+  const candidates: { staffId: string; name: string }[] = await (
+    await page.request.get(`${channelApi}/member-candidates`)
+  ).json();
+  const pablo = candidates.find((person) => person.name === 'Pablo Serra')?.staffId;
+  const { actorStaffId: marta }: { actorStaffId: string } = await (
+    await page.request.get(`${channelApi}/members`)
+  ).json();
+  const members = `${channelApi}/members`;
+  for (const res of [
+    await page.request.post(members, { data: { staffId: pablo } }),
+    await page.request.patch(`${members}/${pablo}`, { data: { isChannelAdmin: true } }),
+    await page.request.patch(`${members}/${marta}`, { data: { isChannelAdmin: false } }),
+  ]) {
+    expect(res.ok()).toBe(true);
+  }
+
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText(/your changes to the other settings weren’t saved/)).toBeVisible();
+
+  // Communal or Local is still hers to change.
+  await dialog.getByRole('radio', { name: /^Communal/ }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+});

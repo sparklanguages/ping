@@ -196,8 +196,9 @@ describe('updateChannelBody', () => {
 });
 
 describe('browseChannelsQuery', () => {
-  it('lists Communal channels unless asked for Local ones', () => {
-    expect(browseChannelsQuery.parse({})).toEqual({ list: 'communal' });
+  it('takes a list, or none for every Public channel', () => {
+    expect(browseChannelsQuery.parse({})).toEqual({});
+    expect(browseChannelsQuery.parse({ list: 'communal' })).toEqual({ list: 'communal' });
     expect(browseChannelsQuery.parse({ list: 'local' })).toEqual({ list: 'local' });
   });
 

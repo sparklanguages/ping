@@ -33,6 +33,12 @@ type Props = { channel: ChannelView; onClose(): void };
 /** Which dialog shows: the settings, or one of the confirmations that replace them. */
 type Step = 'settings' | 'make-private' | 'archive' | 'leave';
 
+/** The settings only a Channel admin changes in this form. */
+const CHANNEL_ADMIN_FIELDS = ['name', 'description', 'resolvePolicy'] as const;
+
+const EDITS_LOST_MESSAGE =
+  'You’re no longer a Channel admin here, so your changes to the other settings weren’t saved.';
+
 const RESOLVE_CHOICES: Record<ResolvePolicy, { title: string; hint: string }> = {
   any_member: {
     title: 'Any Channel member',
@@ -86,6 +92,16 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
         const { publicKind, ...others } = value;
         const touched = canSetPublicKind && formApi.getFieldMeta('publicKind')?.isDirty;
         const newKind = touched ? publicKind : undefined;
+        // Someone removed their Channel admin role while they were editing. Say so rather than
+        // close as if it had saved, and drop those edits so saving again works.
+        if (!editable) {
+          const lost = CHANNEL_ADMIN_FIELDS.filter((name) => formApi.getFieldMeta(name)?.isDirty);
+          if (lost.length > 0) {
+            for (const name of lost) formApi.resetField(name);
+            setFormError(EDITS_LOST_MESSAGE);
+            return;
+          }
+        }
         // A company Admin who isn't Channel admin may send nothing else, so untouched there's
         // nothing to save.
         if (!editable && !newKind) return onClose();
