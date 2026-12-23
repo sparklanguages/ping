@@ -11,8 +11,9 @@
 // reset links and sign-ins in progress.
 //
 // A link an Admin asked for (#147) carries the Admin's ID. It works only while that Admin
-// is still an active Admin and the Staff member still an active Member; once it's used,
-// the Staff member is signed out everywhere and every other active Admin is told.
+// is still an active Admin and the Staff member still an active Member who hasn't been an
+// Admin in the last 7 days; once it's used, the Staff member is signed out everywhere and
+// every other active Admin is told.
 import { type EmailChangeConfirmed, emailChangeTokenBody } from '@ping/shared';
 import { isAPIError } from 'better-auth/api';
 import { type Context, Hono } from 'hono';
@@ -142,9 +143,10 @@ export function emailChangeRoutes(options: {
     try {
       done = await database.withStaffTx(adminId, async (tx) => {
         await lockStaffManagement(tx);
-        const decision = canUseAdminEmailChangeLink(
-          await findAdminAndMember(tx, { adminId, staffId }),
-        );
+        const decision = canUseAdminEmailChangeLink({
+          ...(await findAdminAndMember(tx, { adminId, staffId })),
+          now: new Date(),
+        });
         if (!decision.allow) throw deadLink(true);
         const email = await verifyChange(c, token, true);
         changedTo = email;

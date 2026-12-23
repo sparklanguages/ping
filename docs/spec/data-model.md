@@ -31,6 +31,7 @@ Source: [What is Ping's data model?](https://github.com/sparklanguages/ping/issu
 - `invited_by` → `staff_member`.
 - `joined_at`: null while Invited, set when the invite is accepted.
 - `deactivated_at`, `deactivated_by` → `staff_member`.
+- `admin_until`: when they last stopped being an Admin, null if they never have. A trigger sets it when `role` goes from `admin` to `member`, and `ping_app` can't update it. Becoming an Admin again leaves it. No Admin can change their email for 7 days from then ([permissions.md](permissions.md#staff-members)).
 - Every person foreign key in Ping's own tables points here.
 - Created together with `user` in one transaction, by an invite.
 - A Better Auth session hook refuses sign-in to Deactivated Staff members. Deactivating deletes their sessions, their unused reset and email-change links and any sign-in in progress (`verification` rows) in the same transaction.

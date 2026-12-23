@@ -110,6 +110,7 @@ describe('POST /api/staff/invites', () => {
       role: 'member',
       state: 'invited',
       invite: { expired: false, emailFailed: false },
+      emailHeldUntil: null,
     });
 
     const rows = await rowsFor(created.id);

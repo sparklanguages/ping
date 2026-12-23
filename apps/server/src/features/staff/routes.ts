@@ -126,7 +126,7 @@ async function loadForReactivation(ctx: ActorTx, staffId: string): Promise<Staff
 
 /** An Invited person as the list shows them, with a fresh invite just sent (or not). */
 function invitedView(
-  person: Pick<StaffMemberView, 'id' | 'name' | 'email' | 'role'>,
+  person: Pick<StaffMemberView, 'id' | 'name' | 'email' | 'role' | 'emailHeldUntil'>,
   emailSent: boolean,
 ): StaffMemberView {
   return {
@@ -136,6 +136,7 @@ function invitedView(
     role: person.role,
     state: 'invited',
     invite: { expired: false, emailFailed: !emailSent },
+    emailHeldUntil: person.emailHeldUntil,
   };
 }
 
@@ -247,10 +248,13 @@ export function staffRoutes(options: {
             await confirmPassword(c, options, body.currentPassword);
           }
           const { person, recipients } = await withActorTx(c, async (ctx) => {
-            const found = await loadForRoleChange(ctx, staffId);
+            await loadForRoleChange(ctx, staffId);
             const admins = await listActiveAdmins(ctx.tx);
             const changed = await changeRole(ctx, staffId, role);
-            return { person: { ...found, role }, recipients: changed ? admins : [] };
+            // Read again: becoming a Member also holds their email for 7 days.
+            const updated = await findStaffMember(ctx, staffId);
+            if (!updated) throw new NotFoundError();
+            return { person: updated, recipients: changed ? admins : [] };
           });
           publish({ kind: 'staff.changed', staffId });
           await tellAdmins(c, {
@@ -390,7 +394,8 @@ export function staffRoutes(options: {
       // An Admin changes a Member's email, for someone who has lost their inbox (#147). A
       // link goes to the new address, which changes the email when it's opened (the same
       // confirm route as above), and a notice goes to the old one. Every rule that makes an
-      // abuse noisy is listed in ADR 0004's amendment of 2026-12-16.
+      // abuse noisy is listed in ADR 0004's amendment of 2026-12-16. Someone who was an Admin
+      // in the last 7 days is refused.
       .post(
         '/:staffId/admin-email',
         signedIn(auth),
@@ -525,7 +530,13 @@ export function staffRoutes(options: {
           });
           return c.json(
             invitedView(
-              { id: staffId, name: input.name, email: input.email, role: input.role },
+              {
+                id: staffId,
+                name: input.name,
+                email: input.email,
+                role: input.role,
+                emailHeldUntil: null,
+              },
               sent,
             ),
             201,

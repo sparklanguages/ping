@@ -182,6 +182,7 @@ export {
   confirmPasswordBody,
   type EmailChangeConfirmed,
   emailChangeTokenBody,
+  formerAdminTargetMessage,
   type InviteStaffBody,
   type InviteView,
   inviteStaffBody,

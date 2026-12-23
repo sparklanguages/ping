@@ -25,7 +25,7 @@ Terms used below:
 | Invite, Resend, Cancel an invite | Admin |
 | Change a Staff member's role | Admin (not the last active Admin demoting themself) |
 | Change own email | Anyone, for themself, confirmed through a link sent to the new address |
-| Change someone else's email | Admin, for an active Member only, confirmed through a link sent to the new address ([#147](https://github.com/sparklanguages/ping/issues/147)). Never another Admin, a Deactivated Staff member or an Invited one |
+| Change someone else's email | Admin, for an active Member only, confirmed through a link sent to the new address ([#147](https://github.com/sparklanguages/ping/issues/147)). Never another Admin, someone who stopped being an Admin in the last 7 days, a Deactivated Staff member or an Invited one |
 | Deactivate, reactivate | Admin (not the last active Admin Deactivating themself) |
 | Change own display name | Anyone, for themself |
 | See Invited Staff members | Admin |
@@ -153,7 +153,7 @@ Every one of Ping's tables has RLS enabled and forced, with an explicit policy. 
 | `saved_thread` | Read, insert and delete: the owner's own rows in Channels they can read. Update: none. Clean-up of other people's rows runs through the clean-up function. |
 | `thread_share` | Read: every row in Channels they can read. Insert: in their own name, for an active Staff member who isn't in the Public channel. That's themself, or anyone when they're a member or the Thread is shared with them; a company Admin also in the transaction that edits a post there. Delete, in Channels they can read: their own, those they added, those on Threads they started, and all as Channel admin or company Admin. Update: none. Clean-up runs through the clean-up function ([ADR 0014](../adr/0014-shared-threads.md)). |
 | `section`, `section_channel` | Every command: the owner's own rows only. |
-| `staff_member` | Read: every signed-in Staff member. Insert and update: an Admin only. The policy checks the current Staff member's `role` through a helper function, because a `staff_member` policy that queried `staff_member` directly would recurse, like `channel_member`. Delete: an Admin, for an Invited person only. On their own row an Admin may only demote themself to Member, and only while another active Admin is left, so nobody promotes or Deactivates themself and Spark always keeps an Admin. `ping_app` may update only `role`, `deactivated_at` and `deactivated_by`. |
+| `staff_member` | Read: every signed-in Staff member. Insert and update: an Admin only. The policy checks the current Staff member's `role` through a helper function, because a `staff_member` policy that queried `staff_member` directly would recurse, like `channel_member`. Delete: an Admin, for an Invited person only. On their own row an Admin may only demote themself to Member, and only while another active Admin is left, so nobody promotes or Deactivates themself and Spark always keeps an Admin. `ping_app` may update only `role`, `deactivated_at` and `deactivated_by`. A trigger sets `admin_until` when an Admin becomes a Member. |
 | `staff_invite` | Every command: Admins only. Accepting an invite runs as `ping_system`. |
 | `pending_file_deletion` | Insert only, of an Attachment's file the Staff member can see. Only `ping_system` reads, updates and deletes (the file-deletion sweeper), and it also inserts (the pending-upload sweeper). |
 | `audit_event` | Insert only. Nothing reads it through the app. |

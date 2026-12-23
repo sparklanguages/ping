@@ -47,6 +47,14 @@ describe('changeStaffEmail', () => {
     await expect(signIn(testApp, member)).rejects.toThrow('401');
   });
 
+  it('works for someone who was an Admin until recently', async () => {
+    const member = await createStaffMember({ adminUntil: new Date() });
+    expect(await change(member.email, freshEmail())).toEqual({
+      changed: true,
+      staffId: member.id,
+    });
+  });
+
   it('signs them out everywhere and forgets their trusted devices and email-change links', async () => {
     const member = await createStaffMember();
     const cookie = await signIn(testApp, member);

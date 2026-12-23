@@ -47,15 +47,15 @@ export async function isActiveStaff(tx: Tx, staffId: string): Promise<boolean> {
 }
 
 /**
- * An active Staff member's role and name, or undefined when they haven't joined, are
- * Deactivated, or the policy hides them.
+ * An active Staff member's role and name, and when they last stopped being an Admin.
+ * Undefined when they haven't joined, are Deactivated, or the policy hides them.
  */
 export async function findActiveStaff(
   tx: Tx,
   staffId: string,
-): Promise<{ role: Actor['role']; name: string } | undefined> {
+): Promise<{ role: Actor['role']; adminUntil: Date | null; name: string } | undefined> {
   const rows = await tx
-    .select({ role: staffMember.role, name: user.name })
+    .select({ role: staffMember.role, adminUntil: staffMember.adminUntil, name: user.name })
     .from(staffMember)
     .innerJoin(user, eq(user.id, staffMember.id))
     .where(

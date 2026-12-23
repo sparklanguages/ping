@@ -403,3 +403,101 @@ describe('an Admin changing a Member’s email', () => {
     expect(await emailOf(member.id)).toBe(newEmail);
   });
 });
+
+describe('someone who stopped being an Admin in the last 7 days', () => {
+  const setRole = (cookie: string, staffId: string, role: 'admin' | 'member') =>
+    testApp.app.request(`/api/staff/${staffId}/role`, {
+      method: 'PATCH',
+      headers: jsonHeaders({ cookie }),
+      body: JSON.stringify(role === 'admin' ? { role, currentPassword: TEST_PASSWORD } : { role }),
+    });
+
+  /** Moves the moment they stopped being an Admin back to just over 7 days ago. */
+  const sevenDaysPass = (staffId: string) =>
+    asOwner((query) =>
+      query(
+        `update staff_member set admin_until = admin_until - interval '7 days 1 second' where id = $1`,
+        [staffId],
+      ),
+    );
+
+  it('has the reason and the date on their row, once their role changes', async () => {
+    const admin = await signedIn({ role: 'admin' });
+    const other = await createStaffMember({ role: 'admin' });
+
+    const res = await setRole(admin.cookie, other.id, 'member');
+    expect(res.status).toBe(200);
+    const person = (await res.json()) as { role: string; emailHeldUntil: string };
+    expect(person.role).toBe('member');
+    const daysLeft = (Date.parse(person.emailHeldUntil) - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(daysLeft).toBeGreaterThan(6.9);
+    expect(daysLeft).toBeLessThanOrEqual(7.01);
+
+    const list = await testApp.app.request('/api/staff', { headers: { cookie: admin.cookie } });
+    const rows = (await list.json()) as { id: string; emailHeldUntil: string | null }[];
+    expect(rows.find((row) => row.id === other.id)?.emailHeldUntil).toBe(person.emailHeldUntil);
+    expect(rows.find((row) => row.id === admin.staff.id)?.emailHeldUntil).toBeNull();
+
+    // An Admin again: the rule for Admins covers them.
+    const promoted = await setRole(admin.cookie, other.id, 'admin');
+    expect(await promoted.json()).toMatchObject({ role: 'admin', emailHeldUntil: null });
+  });
+
+  it('can’t have their email changed by any Admin, until the 7 days are over', async () => {
+    const admin = await signedIn({ role: 'admin' });
+    const otherAdmin = await signedIn({ role: 'admin' });
+    const person = await createStaffMember({ role: 'admin' });
+    await setRole(admin.cookie, person.id, 'member');
+
+    for (const { cookie } of [admin, otherAdmin]) {
+      const newEmail = freshEmail();
+      const res = await adminChangesEmail(cookie, person, newEmail);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: {
+          code: 'forbidden',
+          message: expect.stringMatching(
+            /^They were an Admin until recently, so their email can’t be changed until \d+ [A-Z][a-z]+\. If they’ve lost their inbox, ask Patrick\.$/,
+          ),
+        },
+      });
+      expect(mailTo(newEmail)).toEqual([]);
+    }
+    expect(await auditRows(person.id)).toEqual([]);
+
+    await sevenDaysPass(person.id);
+    const newEmail = freshEmail();
+    expect((await adminChangesEmail(admin.cookie, person, newEmail)).status).toBe(202);
+    expect((await confirm(emailChangeTokenFor(testApp.mailbox, newEmail))).status).toBe(200);
+    expect(await emailOf(person.id)).toBe(newEmail);
+  });
+
+  it('can’t have it changed by a link sent earlier', async () => {
+    const admin = await signedIn({ role: 'admin' });
+    const member = await createStaffMember();
+    await signIn(testApp, member);
+    const newEmail = freshEmail();
+    await adminChangesEmail(admin.cookie, member, newEmail);
+    expect((await setRole(admin.cookie, member.id, 'admin')).status).toBe(200);
+    expect((await setRole(admin.cookie, member.id, 'member')).status).toBe(200);
+
+    const res = await confirm(emailChangeTokenFor(testApp.mailbox, newEmail));
+    expect(res.status).toBe(404);
+    expect(await emailOf(member.id)).toBe(member.email);
+    expect(await sessionCount(member.id)).toBe(1);
+  });
+
+  it('can still change their own', async () => {
+    const admin = await signedIn({ role: 'admin' });
+    const person = await signedIn({ role: 'admin' });
+    await setRole(admin.cookie, person.staff.id, 'member');
+    const newEmail = freshEmail();
+    const res = await send(`/api/staff/${person.staff.id}/email`, {
+      cookie: person.cookie,
+      body: { email: newEmail, currentPassword: TEST_PASSWORD },
+    });
+    expect(res.status).toBe(202);
+    expect((await confirm(emailChangeTokenFor(testApp.mailbox, newEmail))).status).toBe(200);
+    expect(await emailOf(person.staff.id)).toBe(newEmail);
+  });
+});

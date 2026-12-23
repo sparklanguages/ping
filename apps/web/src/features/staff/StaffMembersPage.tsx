@@ -1,4 +1,4 @@
-import { STAFF_EMAIL_MESSAGES, type StaffMemberView } from '@ping/shared';
+import { formerAdminTargetMessage, STAFF_EMAIL_MESSAGES, type StaffMemberView } from '@ping/shared';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronDownIcon, ChevronLeftIcon, UserPlusIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -205,6 +205,12 @@ function DisabledItemWithReason({ children, reason }: { children: string; reason
   );
 }
 
+/** Why an active Staff member's email can't be changed from here, or null when it can. */
+function emailBlockedReason(person: StaffMemberView): string | null {
+  if (person.role === 'admin') return STAFF_EMAIL_MESSAGES.adminTarget;
+  return person.emailHeldUntil ? formerAdminTargetMessage(person.emailHeldUntil) : null;
+}
+
 /**
  * Change the role, the email (a Member's only) of, or Deactivate, an active Staff member.
  */
@@ -213,6 +219,7 @@ function ManageMenu({ person }: { person: StaffMemberView }) {
   const [deactivating, setDeactivating] = useState(false);
   const [changingEmail, setChangingEmail] = useState(false);
   const [makingAdmin, setMakingAdmin] = useState(false);
+  const emailBlocked = emailBlockedReason(person);
 
   return (
     <div className="flex flex-wrap items-center gap-2 max-md:w-full">
@@ -236,10 +243,8 @@ function ManageMenu({ person }: { person: StaffMemberView }) {
             ) : (
               <DropdownMenuItem onClick={() => setMakingAdmin(true)}>Make Admin…</DropdownMenuItem>
             )}
-            {person.role === 'admin' ? (
-              <DisabledItemWithReason reason={STAFF_EMAIL_MESSAGES.adminTarget}>
-                Change email
-              </DisabledItemWithReason>
+            {emailBlocked ? (
+              <DisabledItemWithReason reason={emailBlocked}>Change email</DisabledItemWithReason>
             ) : (
               <DropdownMenuItem onClick={() => setChangingEmail(true)}>
                 Change email…
