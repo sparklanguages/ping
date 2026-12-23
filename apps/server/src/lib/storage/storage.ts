@@ -44,6 +44,8 @@ export type Storage = {
 const RETRIES = 2;
 const isBusy = ({ status }: Response) => status >= 500 || status === 429;
 const CHUNK_BYTES = 64 * 1024;
+/** Storage that stops answering must not hold up the uploads waiting behind this one. */
+const PUT_TIMEOUT_MS = 60 * 1000;
 
 /** `content` a chunk at a time: fetch copies a body it's given whole. */
 function streamOf(content: Uint8Array): ReadableStream<Uint8Array> {
@@ -102,6 +104,7 @@ export function createStorage(settings: StorageSettings): Storage {
       headers: signed.headers,
       body: streamOf(content),
       duplex: 'half',
+      signal: AbortSignal.timeout(PUT_TIMEOUT_MS),
     });
   }
 
