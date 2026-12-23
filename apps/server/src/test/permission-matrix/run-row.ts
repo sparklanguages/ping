@@ -58,6 +58,7 @@ const targetFixtures: Record<
   invited: () => createInvitedStaffMember(),
   active: () => createStaffMember(),
   activeAdmin: () => createStaffMember({ role: 'admin' }),
+  formerAdmin: () => createStaffMember({ adminUntil: new Date() }),
   deactivated: () => createStaffMember({ deactivated: true }),
   self: async ({ actor }) => actor.staff,
   member: ({ channel }) => joinedTarget(channel, false),

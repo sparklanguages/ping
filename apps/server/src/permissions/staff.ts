@@ -1,6 +1,11 @@
 // Staff members (permissions.md › Company roles). Inviting, Resend, Cancel and seeing
 // Invited Staff members are for Admins only.
-import { STAFF_EMAIL_MESSAGES, type StaffRole, type StaffState } from '@ping/shared';
+import {
+  formerAdminTargetMessage,
+  STAFF_EMAIL_MESSAGES,
+  type StaffMemberView,
+  type StaffRole,
+} from '@ping/shared';
 import type { Actor } from './actor';
 import { allow, type Decision, deny, requireAllowed } from './decision';
 
@@ -73,17 +78,35 @@ export function canManageStaffMember(actor: Actor, input: StaffManagement): Deci
   }
 }
 
+/** How long after someone stops being an Admin their email stays as it is. */
+const FORMER_ADMIN_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A company role, and when they last stopped being an Admin (`staff_member.admin_until`). */
+export type RoleHistory = { role: StaffRole; adminUntil: Date | null };
+
+/**
+ * Until when no Admin can change this person's email, or null when nothing holds it: 7 days
+ * from when they stopped being an Admin. An Admin needs no hold, since no Admin can change
+ * another Admin's email at all.
+ */
+export function emailHeldUntil(person: RoleHistory, now: Date): Date | null {
+  if (person.role === 'admin' || !person.adminUntil) return null;
+  const until = new Date(person.adminUntil.getTime() + FORMER_ADMIN_HOLD_MS);
+  return until > now ? until : null;
+}
+
 /** An Admin changing someone else's email, and what the decision needs to know. */
 export type StaffEmailChange = {
   /** Read under the staff-management lock, so it can't be stale. */
   activeAdminIds: readonly string[];
   /** Undefined when there's no such Staff member. A Member is refused whoever it is. */
-  target: { id: string; role: StaffRole; state: StaffState } | undefined;
+  target: Pick<StaffMemberView, 'id' | 'role' | 'state' | 'emailHeldUntil'> | undefined;
 };
 
 /**
  * Change another Staff member's email, for someone who has lost their inbox (#147): an
- * active Admin, on an active Member only. ADR 0004's amendment of 2026-12-16 accepts that
+ * active Admin, on an active Member only, and not for 7 days after that Member stopped
+ * being an Admin (emailHeldUntil). ADR 0004's amendment of 2026-12-16 accepts that
  * an Admin could use it to take an account over, and lists what makes that noisy. Admins
  * change their own email in User settings; a Deactivated Staff member is reactivated
  * first; a wrong invite is cancelled and sent again.
@@ -101,21 +124,24 @@ export function canChangeStaffEmail(actor: Actor, input: StaffEmailChange): Deci
   }
   if (target.state === 'deactivated') return refused(STAFF_EMAIL_MESSAGES.deactivatedTarget);
   if (target.role === 'admin') return refused(STAFF_EMAIL_MESSAGES.adminTarget);
+  if (target.emailHeldUntil) return refused(formerAdminTargetMessage(target.emailHeldUntil));
   return allow();
 }
 
 /**
  * Whether a link an Admin asked for may still change the email when it's opened (#147):
  * only while that Admin is still an active Admin and the Staff member still an active
- * Member. `undefined` is someone who isn't active. A refused link is dead (404), like any
- * other used or replaced link.
+ * Member who hasn't been an Admin in the last 7 days. `undefined` is someone who isn't
+ * active. A refused link is dead (404), like any other used or replaced link.
  */
 export function canUseAdminEmailChangeLink(input: {
-  admin: { role: StaffRole } | undefined;
-  member: { role: StaffRole } | undefined;
+  admin: RoleHistory | undefined;
+  member: RoleHistory | undefined;
+  now: Date;
 }): Decision {
-  if (input.admin?.role === 'admin' && input.member?.role === 'member') return allow();
-  return deny({ kind: 'hidden' });
+  const { admin, member, now } = input;
+  if (admin?.role !== 'admin' || member?.role !== 'member') return deny({ kind: 'hidden' });
+  return emailHeldUntil(member, now) ? deny({ kind: 'hidden' }) : allow();
 }
 
 export function requireCanChangeStaffEmail(actor: Actor, input: StaffEmailChange): void {

@@ -133,7 +133,22 @@ test('an Admin changes a Member’s email: the link changes it, and the Member s
   await reactivate.getByRole('button', { name: 'Reactivate' }).click();
   await expect(reactivate).toBeHidden();
   await openManage(page, name);
-  await expect(page.getByRole('menuitem', { name: 'Make Member' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Make Member' }).click();
+
+  // A Member again, her email still can't be changed for 7 days, and the menu says until when.
+  await expect(
+    page.getByRole('listitem').filter({ hasText: name }).getByText('Member', { exact: true }),
+  ).toBeVisible();
+  await openManage(page, name);
+  await expect(page.getByRole('menuitem', { name: 'Make Admin…' })).toBeVisible();
+  const changeEmail = page.getByRole('menuitem', { name: 'Change email' });
+  await expect(changeEmail).toHaveAttribute('aria-disabled', 'true');
+  await changeEmail.hover();
+  await expect(
+    page.getByText(
+      /^They were an Admin until recently, so their email can’t be changed until \d+ [A-Z][a-z]+\. If they’ve lost their inbox, ask Patrick\.$/,
+    ),
+  ).toBeVisible();
 });
 
 test('a Deactivated Staff member’s menu says to reactivate them before changing their email', async ({

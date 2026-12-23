@@ -149,7 +149,7 @@ The theme stays in the avatar menu, where it switches in one click. On a phone, 
 Reached from the avatar menu, for Admins only:
 
 - **Staff members:** everyone with their role and state. Invited people show Resend and Cancel (and "Expired, Resend" or "Email not sent, Resend" when those apply). Actions: invite, change role, Deactivate, reactivate, and change a Member's email.
-  - An active Staff member's **Manage** menu holds Make Admin… or Make Member, Change email… and Deactivate…. On an Admin's row, Change email is disabled, with the tooltip "Admins change their own email in User settings."
+  - An active Staff member's **Manage** menu holds Make Admin… or Make Member, Change email… and Deactivate…. On an Admin's row, Change email is disabled, with the tooltip "Admins change their own email in User settings." For 7 days after someone stops being an Admin it's disabled on their row too: "They were an Admin until recently, so their email can't be changed until 30 December. If they've lost their inbox, ask Patrick."
   - A Deactivated Staff member's **Manage** menu holds Reactivate (Reactivate… for an Admin) and a disabled Change email, with the tooltip "You can't change a Deactivated Staff member's email. Reactivate them first."
   - **Change email…** opens a dialog with the Member's current email, a field for the new one, **Your password** and the line "Only do this after you've talked to [name]." Sending shows the toast "Link sent to [new address]. Their email changes when they open it." The row shows no pending state.
   - **Make Admin…**, and **Reactivate…** on an Admin's row, open a dialog that says what happens and asks for **Your password**. The invite dialog asks for it too. A wrong one shows "That isn't your password." on the field.

@@ -10,6 +10,7 @@ import {
   canManageStaffMember,
   canReadOwnStaffMember,
   canUseAdminEmailChangeLink,
+  emailHeldUntil,
   requireCanChangeProfile,
   requireCanChangeStaffEmail,
   requireCanListStaffMembers,
@@ -159,12 +160,31 @@ describe('canManageStaffMember (change a role, Deactivate, reactivate)', () => {
   });
 });
 
+const STOPPED = new Date('2026-12-23T12:00:00Z');
+const LAST_MOMENT = new Date('2026-12-30T11:59:59.999Z');
+const SEVEN_DAYS_ON = new Date('2026-12-30T12:00:00Z');
+
+describe('emailHeldUntil (7 days after someone stops being an Admin)', () => {
+  it('holds a Member’s email for 7 days', () => {
+    const person = { role: 'member', adminUntil: STOPPED } as const;
+    expect(emailHeldUntil(person, STOPPED)).toEqual(SEVEN_DAYS_ON);
+    expect(emailHeldUntil(person, LAST_MOMENT)).toEqual(SEVEN_DAYS_ON);
+    expect(emailHeldUntil(person, SEVEN_DAYS_ON)).toBeNull();
+  });
+
+  it('holds nothing for someone who was never an Admin, or is one again', () => {
+    expect(emailHeldUntil({ role: 'member', adminUntil: null }, STOPPED)).toBeNull();
+    expect(emailHeldUntil({ role: 'admin', adminUntil: STOPPED }, STOPPED)).toBeNull();
+  });
+});
+
 describe('canChangeStaffEmail (an Admin changes a Member’s email, #147)', () => {
   const activeAdminIds = [admin.staffId];
   const activeMember = {
     id: '00000000-0000-4000-8000-0000000000b1',
     role: 'member',
     state: 'active',
+    emailHeldUntil: null,
   } as const;
   const refused = (message: string) => deny({ kind: 'refused', message });
 
@@ -198,7 +218,7 @@ describe('canChangeStaffEmail (an Admin changes a Member’s email, #147)', () =
   it.each([
     [
       'themself',
-      { id: admin.staffId, role: 'admin', state: 'active' },
+      { ...activeMember, id: admin.staffId, role: 'admin' },
       'Change your own email in User settings.',
     ],
     [
@@ -216,25 +236,41 @@ describe('canChangeStaffEmail (an Admin changes a Member’s email, #147)', () =
       { ...activeMember, state: 'invited' },
       'They haven’t joined yet. Cancel their invite and send a new one.',
     ],
+    [
+      'someone who was an Admin until recently',
+      { ...activeMember, emailHeldUntil: SEVEN_DAYS_ON.toISOString() },
+      'They were an Admin until recently, so their email can’t be changed until 30 December. If they’ve lost their inbox, ask Patrick.',
+    ],
   ] as const)('refuses an Admin changing the email of %s, saying why', (_name, target, message) => {
     expect(canChangeStaffEmail(admin, { activeAdminIds, target })).toEqual(refused(message));
   });
 });
 
 describe('canUseAdminEmailChangeLink (opening a link an Admin asked for, #147)', () => {
-  const adminRow = { role: 'admin' } as const;
-  const memberRow = { role: 'member' } as const;
+  const adminRow = { role: 'admin', adminUntil: null } as const;
+  const memberRow = { role: 'member', adminUntil: null } as const;
+  const formerAdminRow = { role: 'member', adminUntil: STOPPED } as const;
 
   it('allows it while the Admin is an active Admin and the Staff member an active Member', () => {
-    expect(canUseAdminEmailChangeLink({ admin: adminRow, member: memberRow })).toEqual(allow());
+    expect(
+      canUseAdminEmailChangeLink({ admin: adminRow, member: memberRow, now: STOPPED }),
+    ).toEqual(allow());
+  });
+
+  it('allows it again 7 days after the Staff member stopped being an Admin', () => {
+    const input = { admin: adminRow, member: formerAdminRow, now: SEVEN_DAYS_ON };
+    expect(canUseAdminEmailChangeLink(input)).toEqual(allow());
   });
 
   it.each([
     ['the Admin is now a Member', { admin: memberRow, member: memberRow }],
     ['the Admin is no longer active', { admin: undefined, member: memberRow }],
     ['the Staff member is now an Admin', { admin: adminRow, member: adminRow }],
+    ['the Staff member was an Admin until recently', { admin: adminRow, member: formerAdminRow }],
     ['the Staff member is no longer active', { admin: adminRow, member: undefined }],
   ])('kills the link when %s', (_name, input) => {
-    expect(canUseAdminEmailChangeLink(input)).toEqual(deny({ kind: 'hidden' }));
+    expect(canUseAdminEmailChangeLink({ ...input, now: LAST_MOMENT })).toEqual(
+      deny({ kind: 'hidden' }),
+    );
   });
 });

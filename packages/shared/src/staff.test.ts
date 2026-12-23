@@ -6,6 +6,7 @@ import {
   changeRoleBody,
   changeStaffEmailBody,
   emailChangeTokenBody,
+  formerAdminTargetMessage,
   inviteStaffBody,
   inviteTokenBody,
   reactivateBody,
@@ -159,6 +160,19 @@ describe('changeStaffEmailBody (an Admin changes a Member’s email)', () => {
     ['a malformed email', { email: 'rosa@' }, 'Enter an email address like name@example.com.'],
   ])('refuses %s', (_case, body, message) => {
     expect(messageFor(changeStaffEmailBody.safeParse(body), 'email')).toBe(message);
+  });
+});
+
+describe('formerAdminTargetMessage (someone who was an Admin until recently)', () => {
+  it.each([
+    ['2026-12-30T12:00:00.000Z', '30 December'],
+    // The date in Spain, whatever time zone the server or the browser is in.
+    ['2026-12-30T23:30:00.000Z', '31 December'],
+    ['2026-07-01T22:30:00.000Z', '2 July'],
+  ])('gives the date in Spain (%s)', (until, date) => {
+    expect(formerAdminTargetMessage(until)).toBe(
+      `They were an Admin until recently, so their email can’t be changed until ${date}. If they’ve lost their inbox, ask Patrick.`,
+    );
   });
 });
 

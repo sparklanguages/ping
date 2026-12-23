@@ -188,6 +188,84 @@ describe('staff_member UPDATE', () => {
   });
 });
 
+describe('staff_member.admin_until (set by a trigger when an Admin becomes a Member)', () => {
+  /** Whether admin_until is this transaction's now(), and whether it's set at all. */
+  const adminUntilOf = async (query: Query, id: string) =>
+    (
+      await query<{ is_set: boolean; is_now: boolean | null }>(
+        `select admin_until is not null as is_set, admin_until = now() as is_now
+           from staff_member where id = $1`,
+        [id],
+      )
+    ).rows[0];
+  const NOW = { is_set: true, is_now: true };
+  const UNSET = { is_set: false, is_now: null };
+
+  it.each([
+    ['an active Admin', {}],
+    ['a Deactivated Admin', { deactivated: true }],
+  ])('is set when an Admin makes %s a Member', async (_name, state) => {
+    const admin = await createStaffMember({ role: 'admin' });
+    const other = await createStaffMember({ role: 'admin', ...state });
+    await asPingApp(admin.id, async (query) => {
+      expect(await adminUntilOf(query, other.id)).toEqual(UNSET);
+      await query(`update staff_member set role = 'member' where id = $1`, [other.id]);
+      expect(await adminUntilOf(query, other.id)).toEqual(NOW);
+    });
+  });
+
+  it('is set when an Admin makes themself a Member', async () => {
+    const admin = await createStaffMember({ role: 'admin' });
+    await createStaffMember({ role: 'admin' });
+    await asPingApp(admin.id, async (query) => {
+      await query(`update staff_member set role = 'member' where id = $1`, [admin.id]);
+      expect(await adminUntilOf(query, admin.id)).toEqual(NOW);
+    });
+  });
+
+  it('moves forward each time they stop being an Admin, and stays when they become one', async () => {
+    const admin = await createStaffMember({ role: 'admin' });
+    const member = await createStaffMember({ adminUntil: new Date('2026-01-01T00:00:00Z') });
+    await asPingApp(admin.id, async (query) => {
+      await query(`update staff_member set role = 'admin' where id = $1`, [member.id]);
+      expect(await adminUntilOf(query, member.id)).toEqual({ is_set: true, is_now: false });
+      await query(`update staff_member set role = 'member' where id = $1`, [member.id]);
+      expect(await adminUntilOf(query, member.id)).toEqual(NOW);
+    });
+  });
+
+  it.each([
+    ['a Member becomes an Admin', 'member', `role = 'admin'`],
+    ['a Member’s role is written unchanged', 'member', `role = 'member'`],
+    ['an Admin’s role is written unchanged', 'admin', `role = 'admin'`],
+    ['an Admin is Deactivated', 'admin', 'deactivated_at = now(), deactivated_by = $2'],
+  ] as const)('stays unset when %s', async (_name, role, change) => {
+    const admin = await createStaffMember({ role: 'admin' });
+    const other = await createStaffMember({ role });
+    await asPingApp(admin.id, async (query) => {
+      const result = await query(
+        `update staff_member set ${change} where id = $1 and $2::uuid is not null`,
+        [other.id, admin.id],
+      );
+      expect(result.rowCount).toBe(1);
+      expect(await adminUntilOf(query, other.id)).toEqual(UNSET);
+    });
+  });
+
+  it.each([
+    ['clearing it', 'admin_until = null'],
+    ['clearing it with a role change', `role = 'member', admin_until = null`],
+  ])('refuses an Admin %s', async (_name, change) => {
+    const admin = await createStaffMember({ role: 'admin' });
+    const member = await createStaffMember({ adminUntil: new Date() });
+    await asPingApp(admin.id, async (query) => {
+      await expect(
+        query(`update staff_member set ${change} where id = $1`, [member.id]),
+      ).rejects.toThrow(/permission denied/);
+    });
+  });
+});
+
 describe('staff_member DELETE', () => {
   it('lets an Admin delete an Invited person', async () => {
     const admin = await createStaffMember({ role: 'admin' });

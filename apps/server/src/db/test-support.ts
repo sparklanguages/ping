@@ -250,6 +250,8 @@ export async function createStaffMember(
     name?: string;
     invited?: boolean;
     deactivated?: boolean;
+    /** When they stopped being an Admin; unset for someone who never was one. */
+    adminUntil?: Date;
   } = {},
 ): Promise<StaffFixture> {
   const id = randomUUID();
@@ -280,14 +282,15 @@ export async function createStaffMember(
     // Created when an invite is accepted: the One-time password lockout counts in it (#129).
     if (!options.invited) await query('insert into two_factor (user_id) values ($1)', [id]);
     await query(
-      `insert into staff_member (id, role, joined_at, deactivated_at, deactivated_by)
-       values ($1, $2, $3, $4, $5)`,
+      `insert into staff_member (id, role, joined_at, deactivated_at, deactivated_by, admin_until)
+       values ($1, $2, $3, $4, $5, $6)`,
       [
         id,
         fixture.role,
         options.invited ? null : new Date(),
         deactivatedBy ? new Date() : null,
         deactivatedBy,
+        options.adminUntil ?? null,
       ],
     );
     await query('commit');

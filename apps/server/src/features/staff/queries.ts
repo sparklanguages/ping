@@ -6,6 +6,7 @@ import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { cancelLinksAndSignIns, deleteSessions } from '../../auth/queries';
 import { schema, type Tx } from '../../db';
+import { emailHeldUntil } from '../../permissions/staff';
 
 const { auditEvent, staffInvite, staffMember, user } = schema;
 
@@ -25,6 +26,7 @@ export async function listStaffMembers(
       role: staffMember.role,
       joinedAt: staffMember.joinedAt,
       deactivatedAt: staffMember.deactivatedAt,
+      adminUntil: staffMember.adminUntil,
       inviteExpired: sql<boolean | null>`${staffInvite.expiresAt} <= now()`,
       emailFailedAt: staffInvite.emailFailedAt,
     })
@@ -33,6 +35,7 @@ export async function listStaffMembers(
     .leftJoin(staffInvite, eq(staffInvite.staffId, staffMember.id))
     .where(staffId ? eq(staffMember.id, staffId) : undefined)
     .orderBy(asc(user.name), asc(staffMember.id));
+  const now = new Date();
   return rows.map((row) => {
     const state = stateOf(row);
     return {
@@ -45,6 +48,7 @@ export async function listStaffMembers(
         state === 'invited'
           ? { expired: row.inviteExpired ?? true, emailFailed: row.emailFailedAt !== null }
           : null,
+      emailHeldUntil: emailHeldUntil(row, now)?.toISOString() ?? null,
     };
   });
 }

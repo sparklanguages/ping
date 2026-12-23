@@ -45,7 +45,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 
 ## Not wanted
 
-- N1 An Admin takes over a Member's account by changing their email to an inbox the Admin controls. Reason: accepted risk, made noisy by emails and sign-outs. A way to do it quietly, or to another Admin, is still wanted. Source: ADR 0004, amendment of 2026-12-16.
+- N1 An Admin takes over a Member's account by changing their email to an inbox the Admin controls. Reason: accepted risk, made noisy by emails and sign-outs. A way to do it quietly, or to an Admin or someone who was one in the last 7 days, is still wanted. Source: ADR 0004, amendments of 2026-12-16 and 2026-12-23.
 - N2 Whoever holds the `ping_reader` URL can read as any Staff member. Reason: accepted risk; the credential is read-only and stays on Patrick's machine. A way for it to write, or to read more than its five tables plus the `id` and `name` of `user`, is still wanted. Source: ADR 0004, amendment of 2026-12-11.
 - N3 In-memory limits and live updates break with a second app instance, or reset on a restart. Reason: Ping runs exactly one instance. Source: `docs/spec/platform.md` › Consequences to respect.
 - N4 No email for a sign-in from a new device. Reason: the One-time password email already tells them. Source: issue #146, closed as wontfix.
@@ -75,7 +75,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
   - I2 A session is created only for a Staff member who exists and isn't Deactivated. Enforced: `apps/server/src/auth/index.ts` `databaseHooks.session.create.before`.
   - I3 An invite token works once, for an Invited person, and only its hash is stored. Enforced: `apps/server/src/system-actions/accept-invite.ts` `acceptInvite`, `apps/server/src/lib/invite.ts` `hashInviteToken`.
   - I4 Sending or checking a One-time password needs a live sign-in challenge, and nobody can turn One-time passwords off for themself. Enforced: `apps/server/src/auth/one-time-password.ts` `oneTimePasswordBeforeHook`, `UNUSED_TWO_FACTOR_PATHS`.
-  - I5 An email changes only through a link that works once. An Admin's link also stops working if that Admin or the Member is Deactivated or changes role. Enforced: `apps/server/src/features/staff/email-change-routes.ts` `takeEmailChangeToken`, `canUseAdminEmailChangeLink`.
+  - I5 An email changes only through a link that works once. An Admin's link also stops working if that Admin or the Member is Deactivated or changes role, and for 7 days after the Member stops being an Admin. Enforced: `apps/server/src/features/staff/email-change-routes.ts` `takeEmailChangeToken`, `canUseAdminEmailChangeLink`.
   - I6 Rate limits key only on the IP that Fly sets. Enforced: `apps/server/src/auth/client-ip.ts` `CLIENT_IP_HEADERS`.
   - I38 A changed password or email, and a Deactivation, cancel the Staff member's unused reset and email-change links and sign-ins in progress. Enforced: `apps/server/src/auth/queries.ts` `cancelLinksAndSignIns`.
   - I39 Changing your own email or a Member's, inviting someone, making someone an Admin and reactivating an Admin each need the Staff member's own password in the request, with at most 5 wrong tries in 15 minutes. Enforced: `apps/server/src/auth/confirm-password.ts` `confirmPassword`.
@@ -91,7 +91,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
   - I9 A Private channel the actor can't read answers 404, the same as one that doesn't exist. Enforced: `apps/server/src/permissions/decision.ts` `requireAllowed`.
   - I10 A Private channel never becomes Public. Enforced: `apps/server/src/permissions/channel.ts` `canChangeChannelSettings`.
   - I11 Membership changes take the Channel's lock before they read who is in it. Enforced: `apps/server/src/db/lock-channel-membership.ts` `lockChannelMembership`.
-  - I12 Only an active Admin manages Staff members, and no Admin Deactivates themself or changes another Admin's email. Enforced: `apps/server/src/permissions/staff.ts` `canManageStaffMember`, `canChangeStaffEmail`.
+  - I12 Only an active Admin manages Staff members, and no Admin Deactivates themself or changes the email of another Admin, or of someone who stopped being one in the last 7 days. Enforced: `apps/server/src/permissions/staff.ts` `canManageStaffMember`, `canChangeStaffEmail`, `emailHeldUntil`; the `staff_member_admin_until` trigger (migration 0033).
 - sinks: membership, role and visibility writes; Deactivation
 
 ### S3 Threads, attention and search

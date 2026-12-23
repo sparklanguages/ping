@@ -46,13 +46,15 @@ export type MatrixRow = {
   channel: ChannelKind | null;
   /**
    * A Staff member the action targets, created before the request: an Invited person with
-   * a live invite, another active Staff member (a Member, or an Admin), or a Deactivated one; someone in the row's
-   * Channel as a plain member or as a second Channel admin; or the actor themself.
+   * a live invite, another active Staff member (a Member, an Admin, or a Member who was an
+   * Admin until just now), or a Deactivated one; someone in the row's Channel as a plain
+   * member or as a second Channel admin; or the actor themself.
    */
   target?:
     | 'invited'
     | 'active'
     | 'activeAdmin'
+    | 'formerAdmin'
     | 'deactivated'
     | 'member'
     | 'channelAdmin'
@@ -128,6 +130,7 @@ const refused = (): MatrixRow['expect'] => ({ allow: false, status: 403 });
 /** Whose email an Admin can't change, as the rows name them. */
 const ADMIN_EMAIL_TARGET_NAME = {
   activeAdmin: 'another Admin',
+  formerAdmin: 'someone who was an Admin until recently',
   self: 'themself',
   deactivated: 'a Deactivated Staff member',
   invited: 'an Invited person',
@@ -1209,8 +1212,9 @@ export const MATRIX: MatrixRow[] = [
   ),
 
   // An Admin changes a Member's email, for someone who has lost their inbox (#147): Admins
-  // only, on an active Member only. Another Admin, themself, a Deactivated Staff member and
-  // an Invited person are refused, Admins included.
+  // only, on an active Member only. Another Admin, someone who was one until
+  // recently, themself, a Deactivated Staff member and an Invited person are refused, Admins
+  // included.
   ...rowsFor(
     {
       route: 'POST /api/staff/:staffId/admin-email',
@@ -1228,7 +1232,7 @@ export const MATRIX: MatrixRow[] = [
     },
     adminsOnly(202),
   ),
-  ...(['activeAdmin', 'self', 'deactivated', 'invited'] as const).flatMap((target) =>
+  ...(['activeAdmin', 'formerAdmin', 'self', 'deactivated', 'invited'] as const).flatMap((target) =>
     rowsFor(
       {
         route: 'POST /api/staff/:staffId/admin-email',

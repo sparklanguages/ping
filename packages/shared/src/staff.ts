@@ -90,6 +90,17 @@ export const STAFF_EMAIL_MESSAGES = {
   deactivatedTarget: 'You can’t change a Deactivated Staff member’s email. Reactivate them first.',
 } as const;
 
+// A fixed time zone, so the server's refusal and the tooltip give the same date.
+const DAY_IN_SPAIN = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'Europe/Madrid',
+});
+
+/** The same, for someone who was an Admin until recently. `until` is their `emailHeldUntil`. */
+export const formerAdminTargetMessage = (until: string): string =>
+  `They were an Admin until recently, so their email can’t be changed until ${DAY_IN_SPAIN.format(new Date(until))}. If they’ve lost their inbox, ask Patrick.`;
+
 /**
  * POST /api/staff/:staffId/admin-email: an Admin asks for a link to a Member's new address
  * (#147).
@@ -141,6 +152,11 @@ export type StaffMemberView = {
   role: StaffRole;
   state: StaffState;
   invite: { expired: boolean; emailFailed: boolean } | null;
+  /**
+   * Until when no Admin can change their email, because they were an Admin until recently.
+   * Null when that isn't so, and for an Admin.
+   */
+  emailHeldUntil: string | null;
 };
 
 /** The signed-in Staff member: what the SPA needs to show Admin-only controls. */
