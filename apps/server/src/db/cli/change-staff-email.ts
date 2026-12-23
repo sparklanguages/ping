@@ -1,8 +1,9 @@
 // `pnpm staff:change-email <current-email> <new-email>`: recovery for a Staff member who lost
 // access to their inbox, so can't get a One-time password or reset their password (#129, ADR
-// 0010). It moves them to the new address, signs them out everywhere and forgets their
-// trusted devices, and records an audit event. It sends no email: Patrick confirms the new
-// address with them out of band. It never turns One-time passwords off for anyone.
+// 0010). It moves them to the new address, signs them out everywhere, forgets their
+// trusted devices, cancels their unused links and sign-ins in progress, and records an audit
+// event. It sends no email: Patrick confirms the new address with them out of band. It never
+// turns One-time passwords off for anyone.
 //
 // In prod, Patrick runs it on a temporary Machine, like bootstrap-admin:
 //
@@ -36,7 +37,7 @@ try {
   });
   if (result.changed) {
     console.log(
-      'Email changed. They are signed out everywhere and every trusted device is forgotten. No email was sent: tell them yourself.',
+      'Email changed. They are signed out everywhere and every trusted device is forgotten. Their unused links no longer work. No email was sent: tell them yourself.',
     );
   } else {
     console.error(

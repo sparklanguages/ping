@@ -17,10 +17,10 @@ What Ping does, rule by rule. The screens are in [screens.md](screens.md), and w
 ### Profiles
 
 - Every Staff member can change their own display name, on the [User settings](screens.md#user-settings) page.
-- Every Staff member can change their own email there too. Ping sends a link to the new address, and the change takes effect when they open it.
+- Every Staff member can change their own email there too. Ping sends a link to the new address, and the change takes effect when they open it. They stay signed in, and their Trusted devices stay, but any unused reset link and any sign-in in progress stop working.
 - An Admin can change an active Member's email from the Staff members screen, for someone who has lost their inbox ([#147](https://github.com/sparklanguages/ping/issues/147)):
   - Ping sends a link to the new address, and the email changes only when it's opened. At the same time it emails the old address: "[Admin] asked to change your Ping email to [new address]. If you didn't ask for this, tell a Ping Admin."
-  - When the link is opened, the Member is signed out everywhere and every device they trusted is forgotten, and every other active Admin gets an email naming who changed whose email.
+  - When the link is opened, the Member is signed out everywhere, every device they trusted is forgotten, any unused reset link and any sign-in in progress stop working, and every other active Admin gets an email naming who changed whose email.
   - The link works only while the Admin is still an active Admin and the Member is still an active Member.
   - Admins can't change another Admin's email, their own (that's in User settings), a Deactivated Staff member's (reactivate them first) or an Invited person's.
 - An Admin could use this to take over a Member's account and read their Private channels. [ADR 0004](../adr/0004-rls-roles-and-staff-member-table.md#amendment-2026-12-16-admins-can-change-a-members-email) accepts that risk and says what makes it noisy.
@@ -42,10 +42,11 @@ Added after the MVP ([#129](https://github.com/sparklanguages/ping/issues/129), 
 - After a correct password, Ping emails every Staff member, Admins included, a 6-digit **One-time password** and asks for it. There is no authenticator app, no backup codes and no setup: every Staff member's email is already verified. Nobody is exempt, and nothing turns it off for one person.
 - A One-time password works once, for 10 minutes, and allows 5 wrong guesses. **Send a new one-time password** waits 60 seconds between sends, and allows 3 per sign-in. 10 wrong One-time passwords in a row lock the account for 15 minutes.
 - **Trust this device** is ticked by default. On a **Trusted device** Ping doesn't ask again for 30 days, and each sign-in there renews the 30 days. Changing or resetting the password forgets every Trusted device.
+- Changing or resetting the password also cancels any other sign-in in progress and any unused reset or email-change link.
 - A Deactivated Staff member is refused at the password, before any One-time password is sent.
 - Accepting an invite goes through the One-time password step too.
 - Sessions open when it's switched on keep working until they expire (7 days at most).
-- **Recovery:** a Staff member who lost their inbox can't get a One-time password or a reset link. Patrick runs `pnpm staff:change-email <current-email> <new-email>`. It refuses an address any Staff member uses (Active, Invited or Deactivated), signs them out everywhere, forgets their Trusted devices, records an audit event and sends no email: Patrick confirms the new address with them.
+- **Recovery:** a Staff member who lost their inbox can't get a One-time password or a reset link. Patrick runs `pnpm staff:change-email <current-email> <new-email>`. It refuses an address any Staff member uses (Active, Invited or Deactivated), signs them out everywhere, forgets their Trusted devices, cancels their unused links and any sign-in in progress, records an audit event and sends no email: Patrick confirms the new address with them.
 - The email's subject is "Ping one-time password", with the One-time password alone on the first line and no other numbers anywhere, so phone mail apps can offer to copy it.
 
 ### The first Admin
@@ -68,7 +69,7 @@ Added after the MVP ([#129](https://github.com/sparklanguages/ping/issues/129), 
 
 - Self-service from the sign-in page. The reset link lasts 1 hour and works once.
 - Rate limits: 3 requests per email per hour, plus Better Auth's per-IP limiter.
-- A completed reset signs the person out of every other session.
+- A completed reset signs the person out of every other session, and cancels their other unused links (reset and email change) and any sign-in in progress.
 - Unknown, Invited and Deactivated emails all get the same reply ("If that account exists, we've sent a link") and no email is sent.
 
 ### Email sending
@@ -308,7 +309,7 @@ Source: [Are attachments in the MVP?](https://github.com/sparklanguages/ping/iss
 
 ## Deactivation
 
-- An Admin Deactivates a Staff member who has left. They can no longer sign in, and all their sessions end at once.
+- An Admin Deactivates a Staff member who has left. They can no longer sign in, and all their sessions end at once. Their unused reset and email-change links and any sign-in in progress are cancelled for good: reactivating them doesn't bring one back.
 - **Kept:** their name and login, their Channel memberships and Channel admin roles (shown greyed with a "Deactivated" label), and everything they wrote, attributed to them with the same label.
 - **Discarded:** their Saved list, Pings and Section placements.
 - Threads shared with them stay shared, unseen, and come back if they're reactivated.

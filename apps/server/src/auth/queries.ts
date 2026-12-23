@@ -1,6 +1,6 @@
 // The auth module's queries. Each takes a transaction from withStaffTx or
 // withAnonymousTx, except the user lookup, which reads Better Auth's own table.
-import { and, eq, isNotNull, isNull, like, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, like, ne, notLike, sql } from 'drizzle-orm';
 import { type Database, schema, type Tx } from '../db';
 import type { Actor } from '../permissions/actor';
 
@@ -179,6 +179,33 @@ export async function deleteTrustedDevices(
     .where(and(like(verification.identifier, 'trust-device-%'), eq(verification.value, staffId)));
 }
 
+/**
+ * Cancels a Staff member's unused links and sign-ins in progress: reset links, email-change
+ * links, and sign-in challenges with their One-time passwords. Call it whenever their
+ * password or email changes or they're Deactivated: in that change's transaction, or right
+ * after it when Better Auth commits the change itself.
+ *
+ * Better Auth keeps each as a verification row whose value is the user's ID, so every such
+ * row goes, a kind added later included. Only Trusted devices stay: deleteTrustedDevices
+ * forgets those. The rows that hang off a challenge (its One-time password, wrong guesses
+ * and Ping's send count) hold no user ID, so they're found by the challenge's identifier.
+ */
+export async function cancelLinksAndSignIns(tx: Tx, staffId: string): Promise<void> {
+  const cancelled = await tx
+    .delete(verification)
+    .where(and(eq(verification.value, staffId), notLike(verification.identifier, 'trust-device-%')))
+    .returning({ identifier: verification.identifier });
+  const challengeRows = cancelled
+    .filter(({ identifier }) => identifier.startsWith('2fa-'))
+    .flatMap(({ identifier }) => [
+      `2fa-otp-${identifier}`,
+      `2fa-attempts-${identifier}`,
+      `2fa-sends-${identifier}`,
+    ]);
+  if (challengeRows.length === 0) return;
+  await tx.delete(verification).where(inArray(verification.identifier, challengeRows));
+}
+
 /** What a request for another One-time password gets: sent, wait, or out of sends. */
 export type OneTimePasswordSend =
   | { allowed: true }
@@ -249,9 +276,9 @@ export type ChangeEmailRefusal = 'unknown-email' | 'email-in-use';
 
 /**
  * Recovery for a Staff member who lost their inbox (#129): moves them to a new address,
- * signs them out everywhere, forgets their trusted devices and any pending email-change
- * link, and records `email_changed` with no actor (a system action), all in one
- * transaction. Refuses an address any Staff member uses, Active, Invited or Deactivated:
+ * signs them out everywhere, forgets their trusted devices, cancels their unused links and
+ * sign-ins in progress, and records `email_changed` with no actor (a system action), all in
+ * one transaction. Refuses an address any Staff member uses, Active, Invited or Deactivated:
  * every one has a user row.
  */
 export async function changeStaffEmail(
@@ -272,11 +299,9 @@ export async function changeStaffEmail(
       .where(sql`lower(${user.email}) = lower(${input.newEmail})`);
     if (taken.length > 0) return { changed: false, reason: 'email-in-use' };
     await tx.update(user).set({ email: input.newEmail }).where(eq(user.id, staffId));
-    await tx.delete(session).where(eq(session.userId, staffId));
+    await deleteSessions(tx, staffId);
     await deleteTrustedDevices(tx, staffId);
-    await tx
-      .delete(verification)
-      .where(and(like(verification.identifier, 'email-change:%'), eq(verification.value, staffId)));
+    await cancelLinksAndSignIns(tx, staffId);
     await tx.insert(auditEvent).values({ kind: 'email_changed', targetStaffId: staffId });
     return { changed: true, staffId };
   });

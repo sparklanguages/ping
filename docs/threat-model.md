@@ -77,6 +77,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
   - I4 Sending or checking a One-time password needs a live sign-in challenge, and nobody can turn One-time passwords off for themself. Enforced: `apps/server/src/auth/one-time-password.ts` `oneTimePasswordBeforeHook`, `UNUSED_TWO_FACTOR_PATHS`.
   - I5 An email changes only through a link that works once. An Admin's link also stops working if that Admin or the Member is Deactivated or changes role. Enforced: `apps/server/src/features/staff/email-change-routes.ts` `takeEmailChangeToken`, `canUseAdminEmailChangeLink`.
   - I6 Rate limits key only on the IP that Fly sets. Enforced: `apps/server/src/auth/client-ip.ts` `CLIENT_IP_HEADERS`.
+  - I38 A changed password or email, and a Deactivation, cancel the Staff member's unused reset and email-change links and sign-ins in progress. Enforced: `apps/server/src/auth/queries.ts` `cancelLinksAndSignIns`.
 - sinks: creating sessions, setting passwords, changing emails, sending email
 
 ### S2 Channels, members and Staff management
