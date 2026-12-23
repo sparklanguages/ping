@@ -896,7 +896,11 @@ describe('Shared Threads', () => {
 
     it('leaves the Channel out of their sidebar and Browse channels', async () => {
       const { channel, asGuest } = await privateRoom();
-      for (const path of ['/api/channels', '/api/channels/browse']) {
+      for (const path of [
+        '/api/channels',
+        '/api/channels/browse?list=communal',
+        '/api/channels/browse?list=local',
+      ]) {
         const res = await asGuest(path);
         expect(res.status).toBe(200);
         expect(await res.text(), path).not.toContain(channel.id);

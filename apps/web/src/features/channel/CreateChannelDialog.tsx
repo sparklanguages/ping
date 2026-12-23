@@ -28,6 +28,7 @@ import { RadioGroupItem } from '#/components/ui/radio-group';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { useCreateChannel } from './api';
+import { PUBLIC_KIND_LEGEND, PublicKindChoices } from './PublicKindChoices';
 
 type Props = { onClose(): void; onCreated(channel: ChannelView): void };
 
@@ -35,9 +36,13 @@ const defaultValues: CreateChannelBody = {
   name: '',
   description: '',
   visibility: 'public',
+  publicKind: 'local',
 };
 
-/** Create channel: name, description and visibility (screens.md › Other flows). */
+/**
+ * Create channel: name, description, visibility and, for a Public channel, Communal or Local
+ * (screens.md › Other flows).
+ */
 export function CreateChannelDialog({ onClose, onCreated }: Props) {
   const create = useCreateChannel();
   // A failure no field explains: the network, or a refusal.
@@ -70,7 +75,8 @@ export function CreateChannelDialog({ onClose, onCreated }: Props) {
         if (!open) onClose();
       }}
     >
-      <DialogContent>
+      {/* Taller than a phone, so it scrolls. */}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <form.AppForm>
           <form.Form className="grid gap-5">
             <DialogHeader>
@@ -90,7 +96,14 @@ export function CreateChannelDialog({ onClose, onCreated }: Props) {
                 />
               )}
             </form.AppField>
-            <form.AppField name="visibility">
+            <form.AppField
+              name="visibility"
+              listeners={{
+                // A Private channel is neither, so the choice goes, and starts again at Local.
+                onChange: ({ value }) =>
+                  form.setFieldValue('publicKind', value === 'public' ? 'local' : undefined),
+              }}
+            >
               {(field) => (
                 <field.RadioGroupField legend="Who can find it?">
                   <VisibilityChoice
@@ -106,6 +119,19 @@ export function CreateChannelDialog({ onClose, onCreated }: Props) {
                 </field.RadioGroupField>
               )}
             </form.AppField>
+            <form.Subscribe selector={(state) => state.values.visibility}>
+              {(visibility) =>
+                visibility === 'public' ? (
+                  <form.AppField name="publicKind">
+                    {(field) => (
+                      <field.RadioGroupField legend={PUBLIC_KIND_LEGEND}>
+                        <PublicKindChoices />
+                      </field.RadioGroupField>
+                    )}
+                  </form.AppField>
+                ) : null
+              }
+            </form.Subscribe>
             {formError ? <FormError>{formError}</FormError> : null}
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>

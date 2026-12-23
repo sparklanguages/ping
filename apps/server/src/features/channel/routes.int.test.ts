@@ -44,17 +44,31 @@ describe('Channel routes', () => {
         name: 'Owners',
         description: 'Owners only',
         visibility: 'private',
+        publicKind: null,
         resolvePolicy: 'any_member',
         memberCount: 1,
         isMember: true,
         isChannelAdmin: true,
         isArchived: false,
-        can: { archive: true, unarchive: true },
+        can: { archive: true, unarchive: true, setPublicKind: false },
       });
 
       const read = await request(`/api/channels/${channel.id}`);
       expect(read.status).toBe(200);
       expect(await read.json()).toEqual(channel);
+    });
+
+    it.each([
+      ['Local unless its creator chooses', undefined, 'local'],
+      ['Communal when its creator chooses it', 'communal', 'communal'],
+    ])('creates a Public channel that is %s', async (_name, publicKind, expected) => {
+      const request = await as(await createStaffMember());
+      const res = await request('/api/channels', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Class', visibility: 'public', publicKind }),
+      });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({ visibility: 'public', publicKind: expected });
     });
 
     it('refuses a missing name with a validation error the UI can show', async () => {
@@ -191,7 +205,7 @@ describe('Channel routes', () => {
     });
 
   describe('GET /api/channels/browse', () => {
-    it('lists every Public channel by name, with member counts and whether the actor is in it', async () => {
+    it('lists the Communal channels by name, with member counts and whether the actor is in it, and the Local ones when asked', async () => {
       const member = await createStaffMember();
       const other = await createStaffMember();
       const gone = await createStaffMember({ deactivated: true });
@@ -199,10 +213,12 @@ describe('Channel routes', () => {
       const tag = randomUUID().slice(0, 8);
       const joined = await insertChannel({
         name: `${tag} Bravo`,
+        communal: true,
         members: [{ staffId: other.id, channelAdmin: true }, { staffId: member.id }],
       });
       const open = await insertChannel({
         name: `${tag} Alpha`,
+        communal: true,
         members: [{ staffId: other.id, channelAdmin: true }, { staffId: gone.id }],
       });
       await insertChannel({
@@ -210,13 +226,22 @@ describe('Channel routes', () => {
         visibility: 'private',
         members: [{ staffId: member.id, channelAdmin: true }],
       });
+      const local = await insertChannel({ name: `${tag} Class` });
       await insertChannel({ name: `${tag} Archived`, archived: true });
+      await insertChannel({ name: `${tag} Archived Communal`, archived: true, communal: true });
       const request = await as(member);
+      const browse = async (query: string) => {
+        const res = await request(`/api/channels/browse${query}`);
+        expect(res.status).toBe(200);
+        return ((await res.json()) as BrowseChannel[]).filter((c) => c.name.startsWith(tag));
+      };
 
-      const res = await request('/api/channels/browse');
-      expect(res.status).toBe(200);
-      const listed = ((await res.json()) as BrowseChannel[]).filter((c) => c.name.startsWith(tag));
-      expect(listed).toEqual([
+      // The Communal list is the default.
+      expect(await browse('')).toEqual(await browse('?list=communal'));
+      expect(await browse('?list=local')).toEqual([
+        { id: local.id, name: `${tag} Class`, description: '', memberCount: 0, isMember: false },
+      ]);
+      expect(await browse('')).toEqual([
         { id: open.id, name: `${tag} Alpha`, description: '', memberCount: 1, isMember: false },
         { id: joined.id, name: `${tag} Bravo`, description: '', memberCount: 2, isMember: true },
       ]);

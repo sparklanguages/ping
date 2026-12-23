@@ -1,7 +1,7 @@
-import type { BrowseChannel } from '@ping/shared';
-import { Link } from '@tanstack/react-router';
+import type { BrowseChannel, BrowseList } from '@ping/shared';
+import { Link, useSearch } from '@tanstack/react-router';
 import { CheckIcon, ChevronLeftIcon, HashIcon } from 'lucide-react';
-import { Button } from '#/components/ui/button';
+import { Button, buttonVariants } from '#/components/ui/button';
 import {
   ButtonSkeleton,
   LoadingRegion,
@@ -9,16 +9,39 @@ import {
   TableRowSkeleton,
   TableSkeleton,
 } from '#/components/ViewSkeletons';
+import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { useBrowseChannels, useJoinChannel } from './api';
 
+/** What each list says about itself, and the button that swaps it for the other one. */
+const LISTS: Record<
+  BrowseList,
+  { name: string; intro: string; empty: string; swap: { label: string; list?: BrowseList } }
+> = {
+  communal: {
+    name: 'Communal channels',
+    intro: 'Communal channels are for most Staff members. Join one to see it in your sidebar.',
+    empty: 'No Communal channels yet. Press See local channels for the other Public channels.',
+    swap: { label: 'See local channels', list: 'local' },
+  },
+  local: {
+    name: 'Local channels',
+    intro: 'Local channels are for one class, team or task. Join one to see it in your sidebar.',
+    empty: 'No Local channels yet. Create one from the sidebar.',
+    // No list in the URL is the Communal one.
+    swap: { label: 'See communal channels' },
+  },
+};
+
 /**
- * Browse channels (screens.md › Sidebar): every Public channel, with its member count and
- * a Join button, or "Joined". The sidebar lists only Channels you're in, so this is how
- * the rest are found. Accepting an invite lands here.
+ * Browse channels (screens.md › Browse channels): the Communal channels, or the Local ones one
+ * step further, each with its member count and a Join button, or "Joined". The sidebar lists
+ * only Channels you're in, so this is how the rest are found. Accepting an invite lands here.
  */
 export function BrowseChannelsPage() {
-  const channels = useBrowseChannels();
+  const { list = 'communal' } = useSearch({ from: '/browse' });
+  const { name, intro, empty, swap } = LISTS[list];
+  const channels = useBrowseChannels(list);
   return (
     <>
       <section
@@ -36,9 +59,16 @@ export function BrowseChannelsPage() {
           </Link>
           <h1 className="min-w-0 truncate text-lg font-bold">Browse channels</h1>
         </div>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Every Public channel. Join one to see it in your sidebar.
-        </p>
+        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="text-sm text-muted-foreground">{intro}</p>
+          <Link
+            className={cn(buttonVariants({ variant: 'outline' }))}
+            to="/browse"
+            search={{ list: swap.list }}
+          >
+            {swap.label}
+          </Link>
+        </div>
       </section>
       <section className="px-4 pt-3 pb-20 md:px-5">
         {channels.isPending ? (
@@ -60,11 +90,9 @@ export function BrowseChannelsPage() {
             {channels.error.message}
           </p>
         ) : channels.data.length === 0 ? (
-          <p className="py-10 text-center text-muted-foreground">
-            No Public channels yet. Create one from the sidebar.
-          </p>
+          <p className="py-10 text-center text-muted-foreground">{empty}</p>
         ) : (
-          <ul className="divide-y rounded-lg border bg-background">
+          <ul className="divide-y rounded-lg border bg-background" aria-label={name}>
             {channels.data.map((channel) => (
               <BrowseRow key={channel.id} channel={channel} />
             ))}

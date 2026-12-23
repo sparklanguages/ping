@@ -84,9 +84,12 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 - A **Channel** is a long-lived space for one topic: a 1:1 line with a manager, a task, a project or a team.
 - Anyone can create a Channel and becomes its first **Channel admin**.
 - A Channel is **Public** (any Staff member can find, view and join it) or **Private** (only its members can find and view it, apart from [Threads shared](#shared-threads) with someone outside it).
-- A Channel's settings are its name, description, visibility, and **Who can resolve threads?**, which is either "Any Channel member" (the default) or "Thread author and Channel admins".
-- Only Channel admins change a Channel's settings.
+- A Public channel is **Communal** or **Local**. Communal channels are general ones, relevant to most Staff members, and are the ones [Browse channels](screens.md#browse-channels) lists. Local channels are narrower, such as a class Channel, and sit one step further away, behind **See local channels**. This only decides where a Channel is listed: who can find it in search, read it and join it is the same for both. A Private channel is neither.
+- A new Public channel is Local unless its creator chooses Communal.
+- A Channel's settings are its name, description, visibility, **Communal or Local?** for a Public channel, and **Who can resolve threads?**, which is either "Any Channel member" (the default) or "Thread author and Channel admins".
+- Only Channel admins change a Channel's settings, except that a company Admin can also make any Public channel Communal or Local. Switching between them starts no System thread and Pings nobody. It's recorded in the [audit log](#audit-log).
 - A Public channel can be turned Private, which starts a [System thread](#system-threads). A Private channel can never be made Public. Its members wrote in it expecting privacy, and one Channel admin shouldn't be able to show their messages to all of Spark. A Channel that should have been Public is created again.
+- A Channel that turns Private stops being Communal or Local.
 - When a Channel turns Private, every Staff member who isn't a member loses access at once (see [Losing access](#losing-access)).
 - Channels are never deleted, by anyone. They can only be archived.
 
@@ -105,7 +108,8 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 
 - Archive and unarchive any Public channel and any Private channel they're a member of.
 - Make anyone, including themselves, a Channel admin of a Public channel.
-- Nothing else directly. To edit a Public channel or manage its members, an Admin makes themself Channel admin first, which shows in the member list.
+- Make any Public channel [Communal or Local](#channels), unless it's Archived.
+- Nothing else directly. To edit a Public channel's other settings or manage its members, an Admin makes themself Channel admin first, which shows in the member list.
 - Nothing at all on a Private channel they aren't a member of. If one of its Threads is shared with them, they can do there what anyone else it's shared with can, and no more.
 
 Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/issues/6), [What happens to a Deactivated Staff member's Channels and Threads?](https://github.com/sparklanguages/ping/issues/5)
@@ -376,6 +380,6 @@ Source: [Choose Ping's stack and hosting](https://github.com/sparklanguages/ping
 
 ## Audit log
 
-Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, and a success on a Trusted device says so), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, sharing and unsharing a Private channel's Thread, and company Admins editing or deleting other people's content. Reads are not logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
+Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, and a success on a Trusted device says so), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, a Public channel turning Communal or Local, sharing and unsharing a Private channel's Thread, and company Admins editing or deleting other people's content. Reads are not logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
 
 Source: [How is Ping deployed, backed up and monitored?](https://github.com/sparklanguages/ping/issues/12#issuecomment-6862919205)

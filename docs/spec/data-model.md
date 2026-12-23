@@ -48,6 +48,7 @@ Password-reset tokens use Better Auth's own `verification` table.
 
 - `id`, `name`, `description`.
 - `visibility`: `public` or `private`.
+- `is_communal`: whether a Public channel is Communal (true) or Local (false, the default). A check keeps it false for a Private channel, which is neither. It decides where Browse channels lists the Channel, never who can read it. Only `create_channel`, `set_channel_communal` and `make_channel_private` write it.
 - `resolve_policy`: `any_member` (default) or `author_and_channel_admins`.
 - `created_at`, `created_by`, `archived_at`, `archived_by`.
 - `last_thread_number`: the highest Thread number handed out in the Channel, 0 before its first Thread. Only the `thread_assign_number` trigger moves it (see `thread.number`).
@@ -153,7 +154,7 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 
 **`audit_event`**
 
-- `id`, `created_at`, `actor_id` (null for system actions and failed sign-ins), `kind`, and target columns: `target_staff_id`, and `channel_id` for Channel membership changes (joining, leaving, adding and removing members, appointing and removing Channel admins) for a Channel turning Private, and for sharing in a Private channel.
+- `id`, `created_at`, `actor_id` (null for system actions and failed sign-ins), `kind`, and target columns: `target_staff_id`, and `channel_id` for Channel membership changes (joining, leaving, adding and removing members, appointing and removing Channel admins) for a Channel turning Private, for a Public channel turning Communal or Local (`channel_made_communal`, `channel_made_local`), and for sharing in a Private channel.
 - `thread_id` is set on `thread_shared` and `thread_unshared`, which record who added or removed whom in a Private channel's Thread. It has no foreign key, so the record outlives the Thread. Sharing in a Public channel isn't recorded.
 - `reason` on `sign_in_failed`: `password` (a wrong password), `code` (a wrong, expired or used-up One-time password), `deactivated` (the right password or One-time password from a Deactivated Staff member), `locked` (the account is locked after too many wrong One-time passwords), `no_challenge` (a One-time password check with no sign-in in progress, never started or timed out; `target_staff_id` names the Staff member only when the timed-out challenge is still stored) or `other` (any other refusal, such as a server error). `trusted_device` is true on a `sign_in_succeeded` that skipped the One-time password on a Trusted device. With One-time passwords on, `sign_in_succeeded` is recorded only after the One-time password. `pnpm staff:change-email` records `email_changed` with no actor.
 - Never holds message bodies or email addresses. A failed sign-in records the matched Staff member's ID when there is one, and the request IP.

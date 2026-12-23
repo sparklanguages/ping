@@ -225,6 +225,13 @@
       "when": 1798015827475,
       "tag": "0031_private_channel_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798033533504,
+      "tag": "0032_communal_channels",
+      "breakpoints": true
     }
   ]
 }

@@ -42,6 +42,9 @@ export {
 export {
   addChannelMemberBody,
   type BrowseChannel,
+  type BrowseList,
+  browseChannelsQuery,
+  browseRouteSearch,
   CHANNEL_DESCRIPTION_MAX,
   CHANNEL_NAME_MAX,
   type ChannelMembers,
@@ -53,6 +56,8 @@ export {
   channelParams,
   createChannelBody,
   type MemberCandidate,
+  ONLY_PUBLIC_HAS_KIND_MESSAGE,
+  type PublicKind,
   type ResolvePolicy,
   type SidebarChannel,
   setChannelAdminBody,

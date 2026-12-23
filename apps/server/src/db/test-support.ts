@@ -320,6 +320,8 @@ export async function insertChannel(
     visibility?: 'public' | 'private';
     name?: string;
     archived?: boolean;
+    /** A Public channel is Local unless this is set. */
+    communal?: boolean;
     resolvePolicy?: ResolvePolicy;
     members?: { staffId: string; channelAdmin?: boolean }[];
   } = {},
@@ -331,8 +333,8 @@ export async function insertChannel(
   await asOwner(async (query) => {
     await query('begin');
     await query(
-      `insert into channel (id, name, description, visibility, created_by, archived_at, archived_by, resolve_policy)
-       values ($1, $2, '', $3, $4, $5, $6, $7)`,
+      `insert into channel (id, name, description, visibility, created_by, archived_at, archived_by, resolve_policy, is_communal)
+       values ($1, $2, '', $3, $4, $5, $6, $7, $8)`,
       [
         id,
         name,
@@ -341,6 +343,7 @@ export async function insertChannel(
         options.archived ? new Date() : null,
         options.archived ? createdBy : null,
         options.resolvePolicy ?? 'any_member',
+        options.communal ?? false,
       ],
     );
     for (const member of members) {

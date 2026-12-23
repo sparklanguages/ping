@@ -50,6 +50,9 @@ const SECURITY_DEFINER_FUNCTIONS = [
   // System function: a Channel admin turns a Public channel Private, which starts its
   // System thread and Pings its members (#42).
   'make_channel_private',
+  // System function: a Channel admin, or a company Admin, makes a Public channel Communal or
+  // Local (#132).
+  'set_channel_communal',
   // System functions: a Channel admin, or a company Admin on a Public channel or a Private
   // one they're in, archives a Channel (starting its System thread and Pinging its
   // members) or unarchives it (#43).

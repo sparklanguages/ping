@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   addChannelMemberBody,
+  browseChannelsQuery,
+  browseRouteSearch,
   channelMemberParams,
   channelParams,
   createChannelBody,
@@ -27,8 +29,26 @@ describe('createChannelBody', () => {
     });
   });
 
+  it.each(['communal', 'local'] as const)('accepts a %s Public channel', (publicKind) => {
+    expect(
+      createChannelBody.parse({ name: 'Ops', visibility: 'public', publicKind }),
+    ).toMatchObject({ publicKind });
+  });
+
   // Every rule a Staff member can trip says what to do, in plain English.
   it.each([
+    [
+      'a Private channel that is Communal',
+      { name: 'Ops', visibility: 'private', publicKind: 'communal' },
+      'publicKind',
+      'Only a Public channel can be Communal or Local.',
+    ],
+    [
+      'an unknown kind',
+      { name: 'Ops', visibility: 'public', publicKind: 'global' },
+      'publicKind',
+      'Choose Communal or Local.',
+    ],
     ['an empty name', { name: '', visibility: 'public' }, 'name', 'Give the Channel a name.'],
     [
       'a name of only spaces',
@@ -137,7 +157,19 @@ describe('updateChannelBody', () => {
     expect(updateChannelBody.parse({ visibility: 'public' })).toEqual({ visibility: 'public' });
   });
 
+  it('accepts Communal or Local on its own', () => {
+    expect(updateChannelBody.parse({ publicKind: 'communal' })).toEqual({ publicKind: 'communal' });
+    expect(updateChannelBody.parse({ publicKind: 'local' })).toEqual({ publicKind: 'local' });
+  });
+
   it.each([
+    [
+      'turning Private and Local at once',
+      { visibility: 'private', publicKind: 'local' },
+      'publicKind',
+      'Only a Public channel can be Communal or Local.',
+    ],
+    ['an unknown kind', { publicKind: 'global' }, 'publicKind', 'Choose Communal or Local.'],
     ['nothing to change', {}, '', 'Change at least one setting.'],
     ['an empty name', { name: ' ' }, 'name', 'Give the Channel a name.'],
     ['a long name', { name: 'x'.repeat(81) }, 'name', 'Keep the name to 80 characters or fewer.'],
@@ -160,5 +192,26 @@ describe('updateChannelBody', () => {
     expect(result.error?.issues.map((i) => [i.path.join('.'), i.message])).toEqual([
       [path, message],
     ]);
+  });
+});
+
+describe('browseChannelsQuery', () => {
+  it('lists Communal channels unless asked for Local ones', () => {
+    expect(browseChannelsQuery.parse({})).toEqual({ list: 'communal' });
+    expect(browseChannelsQuery.parse({ list: 'local' })).toEqual({ list: 'local' });
+  });
+
+  it('refuses any other list, saying why', () => {
+    expect(browseChannelsQuery.safeParse({ list: 'secret' }).error?.issues[0]?.message).toBe(
+      'Choose Communal or Local channels.',
+    );
+  });
+});
+
+describe('browseRouteSearch', () => {
+  it('reads the list in the URL, and ignores a garbled one', () => {
+    expect(browseRouteSearch.parse({ list: 'local' })).toEqual({ list: 'local' });
+    expect(browseRouteSearch.parse({ list: 'secret' })).toEqual({ list: undefined });
+    expect(browseRouteSearch.parse({})).toEqual({});
   });
 });

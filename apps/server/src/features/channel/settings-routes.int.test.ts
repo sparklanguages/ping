@@ -92,6 +92,95 @@ describe('PATCH /api/channels/:channelId', () => {
     });
   });
 
+  describe('making a Public channel Communal or Local', () => {
+    /** Every trace a change could leave: audit events, Threads and Pings in the Channel. */
+    const tracesOf = (channelId: string) =>
+      asOwner(async (query) => ({
+        audit: (
+          await query(
+            `select kind, actor_id, target_staff_id from audit_event
+              where channel_id = $1 order by created_at`,
+            [channelId],
+          )
+        ).rows,
+        threads: (await query('select 1 from thread where channel_id = $1', [channelId])).rowCount,
+        pings: (await query('select 1 from ping where channel_id = $1', [channelId])).rowCount,
+      }));
+
+    it.each([
+      ['a Channel admin', 'member'],
+      ['a company Admin who isn’t in the Channel', 'admin'],
+    ] as const)(
+      'lets %s switch it both ways, recording each change and Pinging nobody',
+      async (_name, role) => {
+        const actor = await createStaffMember({ role });
+        const channelAdmin = role === 'admin' ? await createStaffMember() : actor;
+        const channel = await insertChannel({
+          members: [
+            { staffId: channelAdmin.id, channelAdmin: true },
+            { staffId: (await createStaffMember()).id },
+          ],
+        });
+        const request = await as(actor);
+        for (const publicKind of ['communal', 'local'] as const) {
+          const res = await request(channelPath(channel.id), {
+            method: 'PATCH',
+            body: { publicKind },
+          });
+          expect(res.status).toBe(200);
+          expect(await res.json()).toMatchObject({
+            publicKind,
+            visibility: 'public',
+            name: channel.name,
+            can: { setPublicKind: true },
+          });
+        }
+        const change = { actor_id: actor.id, target_staff_id: null };
+        expect(await tracesOf(channel.id)).toEqual({
+          audit: [
+            { kind: 'channel_made_communal', ...change },
+            { kind: 'channel_made_local', ...change },
+          ],
+          threads: 0,
+          pings: 0,
+        });
+      },
+    );
+
+    it('records nothing when the Channel is already that kind', async () => {
+      const channelAdmin = await createStaffMember();
+      const channel = await insertChannel({
+        members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+      });
+      const res = await (await as(channelAdmin))(channelPath(channel.id), {
+        method: 'PATCH',
+        body: { name: 'Class', publicKind: 'local' },
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ name: 'Class', publicKind: 'local' });
+      expect((await tracesOf(channel.id)).audit).toEqual([]);
+    });
+
+    it('leaves a Communal channel that turns Private neither', async () => {
+      const channelAdmin = await createStaffMember();
+      const channel = await insertChannel({
+        communal: true,
+        members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+      });
+      const res = await (await as(channelAdmin))(channelPath(channel.id), {
+        method: 'PATCH',
+        body: { visibility: 'private' },
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        visibility: 'private',
+        publicKind: null,
+        can: { setPublicKind: false },
+      });
+      expect((await tracesOf(channel.id)).audit).toMatchObject([{ kind: 'channel_made_private' }]);
+    });
+  });
+
   it('never makes a Private channel Public, even for its Channel admin, and changes nothing', async () => {
     const channelAdmin = await createStaffMember();
     const channel = await insertChannel({

@@ -3,6 +3,7 @@
 // so every screen showing that data refetches; live updates do the same.
 import type {
   BrowseChannel,
+  BrowseList,
   ChannelMembers,
   ChannelView,
   CreateChannelBody,
@@ -23,6 +24,7 @@ export const channelKeys = {
   all: ['channels'] as const,
   mine: () => [...channelKeys.all, 'mine'] as const,
   browse: () => [...channelKeys.all, 'browse'] as const,
+  browseList: (list: BrowseList) => [...channelKeys.browse(), list] as const,
   detail: (channelId: string) => [...channelKeys.all, 'detail', channelId] as const,
   members: (channelId: string) => [...channelKeys.detail(channelId), 'members'] as const,
   candidates: (channelId: string) => [...channelKeys.detail(channelId), 'candidates'] as const,
@@ -52,11 +54,11 @@ export function useCreateChannel() {
   });
 }
 
-/** Browse channels: every Public channel, and whether the Staff member is in it. */
-export function useBrowseChannels() {
+/** One of Browse channels' lists, and whether the Staff member is in each Channel. */
+export function useBrowseChannels(list: BrowseList) {
   return useQuery({
-    queryKey: channelKeys.browse(),
-    queryFn: (): Promise<BrowseChannel[]> => call(() => channels.browse.$get()),
+    queryKey: channelKeys.browseList(list),
+    queryFn: (): Promise<BrowseChannel[]> => call(() => channels.browse.$get({ query: { list } })),
   });
 }
 
@@ -181,7 +183,8 @@ export function useSetChannelAdmin(channelId: string) {
 }
 
 /**
- * Changes a Channel's settings (Channel admins only), or turns a Public channel Private.
+ * Changes a Channel's settings (Channel admins only, but a company Admin can make a Public
+ * channel Communal or Local), or turns a Public channel Private.
  * The answer is the Channel as it now is. Its name shows in the sidebar and Browse
  * channels too; a new System thread reaches the feed over live updates.
  */

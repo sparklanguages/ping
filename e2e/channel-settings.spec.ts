@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { SEED, signIn, useOwnClientIp } from './support';
+import { SEED, signedInAs, signIn, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
@@ -139,4 +139,53 @@ test('a Channel admin edits the settings, and archives (leaving the sidebar), un
   await expect(dialog).toHaveCount(0);
   await expect(bar.getByText(/^Archived: you can read it/)).toHaveCount(0);
   if (withSidebar) await expect(sidebarLink).toBeVisible();
+});
+
+// Marta is a company Admin and never joins the Channel, so it's the only setting she changes.
+test('a company Admin makes a Channel they aren’t in Communal, and can change nothing else', async ({
+  page,
+  browser,
+}) => {
+  const name = `Class ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'pablo.serra@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(name);
+  // Choosing Private drops the choice; going back to Public starts it at Local again.
+  await create.getByRole('radio', { name: /^Communal/ }).check();
+  await create.getByRole('radio', { name: /^Private/ }).check();
+  await expect(create.getByRole('radio', { name: /^Communal/ })).toHaveCount(0);
+  await create.getByRole('radio', { name: /^Public/ }).check();
+  await expect(create.getByRole('radio', { name: /^Local/ })).toBeChecked();
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Channel' }).getByRole('heading', { name }),
+  ).toBeVisible();
+
+  const marta = await signedInAs(browser, 'marta.ruiz@example.com');
+  await marta.goto(page.url());
+  let dialog = await openSettings(marta);
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Make Private…' })).toHaveCount(0);
+  await expect(dialog.getByRole('radio')).toHaveCount(2);
+  await dialog.getByRole('radio', { name: /^Communal/ }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await marta.goto('/browse');
+  await expect(
+    marta.getByRole('list', { name: 'Communal channels' }).getByRole('link', { name }),
+  ).toBeVisible();
+
+  // Its Channel admin turns it back, among the other settings.
+  await page.reload();
+  dialog = await openSettings(page);
+  await expect(dialog.getByRole('radio', { name: /^Communal/ })).toBeChecked();
+  await dialog.getByRole('radio', { name: /^Local/ }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto('/browse?list=local');
+  await expect(
+    page.getByRole('list', { name: 'Local channels' }).getByRole('link', { name }),
+  ).toBeVisible();
+  await marta.context().close();
 });

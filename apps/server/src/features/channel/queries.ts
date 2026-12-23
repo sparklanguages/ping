@@ -3,9 +3,11 @@
 // Private channel the actor isn't in, with no Thread shared with them, reads as missing.
 import type {
   BrowseChannel,
+  BrowseList,
   ChannelMemberView,
   ChannelView,
   MemberCandidate,
+  PublicKind,
   ResolvePolicy,
   SidebarChannel,
 } from '@ping/shared';
@@ -34,6 +36,7 @@ export async function findChannel(
       name: channel.name,
       description: channel.description,
       visibility: channel.visibility,
+      isCommunal: channel.isCommunal,
       resolvePolicy: channel.resolvePolicy,
       memberCount,
       isChannelAdmin: channelMember.isChannelAdmin,
@@ -47,10 +50,13 @@ export async function findChannel(
     .where(eq(channel.id, channelId));
   const row = rows[0];
   if (!row) return undefined;
-  const { isChannelAdmin, ...rest } = row;
+  const { isChannelAdmin, isCommunal, ...rest } = row;
+  const publicKind: PublicKind | null =
+    rest.visibility === 'private' ? null : isCommunal ? 'communal' : 'local';
   // The left join finds the actor's own channel_member row, or nothing.
   const access = {
     ...rest,
+    publicKind,
     isMember: isChannelAdmin !== null,
     isChannelAdmin: isChannelAdmin ?? false,
   };
@@ -88,11 +94,14 @@ export function listMemberChannels({ tx, actor }: ActorTx): Promise<SidebarChann
 }
 
 /**
- * Browse channels: every Public channel that isn't Archived (nobody can join those), by
- * name. Filtered on visibility: row-level security alone would also return the actor's
- * Private channels.
+ * One of Browse channels' lists: the Communal or the Local Public channels, by name, except
+ * Archived ones (nobody can join those). Filtered on visibility: row-level security alone
+ * would also return the actor's Private channels, which would pass for Local.
  */
-export async function listPublicChannels({ tx, actor }: ActorTx): Promise<BrowseChannel[]> {
+export async function listPublicChannels(
+  { tx, actor }: ActorTx,
+  list: BrowseList,
+): Promise<BrowseChannel[]> {
   const rows = await tx
     .select({
       id: channel.id,
@@ -106,7 +115,13 @@ export async function listPublicChannels({ tx, actor }: ActorTx): Promise<Browse
       channelMember,
       and(eq(channelMember.channelId, channel.id), eq(channelMember.staffId, actor.staffId)),
     )
-    .where(and(eq(channel.visibility, 'public'), isNull(channel.archivedAt)))
+    .where(
+      and(
+        eq(channel.visibility, 'public'),
+        eq(channel.isCommunal, list === 'communal'),
+        isNull(channel.archivedAt),
+      ),
+    )
     .orderBy(asc(channel.name), asc(channel.id));
   return rows.map(({ actorRow, ...rest }) => ({ ...rest, isMember: actorRow !== null }));
 }
@@ -315,7 +330,8 @@ export async function recordMembershipChange(
 
 /**
  * Changes a Channel's name, description and "Who can resolve threads?", whichever are
- * given, as its Channel admin. Never its visibility: makeChannelPrivate does that.
+ * given, as its Channel admin. Never its visibility or Communal or Local: makeChannelPrivate
+ * and setPublicKind do those.
  */
 export async function updateChannelSettings(
   { tx }: ActorTx,
@@ -339,4 +355,17 @@ export async function recordChannelMadePrivate(
   await tx
     .insert(auditEvent)
     .values({ actorId: actor.staffId, kind: 'channel_made_private', channelId });
+}
+
+/** Records a Public channel turning Communal or Local in audit_event, as the actor. */
+export async function recordPublicKindChange(
+  { tx, actor }: ActorTx,
+  channelId: string,
+  publicKind: PublicKind,
+): Promise<void> {
+  await tx.insert(auditEvent).values({
+    actorId: actor.staffId,
+    kind: publicKind === 'communal' ? 'channel_made_communal' : 'channel_made_local',
+    channelId,
+  });
 }
