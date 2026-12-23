@@ -8,7 +8,7 @@
 // Never change an existing expectation unless the issue says so; list any such change
 // under **Permission changes** in the PR.
 import { randomUUID } from 'node:crypto';
-import type { ResolvePolicy } from '@ping/shared';
+import type { BrowseList, ResolvePolicy } from '@ping/shared';
 import { type Actor, type ActorKind, CHANNEL_ROLE, STANDARD_ACTORS } from './actors';
 
 /**
@@ -138,6 +138,12 @@ const CHANNEL_KIND_NAME: Record<ChannelKind, string> = {
   private: 'Private',
   archived: 'Archived Public',
   archivedPrivate: 'Archived Private',
+};
+
+const BROWSE_LIST_NAME: Record<BrowseList, string> = {
+  communal: 'Communal',
+  local: 'Local',
+  archived: 'Archived',
 };
 
 /**
@@ -510,12 +516,13 @@ export const MATRIX: MatrixRow[] = [
     ),
   ),
 
-  // Browse channels, join and leave. From "Browse, join and leave Public channels" (#36).
-  ...(['communal', 'local'] as const).flatMap((list) =>
+  // Browse channels, join and leave. From "Browse, join and leave Public channels" (#36). Which
+  // Channels each list holds is tested in features/channel/routes.int.test.ts.
+  ...(Object.keys(BROWSE_LIST_NAME) as BrowseList[]).flatMap((list) =>
     rowsFor(
       {
         route: 'GET /api/channels/browse',
-        action: `browse the ${list === 'communal' ? 'Communal' : 'Local'} channels`,
+        action: `browse the ${BROWSE_LIST_NAME[list]} channels`,
         channel: null,
         request: () => ({ path: `/api/channels/browse?list=${list}` }),
       },

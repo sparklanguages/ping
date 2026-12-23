@@ -239,12 +239,96 @@ describe('Channel routes', () => {
       // Tabs opened before the lists were split name none, and get every Public channel.
       expect((await browse('')).map((c) => c.id)).toEqual([open.id, joined.id, local.id]);
       expect(await browse('?list=local')).toEqual([
-        { id: local.id, name: `${tag} Class`, description: '', memberCount: 0, isMember: false },
+        {
+          id: local.id,
+          name: `${tag} Class`,
+          description: '',
+          visibility: 'public',
+          memberCount: 0,
+          isMember: false,
+        },
       ]);
       expect(await browse('?list=communal')).toEqual([
-        { id: open.id, name: `${tag} Alpha`, description: '', memberCount: 1, isMember: false },
-        { id: joined.id, name: `${tag} Bravo`, description: '', memberCount: 2, isMember: true },
+        {
+          id: open.id,
+          name: `${tag} Alpha`,
+          description: '',
+          visibility: 'public',
+          memberCount: 1,
+          isMember: false,
+        },
+        {
+          id: joined.id,
+          name: `${tag} Bravo`,
+          description: '',
+          visibility: 'public',
+          memberCount: 2,
+          isMember: true,
+        },
       ]);
+    });
+
+    it('lists every Archived Public channel, and the Archived Private ones only to their own members', async () => {
+      const [member, outsider, admin, other] = await Promise.all([
+        createStaffMember(),
+        createStaffMember(),
+        createStaffMember({ role: 'admin' }),
+        createStaffMember(),
+      ]);
+      const tag = randomUUID().slice(0, 8);
+      const members = [{ staffId: other.id, channelAdmin: true }, { staffId: member.id }];
+      const communal = await insertChannel({
+        name: `${tag} Communal`,
+        archived: true,
+        communal: true,
+        members,
+      });
+      const local = await insertChannel({ name: `${tag} Local`, archived: true });
+      const mine = await insertChannel({
+        name: `${tag} Private`,
+        visibility: 'private',
+        archived: true,
+        members,
+      });
+      // Still open, so in no Archived list, even its own members'.
+      await insertChannel({ name: `${tag} Open`, members });
+      await insertChannel({ name: `${tag} Open Private`, visibility: 'private', members });
+      const archivedFor = async (staff: StaffFixture) => {
+        const res = await (await as(staff))('/api/channels/browse?list=archived');
+        expect(res.status).toBe(200);
+        return ((await res.json()) as BrowseChannel[]).filter((c) => c.name.startsWith(tag));
+      };
+
+      expect(await archivedFor(member)).toEqual([
+        {
+          id: communal.id,
+          name: `${tag} Communal`,
+          description: '',
+          visibility: 'public',
+          memberCount: 2,
+          isMember: true,
+        },
+        {
+          id: local.id,
+          name: `${tag} Local`,
+          description: '',
+          visibility: 'public',
+          memberCount: 0,
+          isMember: false,
+        },
+        {
+          id: mine.id,
+          name: `${tag} Private`,
+          description: '',
+          visibility: 'private',
+          memberCount: 2,
+          isMember: true,
+        },
+      ]);
+      // Nobody outside the Private channel gets it, a company Admin included.
+      for (const staff of [outsider, admin]) {
+        expect((await archivedFor(staff)).map((c) => c.id)).toEqual([communal.id, local.id]);
+      }
     });
   });
 

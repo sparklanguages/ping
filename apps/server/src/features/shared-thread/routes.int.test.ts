@@ -908,5 +908,17 @@ describe('Shared Threads', () => {
         expect(await res.text(), path).not.toContain(channel.id);
       }
     });
+
+    it('leaves the Channel out of their Archived channels once it’s Archived', async () => {
+      const { channel, base, asAdmin, asMember, asGuest } = await privateRoom();
+      expect((await asAdmin(`${base}/archived`, { method: 'PUT' })).status).toBe(200);
+      const archived = async (request: typeof asGuest) => {
+        const res = await request('/api/channels/browse?list=archived');
+        expect(res.status).toBe(200);
+        return res.text();
+      };
+      expect(await archived(asMember)).toContain(channel.id);
+      expect(await archived(asGuest)).not.toContain(channel.id);
+    });
   });
 });

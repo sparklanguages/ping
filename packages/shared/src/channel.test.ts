@@ -211,11 +211,12 @@ describe('browseChannelsQuery', () => {
     expect(browseChannelsQuery.parse({})).toEqual({});
     expect(browseChannelsQuery.parse({ list: 'communal' })).toEqual({ list: 'communal' });
     expect(browseChannelsQuery.parse({ list: 'local' })).toEqual({ list: 'local' });
+    expect(browseChannelsQuery.parse({ list: 'archived' })).toEqual({ list: 'archived' });
   });
 
   it('refuses any other list, saying why', () => {
     expect(browseChannelsQuery.safeParse({ list: 'secret' }).error?.issues[0]?.message).toBe(
-      'Choose Communal or Local channels.',
+      'Choose Communal, Local or Archived channels.',
     );
   });
 });

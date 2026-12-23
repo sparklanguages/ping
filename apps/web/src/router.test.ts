@@ -100,6 +100,7 @@ describe('routes', () => {
       routeId: '/browse',
       search: { list: 'local' },
     });
+    expect(searchOf('/browse?list=archived').search).toEqual({ list: 'archived' });
     expect(searchOf('/browse?list=x').search).toEqual({ list: undefined });
     expect(searchOf('/browse').search).toEqual({});
   });

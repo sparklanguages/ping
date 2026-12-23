@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { SEED, signIn, signInHere, useOwnClientIp } from './support';
+import { SEED, signedInAs, signIn, signInHere, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
@@ -212,4 +212,41 @@ test('Browse channels lists the Communal channels, and See local channels swaps 
   await page.goto('/browse?list=local');
   await page.getByRole('link', { name: 'See communal channels' }).click();
   await expect(communal.getByRole('link', { name: 'Front desk' })).toBeVisible();
+});
+
+// Archived channels (#222), which leave the sidebar and the other two lists.
+test('See archived channels lists an Archived channel, with no Join, and opens it read-only', async ({
+  page,
+  browser,
+}) => {
+  const name = `Old rota ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'laura.gomez@example.com');
+  const created = await page.request.post('/api/channels', {
+    data: { name, visibility: 'public' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  // A JSON body, because the server refuses form-style requests without an Origin.
+  const archive = await page.request.put(`/api/channels/${id}/archived`, { data: {} });
+  expect(archive.status()).toBe(200);
+
+  // Pablo isn't in it.
+  const pablo = await signedInAs(browser, 'pablo.serra@example.com');
+  await pablo.goto('/browse');
+  await pablo.getByRole('link', { name: 'See archived channels' }).click();
+  await expect(pablo).toHaveURL('/browse?list=archived');
+  const archived = pablo.getByRole('list', { name: 'Archived channels' });
+  const row = archived.getByRole('listitem').filter({ hasText: name });
+  await expect(row).toBeVisible();
+  await expect(archived.getByRole('button')).toHaveCount(0);
+
+  await row.getByRole('link', { name }).click();
+  await expect(pablo).toHaveURL(`/channels/${id}`);
+  await expect(pablo.getByText(/^Archived: you can read it/)).toBeVisible();
+  await expect(pablo.getByRole('button', { name: 'Join' })).toHaveCount(0);
+
+  await pablo.goBack();
+  await expect(row).toBeVisible();
+  await pablo.goBack();
+  await expect(pablo.getByRole('list', { name: 'Communal channels' })).toBeVisible();
 });

@@ -11,7 +11,7 @@ import type {
   ResolvePolicy,
   SidebarChannel,
 } from '@ping/shared';
-import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
 import type { AuditEventKind } from '../../db/schema';
@@ -94,12 +94,30 @@ export function listMemberChannels({ tx, actor }: ActorTx): Promise<SidebarChann
 }
 
 /**
- * One of Browse channels' lists: the Communal or the Local Public channels, by name, except
- * Archived ones (nobody can join those). Filtered on visibility: row-level security alone
- * would also return the actor's Private channels, which would pass for Local. With no list,
- * both, for tabs opened before the lists were split.
+ * Which Channels each of Browse channels' lists holds, for a query that left-joins the actor's
+ * own channel_member row. Row-level security alone isn't enough: it returns the actor's Private
+ * channels too, which would pass for Local. The Archived list asks for membership itself: today
+ * row-level security hides an Archived Private channel from everyone else, but being able to
+ * see a Channel doesn't put it in a list (ADR 0015). With no list, the Communal and Local
+ * ones, for tabs opened before the lists were split.
  */
-export async function listPublicChannels(
+function onBrowseList(list: BrowseList | undefined) {
+  const isPublic = eq(channel.visibility, 'public');
+  const isOpen = isNull(channel.archivedAt);
+  switch (list) {
+    case undefined:
+      return and(isPublic, isOpen);
+    case 'communal':
+      return and(isPublic, isOpen, eq(channel.isCommunal, true));
+    case 'local':
+      return and(isPublic, isOpen, eq(channel.isCommunal, false));
+    case 'archived':
+      return and(isNotNull(channel.archivedAt), or(isPublic, isNotNull(channelMember.staffId)));
+  }
+}
+
+/** One of Browse channels' lists, by name, and whether the actor is in each Channel. */
+export async function listBrowseChannels(
   { tx, actor }: ActorTx,
   list: BrowseList | undefined,
 ): Promise<BrowseChannel[]> {
@@ -108,6 +126,7 @@ export async function listPublicChannels(
       id: channel.id,
       name: channel.name,
       description: channel.description,
+      visibility: channel.visibility,
       memberCount,
       actorRow: channelMember.staffId,
     })
@@ -116,13 +135,7 @@ export async function listPublicChannels(
       channelMember,
       and(eq(channelMember.channelId, channel.id), eq(channelMember.staffId, actor.staffId)),
     )
-    .where(
-      and(
-        eq(channel.visibility, 'public'),
-        list && eq(channel.isCommunal, list === 'communal'),
-        isNull(channel.archivedAt),
-      ),
-    )
+    .where(onBrowseList(list))
     .orderBy(asc(channel.name), asc(channel.id));
   return rows.map(({ actorRow, ...rest }) => ({ ...rest, isMember: actorRow !== null }));
 }
