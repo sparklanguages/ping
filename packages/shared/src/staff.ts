@@ -87,7 +87,7 @@ export type EmailChangeConfirmed = { email: string };
 
 /** Routes under /api/staff/:staffId. */
 export const staffParams = z.object({
-  staffId: z.uuid({ error: 'That isn’t a Staff member.' }),
+  staffId: z.uuid({ error: 'That isn’t a Staff member.' }).toLowerCase(),
 });
 
 const inviteToken = z

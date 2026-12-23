@@ -70,6 +70,11 @@ describe('channelParams', () => {
     expect(channelParams.parse({ channelId })).toEqual({ channelId });
   });
 
+  it('reads an ID in capitals as the same Channel', () => {
+    const channelId = '00000000-0000-4000-8000-0000000000c1';
+    expect(channelParams.parse({ channelId: channelId.toUpperCase() })).toEqual({ channelId });
+  });
+
   it('refuses anything else, saying why', () => {
     expect(channelParams.safeParse({ channelId: 'front-desk' }).error?.issues[0]?.message).toBe(
       'That isn’t a Channel link.',
@@ -83,6 +88,12 @@ describe('the member schemas', () => {
 
   it('accept a Channel and Staff member link', () => {
     expect(channelMemberParams.parse({ channelId, staffId })).toEqual({ channelId, staffId });
+  });
+
+  it('read a Staff member ID in capitals as the same person', () => {
+    const inCapitals = staffId.toUpperCase();
+    expect(channelMemberParams.parse({ channelId, staffId: inCapitals }).staffId).toBe(staffId);
+    expect(addChannelMemberBody.parse({ staffId: inCapitals })).toEqual({ staffId });
   });
 
   it('accept the Staff member to add, and the Channel admin role to set', () => {

@@ -41,7 +41,7 @@ export type EditThreadBody = z.input<typeof editThreadBody>;
 
 /** Routes under /api/channels/:channelId/threads/:threadId, and the SPA's Thread route. */
 export const threadParams = channelParams.extend({
-  threadId: z.uuid({ error: 'That isn’t a Thread link.' }),
+  threadId: z.uuid({ error: 'That isn’t a Thread link.' }).toLowerCase(),
 });
 
 /**
@@ -49,7 +49,7 @@ export const threadParams = channelParams.extend({
  * result opens it. A garbled one is ignored, so the Thread still opens.
  */
 export const threadRouteSearch = z.object({
-  response: z.uuid().optional().catch(undefined),
+  response: z.uuid().toLowerCase().optional().catch(undefined),
 });
 
 /**
