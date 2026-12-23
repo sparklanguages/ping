@@ -11,9 +11,10 @@ import type { Tx } from './index';
  * once can't both see the other's Channel admin still there.
  * Joining, adding a member, sharing a Thread (before its own lock, lock-thread.ts) and turning a Channel Private take it too, so
  * nobody joins a Channel, or has a Thread of it shared with them, while it turns Private.
+ * The ID goes through uuid, so however it's written it takes the same lock.
  */
 export async function lockChannelMembership(tx: Tx, channelId: string): Promise<void> {
   await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtext('ping.channel_membership'), hashtext(${channelId}))`,
+    sql`select pg_advisory_xact_lock(hashtext('ping.channel_membership'), hashtext(${channelId}::uuid::text))`,
   );
 }

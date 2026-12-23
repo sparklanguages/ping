@@ -106,6 +106,38 @@ describe('PATCH /api/staff/:staffId/role', () => {
     ]);
   });
 
+  it('refuses the last active Admin demoting themself, whatever the letter case of their ID', async () => {
+    // Every other active Admin in this worker's database steps down while the test runs.
+    const others = await asOwner(
+      async (query) =>
+        (
+          await query<{ id: string }>(
+            `update staff_member set role = 'member'
+              where role = 'admin' and joined_at is not null and deactivated_at is null and id <> $1
+              returning id`,
+            [admin.id],
+          )
+        ).rows,
+    );
+    try {
+      for (const id of [admin.id, admin.id.toUpperCase()]) {
+        const res = await changeRole(id, 'member');
+        expect(res.status).toBe(403);
+        expect(await errorMessage(res)).toBe(
+          'You’re the only active Admin, so you can’t change your own role. Make someone else an Admin first.',
+        );
+        expect((await staffRow(admin.id))?.role).toBe('admin');
+      }
+    } finally {
+      await asOwner((query) =>
+        query(`update staff_member set role = 'admin' where id = $1 or id = any($2::uuid[])`, [
+          admin.id,
+          others.map((other) => other.id),
+        ]),
+      );
+    }
+  });
+
   it('refuses a Deactivated Staff member: reactivate them first', async () => {
     const gone = await createStaffMember({ deactivated: true });
     const res = await changeRole(gone.id, 'admin');
@@ -190,9 +222,12 @@ describe('POST /api/staff/:staffId/deactivate', () => {
 
   it('refuses an Admin Deactivating themself, with a message', async () => {
     await createStaffMember({ role: 'admin' });
-    const res = await deactivate(admin.id);
-    expect(res.status).toBe(403);
-    expect(await errorMessage(res)).toBe('Ask another Admin to Deactivate you.');
+    for (const id of [admin.id, admin.id.toUpperCase()]) {
+      const res = await deactivate(id);
+      expect(res.status).toBe(403);
+      expect(await errorMessage(res)).toBe('Ask another Admin to Deactivate you.');
+      expect((await staffRow(admin.id))?.deactivated).toBe(false);
+    }
   });
 
   it('refuses an Invited person: cancel the invite instead', async () => {
