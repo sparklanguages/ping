@@ -29,18 +29,19 @@ import { draftKey, readDraft, saveDraft } from '../../lib/drafts';
 import { controlId } from '../../lib/form-issues';
 import { useAddAttachment, useMentionCandidates, useStartThread } from './api';
 import { useMentionDialog } from './MentionDialog';
+import type { ThreadChannel } from './thread-channel';
 
 /**
- * + New Thread in the Channel bar, for everyone who can read the Channel, outside Archived
- * channels; the server decides either way.
+ * + New Thread in the Channel bar, for everyone who can start one: the Channel page hides it
+ * in an Archived channel, and in a Private one from people who aren't in it.
  */
 export function StartThreadButton({
   channelId,
-  channelName,
+  channel,
 }: {
   channelId: string;
   /** Undefined until the Channel has loaded. */
-  channelName: string | undefined;
+  channel: ThreadChannel | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
@@ -53,7 +54,7 @@ export function StartThreadButton({
       {open ? (
         <StartThreadDialog
           channelId={channelId}
-          channelName={channelName}
+          channel={channel}
           onClose={() => setOpen(false)}
           onStarted={(thread) => {
             setOpen(false);
@@ -95,12 +96,12 @@ const isEmpty = (draft: StartThreadBody) =>
  */
 function StartThreadDialog({
   channelId,
-  channelName,
+  channel,
   onClose,
   onStarted,
 }: {
   channelId: string;
-  channelName: string | undefined;
+  channel: ThreadChannel | undefined;
   onClose(): void;
   onStarted(thread: ThreadView): void;
 }) {
@@ -120,7 +121,7 @@ function StartThreadDialog({
   const sent = useRef(false);
 
   const mentionDialog = useMentionDialog({
-    channelName,
+    channel,
     verb: 'start',
     editorId: controlId(FORM_ID, 'body'),
   });

@@ -612,30 +612,25 @@ describe('Shared Threads', () => {
       expect(left.rowCount).toBe(0);
     });
 
-    it('adds nobody while the Channel turns Private: it waits, then refuses', async () => {
-      const { channel, view, base, asAdmin } = await guestThread();
+    it('lets someone it was shared with add nobody while the Channel turns Private', async () => {
+      const { admin, channel, view, thread, asGuest } = await guestThread();
       const other = await createStaffMember();
-      // Turning Private, as the route does it: the membership lock, then the flip, held open.
+      // Turning Private, as the route does it: the membership lock, then the change, held open.
       const added = await asOwner(async (query) => {
         await query('begin');
         await query(
           `select pg_advisory_xact_lock(hashtext('ping.channel_membership'), hashtext($1))`,
           [channel.id],
         );
-        await query(`update channel set visibility = 'private' where id = $1`, [channel.id]);
-        const response = asAdmin(`${base}/threads/${view.id}/share/${other.id}`, { method: 'PUT' });
+        await query(`select set_config('app.staff_id', $1, true)`, [admin.id]);
+        await query('select public.make_channel_private($1)', [channel.id]);
+        const response = asGuest(`${thread}/share/${other.id}`, { method: 'PUT' });
         await new Promise((resolve) => setTimeout(resolve, 200));
         await query('commit');
         return response;
       });
-      expect(added.status).toBe(403);
-      const rows = await asOwner((query) =>
-        query('select 1 from thread_share where thread_id = $1 and staff_id = $2', [
-          view.id,
-          other.id,
-        ]),
-      );
-      expect(rows.rowCount).toBe(0);
+      expect(added.status).toBe(404);
+      expect(await sharesOf(view.id)).toEqual([]);
     });
 
     it('comes back when a Deactivated Staff member is reactivated', async () => {
@@ -648,6 +643,266 @@ describe('Shared Threads', () => {
         (await admin(`/api/staff/${guest.id}/reactivate`, { method: 'POST' })).status,
       ).toBeLessThan(300);
       expect((await list(await as(guest))).threads.map((t) => t.id)).toEqual([view.id]);
+    });
+  });
+
+  // ADR 0015: a share is the only way into a Private channel from outside.
+  describe('in a Private channel', () => {
+    /** Two Threads by the Channel admin, one shared with `guest` through the route. */
+    async function privateRoom() {
+      const [admin, member, guest] = await Promise.all([
+        createStaffMember(),
+        createStaffMember(),
+        createStaffMember(),
+      ]);
+      const channel = await insertChannel({
+        visibility: 'private',
+        members: [{ staffId: admin.id, channelAdmin: true }, { staffId: member.id }],
+      });
+      const [shared, other] = await Promise.all(
+        ['Shared', 'Not shared'].map((title) =>
+          insertThread({ channelId: channel.id, authorId: admin.id, title }),
+        ),
+      );
+      if (!shared || !other) throw new Error('threads');
+      const base = `/api/channels/${channel.id}`;
+      const thread = `${base}/threads/${shared.id}`;
+      const [asAdmin, asMember, asGuest] = await Promise.all([as(admin), as(member), as(guest)]);
+      expect((await asMember(`${thread}/share/${guest.id}`, { method: 'PUT' })).status).toBe(204);
+      return {
+        ...{ admin, member, guest, channel, shared, other, base, thread },
+        ...{ asAdmin, asMember, asGuest },
+      };
+    }
+
+    /** What audit_event has about sharing the Thread, oldest first. */
+    const auditOf = async (threadId: string) =>
+      (
+        await asOwner((query) =>
+          query(
+            `select kind, actor_id, target_staff_id, channel_id from audit_event
+              where thread_id = $1 order by created_at, id`,
+            [threadId],
+          ),
+        )
+      ).rows;
+
+    const watching = async (work: () => Response | Promise<Response>) => {
+      const events: unknown[] = [];
+      const stop = liveHub.watch((event) => events.push(event));
+      await work();
+      stop();
+      return events;
+    };
+
+    it('gives the person added that Thread, the Channel and its members, and lists no other', async () => {
+      const { guest, channel, shared, other, base, thread, asGuest } = await privateRoom();
+      expect(await pingsOf(shared.id)).toEqual({ [guest.id]: 1 });
+      expect(await read(asGuest, thread)).toMatchObject({
+        canRespond: true,
+        canReact: true,
+        canResolve: true,
+        canShare: true,
+        canAddSelf: false,
+        canEdit: false,
+        canDelete: false,
+      });
+      expect(await read(asGuest, base)).toMatchObject({
+        name: channel.name,
+        visibility: 'private',
+        isMember: false,
+      });
+      const { members } = await read<{ members: unknown[] }>(asGuest, `${base}/members`);
+      expect(members).toHaveLength(2);
+      const page = await read<ThreadPage>(asGuest, `${base}/threads?status=all`);
+      expect(page.threads.map((t) => t.id)).toEqual([shared.id]);
+      expect((await list(asGuest)).threads.map((t) => t.id)).toEqual([shared.id]);
+      expect(await openCount(asGuest)).toBe(1);
+      expect((await asGuest(`${base}/threads/${other.id}`)).status).toBe(404);
+    });
+
+    it('counts no hidden Resolved threads for them', async () => {
+      const { admin, channel, base, asGuest, asAdmin } = await privateRoom();
+      await insertThread({ channelId: channel.id, authorId: admin.id, resolved: true });
+      const path = `${base}/threads?status=open`;
+      const [forGuest, forAdmin] = [
+        await read<ThreadPage>(asGuest, path),
+        await read<ThreadPage>(asAdmin, path),
+      ];
+      expect(forAdmin.resolvedHidden).toBe(1);
+      expect(forGuest.resolvedHidden).toBe(0);
+    });
+
+    it('lets them respond, attach a file to it and add someone else', async () => {
+      const { admin, member, guest, shared, thread, asGuest } = await privateRoom();
+      const pending = await insertAttachment({ uploaderId: guest.id });
+      const sent = await asGuest(`${thread}/responses`, {
+        method: 'POST',
+        body: { body: doc('On it.'), attachmentIds: [pending.id] },
+      });
+      expect(sent.status).toBe(201);
+      // Responding Acknowledged their own.
+      expect(await pingsOf(shared.id)).toEqual({ [admin.id]: 1, [member.id]: 1 });
+      const next = await createStaffMember();
+      expect((await asGuest(`${thread}/share/${next.id}`, { method: 'PUT' })).status).toBe(204);
+      expect((await read<ThreadView>(await as(next), thread)).sharedWith).toMatchObject([
+        { staffId: next.id, sharedBy: { staffId: guest.id } },
+        { staffId: guest.id },
+      ]);
+    });
+
+    it('ends it all at once when they’re unshared, with their Ping and Saved row', async () => {
+      const { guest, channel, shared, base, thread, asMember, asGuest } = await privateRoom();
+      await asGuest(`${thread}/saved`, { method: 'PUT' });
+      const events = await watching(() =>
+        asMember(`${thread}/share/${guest.id}`, { method: 'DELETE' }),
+      );
+      expect(events).toEqual([
+        { kind: 'thread.changed', channelId: channel.id, threadId: shared.id },
+        { kind: 'share.changed', staffId: guest.id },
+      ]);
+      for (const path of [thread, `${thread}/responses`, base, `${base}/members`]) {
+        expect((await asGuest(path)).status, path).toBe(404);
+      }
+      expect(await pingsOf(shared.id)).toEqual({});
+      expect((await read<ThreadPage>(asGuest, '/api/saved')).threads).toEqual([]);
+      const saved = await asOwner((query) =>
+        query('select 1 from saved_thread where thread_id = $1', [shared.id]),
+      );
+      expect(saved.rowCount).toBe(0);
+    });
+
+    it('leaves no Ping behind from a reaction saved while they’re being unshared', async () => {
+      const { guest, channel, shared, thread, asMember } = await privateRoom();
+      const unsharing = await asOwner(async (query) => {
+        await query('delete from ping where thread_id = $1', [shared.id]);
+        // What fan_out_pings does for the reaction, not committed yet.
+        await query('begin');
+        await query(`select pg_advisory_xact_lock(hashtext('ping.fan_out'), hashtext($1))`, [
+          shared.id,
+        ]);
+        await query(
+          'insert into ping (staff_id, thread_id, channel_id, count) values ($1, $2, $3, 1)',
+          [guest.id, shared.id, channel.id],
+        );
+        let done = false;
+        const request = Promise.resolve(
+          asMember(`${thread}/share/${guest.id}`, { method: 'DELETE' }),
+        ).finally(() => {
+          done = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(done).toBe(false);
+        await query('commit');
+        return { response: await request };
+      });
+      expect(unsharing.response.status).toBe(204);
+      expect(await pingsOf(shared.id)).toEqual({});
+    });
+
+    it('lets them remove themself, and not come back', async () => {
+      const { shared, thread, asGuest } = await privateRoom();
+      expect((await asGuest(`${thread}/share`, { method: 'DELETE' })).status).toBe(204);
+      expect((await asGuest(`${thread}/share`, { method: 'PUT' })).status).toBe(404);
+      expect(await sharesOf(shared.id)).toEqual([]);
+      expect(await pingsOf(shared.id)).toEqual({});
+    });
+
+    it('records each person added and removed, once, however it happened', async () => {
+      const { admin, member, guest, channel, shared, thread, asAdmin, asMember, asGuest } =
+        await privateRoom();
+      // Already shared, so nothing happens.
+      await asMember(`${thread}/share/${guest.id}`, { method: 'PUT' });
+      const mentioned = await createStaffMember();
+      await asAdmin(`${thread}/responses`, {
+        method: 'POST',
+        body: {
+          body: mentionOf(mentioned),
+          mentionChoices: { add: [mentioned.id], dontAdd: [] },
+        },
+      });
+      await asAdmin(`${thread}/share/${mentioned.id}`, { method: 'DELETE' });
+      await asAdmin(`${thread}/share/${mentioned.id}`, { method: 'DELETE' });
+      await asGuest(`${thread}/share`, { method: 'DELETE' });
+      const row = (kind: string, actor: StaffFixture, target: StaffFixture) => ({
+        kind,
+        actor_id: actor.id,
+        target_staff_id: target.id,
+        channel_id: channel.id,
+      });
+      expect(await auditOf(shared.id)).toEqual([
+        row('thread_shared', member, guest),
+        row('thread_shared', admin, mentioned),
+        row('thread_unshared', admin, mentioned),
+        row('thread_unshared', guest, guest),
+      ]);
+    });
+
+    it('records nothing in a Public channel', async () => {
+      const { view, thread, asAdmin, guest } = await guestThread();
+      await asAdmin(`${thread}/share/${guest.id}`, { method: 'DELETE' });
+      expect(await auditOf(view.id)).toEqual([]);
+    });
+
+    it('tells them by name when the Thread is deleted, or the Channel Archived or unarchived', async () => {
+      const { guest, base, thread, asAdmin, asGuest } = await privateRoom();
+      const told = { kind: 'share.changed', staffId: guest.id };
+      const archive = (method: string) => () => asAdmin(`${base}/archived`, { method });
+      expect(await watching(archive('PUT'))).toContainEqual(told);
+      expect((await asGuest(thread)).status).toBe(404);
+      expect((await asGuest(base)).status).toBe(404);
+      expect((await list(asGuest)).threads).toEqual([]);
+      expect(await watching(archive('DELETE'))).toContainEqual(told);
+      expect((await asGuest(thread)).status).toBe(200);
+      expect(await watching(() => asAdmin(thread, { method: 'DELETE' }))).toContainEqual(told);
+      expect((await asGuest(base)).status).toBe(404);
+    });
+
+    it('stays for the others when a member leaves, and comes back after joining and leaving', async () => {
+      const { guest, base, shared, other, thread, asMember, asAdmin, asGuest } =
+        await privateRoom();
+      await asMember(`${base}/leave`, { method: 'POST' });
+      expect((await asMember(thread)).status).toBe(404);
+      expect((await asGuest(thread)).status).toBe(200);
+      expect(await pingsOf(shared.id)).toEqual({ [guest.id]: 1 });
+
+      const joined = await asAdmin(`${base}/members`, {
+        method: 'POST',
+        body: { staffId: guest.id },
+      });
+      expect(joined.status).toBeLessThan(300);
+      expect((await asGuest(`${base}/threads/${other.id}`)).status).toBe(200);
+      await asGuest(`${base}/leave`, { method: 'POST' });
+      expect((await asGuest(`${base}/threads/${other.id}`)).status).toBe(404);
+      expect((await asGuest(thread)).status).toBe(200);
+    });
+
+    it('gives an Admin no power over others’ content, only over their own', async () => {
+      const { asMember, thread } = await privateRoom();
+      const company = await createStaffMember({ role: 'admin' });
+      await asMember(`${thread}/share/${company.id}`, { method: 'PUT' });
+      const asCompany = await as(company);
+      expect(await read(asCompany, thread)).toMatchObject({ canEdit: false, canDelete: false });
+      const sent = await asCompany(`${thread}/responses`, {
+        method: 'POST',
+        body: { body: doc('Hello.') },
+      });
+      const { id } = (await sent.json()) as { id: string };
+      const edited = await asCompany(`${thread}/responses/${id}`, {
+        method: 'PATCH',
+        body: { body: doc('Hello again.') },
+      });
+      expect(edited.status).toBe(200);
+      expect((await asCompany(`${thread}/responses/${id}`, { method: 'DELETE' })).status).toBe(204);
+    });
+
+    it('leaves the Channel out of their sidebar and Browse channels', async () => {
+      const { channel, asGuest } = await privateRoom();
+      for (const path of ['/api/channels', '/api/channels/browse']) {
+        const res = await asGuest(path);
+        expect(res.status).toBe(200);
+        expect(await res.text(), path).not.toContain(channel.id);
+      }
     });
   });
 });

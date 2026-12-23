@@ -1,5 +1,7 @@
 // Channels (permissions.md › Channels). "Can read a Channel" means the Channel is Public,
-// or the actor is a member of it. This is the same for everyone, Admins included.
+// or the actor is a member of it. This is the same for everyone, Admins included. Seeing a
+// Channel is wider: it adds a Private channel with a Thread shared with the actor, and gives
+// none of its other Threads (ADR 0015).
 import type { ChannelMembers, ChannelView, ChannelVisibility } from '@ping/shared';
 import type { Actor } from './actor';
 import { allow, type Decision, deny, requireAllowed } from './decision';
@@ -24,6 +26,28 @@ export function canListOwnChannels(_actor: Actor): Decision {
 export function canReadChannel(_actor: Actor, channel: ChannelAccess): Decision {
   if (channel.visibility === 'public' || channel.isMember) return allow();
   return deny({ kind: 'hidden' });
+}
+
+/** What seeing a Channel needs: `hasSharedThread` is whether any of its Threads is shared with the actor, as stored. */
+export type SeeChannelAccess = ChannelAccess & { isArchived: boolean; hasSharedThread: boolean };
+
+/**
+ * See a Channel's name, description and members, and find its Threads: anyone who can read it,
+ * and anyone with a Thread shared with them in a Private one, while it isn't Archived. It
+ * decides nothing about any one Thread: canReadThread does.
+ */
+export function canSeeChannel(actor: Actor, channel: SeeChannelAccess): Decision {
+  const read = canReadChannel(actor, channel);
+  if (read.allow || !channel.hasSharedThread || channel.isArchived) return read;
+  return allow();
+}
+
+/**
+ * Whether the actor's role as a company Admin counts for other people's content in this
+ * Channel: one they can read. A Thread shared with them in a Private channel doesn't bring it.
+ */
+export function isAdminInChannel(actor: Actor, channel: ChannelAccess): boolean {
+  return actor.role === 'admin' && canReadChannel(actor, channel).allow;
 }
 
 /** Anyone can browse the Public channels. */
@@ -428,6 +452,6 @@ export function requireCanListOwnChannels(actor: Actor): void {
   requireAllowed(canListOwnChannels(actor));
 }
 
-export function requireCanReadChannel(actor: Actor, channel: ChannelAccess): void {
-  requireAllowed(canReadChannel(actor, channel));
+export function requireCanSeeChannel(actor: Actor, channel: SeeChannelAccess): void {
+  requireAllowed(canSeeChannel(actor, channel));
 }

@@ -8,7 +8,7 @@
 import { LIVE_CHANGE, LIVE_RESYNC, liveEvent } from '@ping/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { liveInvalidations } from './live-invalidations';
+import { liveInvalidations, liveRemovals } from './live-invalidations';
 
 const LIVE_PATH = '/api/live';
 
@@ -37,6 +37,9 @@ export function useLiveUpdates(queryClient: QueryClient, checkSession: () => voi
       current.addEventListener(LIVE_CHANGE, (message) => {
         const parsed = liveEvent.safeParse(JSON.parse((message as MessageEvent<string>).data));
         if (!parsed.success) return;
+        for (const queryKey of liveRemovals(parsed.data)) {
+          queryClient.removeQueries({ queryKey, type: 'inactive' });
+        }
         for (const queryKey of liveInvalidations(parsed.data)) {
           void queryClient.invalidateQueries({ queryKey });
         }

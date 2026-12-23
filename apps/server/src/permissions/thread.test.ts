@@ -6,7 +6,8 @@ import {
   canAddInEdit,
   canDeleteThread,
   canEditThread,
-  canReadThreads,
+  canListThreads,
+  canReadThread,
   canResolveThread,
   canStartThread,
   type ResolveAccess,
@@ -49,22 +50,49 @@ describe('canStartThread', () => {
   });
 });
 
-describe('canReadThreads', () => {
+const shared = { isShared: true };
+const outside = { isShared: false };
+
+describe('canReadThread', () => {
   it.each([
     ['a non-member of a Public channel', member, channel('public', false)],
     ['a member of a Private channel', member, channel('private', true)],
     ['anyone in an Archived Public channel', admin, channel('public', false, true)],
   ])('allows %s', (_name, actor, target) => {
-    expect(canReadThreads(actor, target)).toEqual(allow());
+    expect(canReadThread(actor, target, outside)).toEqual(allow());
+  });
+
+  it('allows someone outside a Private channel only the Thread shared with them', () => {
+    expect(canReadThread(member, channel('private', false), shared)).toEqual(allow());
+    expect(canReadThread(member, channel('private', false), outside)).toEqual(
+      deny({ kind: 'hidden' }),
+    );
+  });
+
+  it('hides it from them while the Channel is Archived', () => {
+    expect(canReadThread(member, channel('private', false, true), shared)).toEqual(
+      deny({ kind: 'hidden' }),
+    );
   });
 
   it('hides a Private channel’s Threads from a company Admin who is not a member', () => {
-    expect(canReadThreads(admin, channel('private', false))).toEqual(deny({ kind: 'hidden' }));
+    expect(canReadThread(admin, channel('private', false), outside)).toEqual(
+      deny({ kind: 'hidden' }),
+    );
   });
 });
 
-const byMember = { authorId: member.staffId };
-const bySomeoneElse = { authorId: '00000000-0000-4000-8000-0000000000b1' };
+describe('canListThreads', () => {
+  it('follows seeing the Channel', () => {
+    const at = (hasSharedThread: boolean) => ({ ...channel('private', false), hasSharedThread });
+    expect(canListThreads(member, at(true))).toEqual(allow());
+    expect(canListThreads(admin, at(false))).toEqual(deny({ kind: 'hidden' }));
+  });
+});
+
+const byMember = { authorId: member.staffId, isShared: false };
+const bySomeoneElse = { authorId: '00000000-0000-4000-8000-0000000000b1', isShared: false };
+const bySystem = { authorId: null, isShared: false };
 
 describe('canEditThread', () => {
   it.each([
@@ -110,16 +138,38 @@ describe('canEditThread', () => {
   });
 
   it('lets a company Admin edit a System thread: Admins edit any Thread', () => {
-    expect(canEditThread(admin, channel('public', true), { authorId: null })).toEqual(allow());
+    expect(canEditThread(admin, channel('public', true), bySystem)).toEqual(allow());
   });
 
   it('refuses a member editing a System thread: it has no author', () => {
-    expect(canEditThread(member, channel('public', true), { authorId: null })).toEqual(
+    expect(canEditThread(member, channel('public', true), bySystem)).toEqual(
       deny({
         kind: 'refused',
         message: 'Only its author or a company Admin can edit this Thread.',
       }),
     );
+  });
+});
+
+describe.each([
+  ['canEditThread', canEditThread],
+  ['canDeleteThread', canDeleteThread],
+])('%s through a share in a Private channel', (_name, decide) => {
+  const at = channel('private', false);
+
+  it('allows its author', () => {
+    expect(decide(member, at, { ...byMember, ...shared })).toEqual(allow());
+  });
+
+  it('refuses a company Admin who isn’t a member: the share brings no Admin power', () => {
+    expect(decide(admin, at, { ...bySomeoneElse, ...shared })).toMatchObject({
+      allow: false,
+      reason: { kind: 'refused' },
+    });
+  });
+
+  it('hides it from its author once it’s no longer shared', () => {
+    expect(decide(member, at, byMember)).toEqual(deny({ kind: 'hidden' }));
   });
 });
 
@@ -149,7 +199,7 @@ describe('canResolveThread', () => {
       ['another member', member, bySomeoneElse, 'member'],
       ['a Channel admin', member, bySomeoneElse, 'channelAdmin'],
       ['a company Admin who is a member', admin, bySomeoneElse, 'member'],
-      ['a member, a System thread', member, { authorId: null }, 'member'],
+      ['a member, a System thread', member, bySystem, 'member'],
     ] as const)('allows %s', (_name, actor, thread, place) => {
       expect(canResolveThread(actor, access('any_member', place), unshared(thread))).toEqual(
         allow(),
@@ -161,7 +211,7 @@ describe('canResolveThread', () => {
     it.each([
       ['its author', member, byMember, 'member'],
       ['a Channel admin, someone else’s', member, bySomeoneElse, 'channelAdmin'],
-      ['a Channel admin, a System thread', member, { authorId: null }, 'channelAdmin'],
+      ['a Channel admin, a System thread', member, bySystem, 'channelAdmin'],
     ] as const)('allows %s', (_name, actor, thread, place) => {
       expect(
         canResolveThread(actor, access('author_and_channel_admins', place), unshared(thread)),
@@ -171,7 +221,7 @@ describe('canResolveThread', () => {
     it.each([
       ['another member', member, bySomeoneElse],
       ['a company Admin who is a member: there is no Admin exception', admin, bySomeoneElse],
-      ['a member, a System thread: it has no author', member, { authorId: null }],
+      ['a member, a System thread: it has no author', member, bySystem],
     ] as const)('refuses %s', (_name, actor, thread) => {
       expect(
         canResolveThread(actor, access('author_and_channel_admins', 'member'), unshared(thread)),
@@ -239,9 +289,12 @@ describe('canResolveThread on a Shared Thread', () => {
   const sharedThread = { ...bySomeoneElse, isShared: true };
 
   it.each(['any_member', 'author_and_channel_admins'] as const)(
-    'allows someone it’s shared with, whatever the setting (%s)',
+    'allows someone it’s shared with, whatever the setting (%s), in a Private channel too',
     (resolvePolicy) => {
-      expect(canResolveThread(member, access({ resolvePolicy }), sharedThread)).toEqual(allow());
+      for (const visibility of ['public', 'private'] as const) {
+        const at = access({ resolvePolicy, visibility });
+        expect(canResolveThread(member, at, sharedThread)).toEqual(allow());
+      }
     },
   );
 
@@ -257,14 +310,14 @@ describe('canResolveThread on a Shared Thread', () => {
     });
   });
 
-  it('gives nothing in an Archived channel or a Private one they aren’t in', () => {
+  it('gives nothing in an Archived channel, and hides a Private one', () => {
     expect(canResolveThread(member, access({ isArchived: true }), sharedThread)).toMatchObject({
       allow: false,
       reason: { kind: 'refused' },
     });
-    expect(canResolveThread(member, access({ visibility: 'private' }), sharedThread)).toEqual(
-      deny({ kind: 'hidden' }),
-    );
+    expect(
+      canResolveThread(member, access({ visibility: 'private', isArchived: true }), sharedThread),
+    ).toEqual(deny({ kind: 'hidden' }));
   });
 });
 
@@ -278,7 +331,7 @@ describe('canDeleteThread', () => {
       bySomeoneElse,
       channel('public', false, true),
     ],
-    ['a company Admin, a System thread', admin, { authorId: null }, channel('public', true)],
+    ['a company Admin, a System thread', admin, bySystem, channel('public', true)],
   ])('allows %s', (_name, actor, thread, target) => {
     expect(canDeleteThread(actor, target, thread)).toEqual(allow());
   });

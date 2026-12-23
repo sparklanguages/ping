@@ -1,6 +1,6 @@
 // The Reaction feature's queries. Each takes the request's ActorTx from withActorTx, so
 // row-level security applies to every one: a Private channel the actor isn't in, and its
-// reactions, read as missing.
+// reactions, read as missing, apart from a Thread shared with them.
 import type { ReactionSummary } from '@ping/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';

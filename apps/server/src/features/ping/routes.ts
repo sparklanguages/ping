@@ -14,7 +14,7 @@ import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import { requireCanListOwnPings } from '../../permissions/ping';
-import { requireCanReadThreads } from '../../permissions/thread';
+import { requireCanReadThread } from '../../permissions/thread';
 import { findPingChannel, listPings, markRead, summarisePings } from './queries';
 
 type Options = { auth: Auth; database: Database };
@@ -60,7 +60,7 @@ export function markReadRoutes({ auth, database }: Options) {
         await withActorTx(c, async (ctx) => {
           const access = await findPingChannel(ctx, channelId, threadId);
           if (!access) throw new NotFoundError();
-          requireCanReadThreads(ctx.actor, access);
+          requireCanReadThread(ctx.actor, access, access);
           await markRead(ctx, threadId);
         });
         publish({ kind: 'ping.changed', channelId, threadId });

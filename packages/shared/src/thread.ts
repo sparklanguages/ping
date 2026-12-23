@@ -195,7 +195,10 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
   sharedWith?: ThreadShare[];
   /** Whether the viewer may add other people to the Thread. */
   canShare: boolean;
-  /** Whether the viewer can read the Thread but not take part, and may add themself. */
+  /**
+   * Whether the viewer can read the Thread but not take part, and may add themself. Never in
+   * a Private channel.
+   */
   canAddSelf: boolean;
   /**
    * The active Staff members Mentioned in the Thread or its Thread Responses who are in

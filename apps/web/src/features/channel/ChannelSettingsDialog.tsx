@@ -214,7 +214,7 @@ function ReadOnlySettings({ channel }: { channel: ChannelView }) {
 function visibilityNote(channel: ChannelView): string {
   return channel.visibility === 'public'
     ? 'Public: any Staff member can find, read and join it.'
-    : 'Private: only its members can find and read it. A Private channel can’t be made Public.';
+    : 'Private: only its members can find and read it, apart from Threads shared with other people. A Private channel can’t be made Public.';
 }
 
 /** The Visibility section of the editable settings, with room for Make Private…. */
@@ -320,8 +320,9 @@ function MakePrivateDialog({
           <DialogTitle>Make {channel.name} Private?</DialogTitle>
           <DialogDescription>
             Only its {channel.memberCount} {channel.memberCount === 1 ? 'member' : 'members'} will
-            be able to find and read it. Everyone else loses access at once, with their Pings and
-            Saved Threads for it. Members get a Ping saying it’s now Private. This can’t be undone.
+            be able to find and read it. Everyone else loses access at once, Threads shared with
+            them included, with their Pings and Saved Threads for it. Members get a Ping saying it’s
+            now Private. This can’t be undone.
           </DialogDescription>
         </DialogHeader>
         {update.isError ? <FormError>{update.error.message}</FormError> : null}
@@ -358,9 +359,12 @@ function ArchiveDialog({ channel, onDone, onBack }: ConfirmProps) {
         <DialogHeader>
           <DialogTitle>Archive {channel.name}?</DialogTitle>
           <DialogDescription>
-            Everyone who can read it still can. Nobody can start Threads, respond, react, edit,
-            resolve, join or change its members or settings until it’s unarchived. Its members get a
-            Ping for the System thread that announces it.
+            {channel.visibility === 'private'
+              ? 'Its members can still read it. Threads shared with anyone else are hidden from them until it’s unarchived.'
+              : 'Everyone can still read it.'}{' '}
+            Nobody can start Threads, respond, react, edit, resolve, join or change its members or
+            settings until it’s unarchived. Its members get a Ping for the System thread that
+            announces it.
           </DialogDescription>
         </DialogHeader>
         {archive.isError ? <FormError>{archive.error.message}</FormError> : null}
@@ -401,7 +405,7 @@ function LeaveDialog({ channel, onDone, onBack }: ConfirmProps) {
           <DialogTitle>Leave {channel.name}?</DialogTitle>
           <DialogDescription>
             {isPrivate
-              ? 'It’s Private, so you can’t read it any more once you leave. A Channel admin has to add you back.'
+              ? 'It’s Private, so once you leave you can only read Threads shared with you. A Channel admin has to add you back.'
               : 'It leaves your sidebar. It’s Public, so you can still read it and join again from Browse channels.'}
           </DialogDescription>
         </DialogHeader>

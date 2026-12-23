@@ -3,8 +3,8 @@
 //
 // The visibility rule, FOR ALL, with no Admin exception, the same as thread's. A Mention is
 // written and removed only on a post the actor may edit (their own, or any as a company
-// Admin), and only someone who can read the Thread can be Mentioned. ping_app never updates
-// one. The fan-out Pings the Mention rows created in its own transaction: a new post's, or
+// Admin), and only an active Staff member can be Mentioned. A Mention gives no access, so in a
+// Private channel it may name someone who can't read the Thread. ping_app never updates one. The fan-out Pings the Mention rows created in its own transaction: a new post's, or
 // those an edit added.
 import { describe, expect, it } from 'vitest';
 import {
@@ -170,7 +170,8 @@ describe('mention SELECT', () => {
       const helperPlans = initPlans.filter((n) => planNodes(n).some(mentionsHelper));
       expect(helperPlans.length).toBeGreaterThan(0);
       for (const node of helperPlans.flatMap(planNodes)) {
-        expect(node['Actual Loops']).toBe(1);
+        // None at all for a policy branch no row needed, such as the one for Shared Threads.
+        expect(node['Actual Loops']).toBeLessThanOrEqual(1);
       }
       const outside = planNodes(root).filter(
         (n) => !initPlans.some((p) => planNodes(p).includes(n)),
@@ -227,13 +228,14 @@ describe('mention INSERT', () => {
     });
   });
 
-  it('refuses a Mention of a non-member of a Private channel', async () => {
+  it('allows a Mention of someone outside a Private channel, which gives them no access', async () => {
     const outsider = await createStaffMember();
     const { author, channel, thread } = await channelWithPosts('private');
     await asPingApp(author.id, async (query) => {
-      await expect(
-        mentionInThread(query, { channelId: channel.id, threadId: thread.id }, outsider.id),
-      ).rejects.toThrow(/row-level security/);
+      const ids = { channelId: channel.id, threadId: thread.id };
+      expect((await mentionInThread(query, ids, outsider.id)).rowCount).toBe(1);
+      await query(`select set_config('app.staff_id', $1, true)`, [outsider.id]);
+      expect((await query('select 1 from thread where id = $1', [thread.id])).rowCount).toBe(0);
     });
   });
 
