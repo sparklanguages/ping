@@ -527,6 +527,46 @@ describe('the Origin check', () => {
   });
 });
 
+describe('the request size limit', () => {
+  const post = (path: string, bytes: number, headers: Record<string, string> = {}) =>
+    createApp({ auth, database, trustedOrigins, invites }).request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: 'x'.repeat(bytes),
+    });
+  const LIMIT = 1024 * 1024;
+
+  it.each([
+    ['a public route', '/api/invites/lookup'],
+    ['a signed-in route', '/api/channels'],
+    ['a Better Auth route', '/api/auth/sign-in/email'],
+  ])('refuses more than 1 MiB on %s, in the error envelope', async (_case, path) => {
+    const res = await post(path, LIMIT + 1);
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({
+      error: { code: 'too_large', message: 'Keep the request to 1 MiB or less.' },
+    });
+  });
+
+  it('refuses on the declared length, before reading the body', async () => {
+    const res = await post('/api/invites/lookup', 1, { 'content-length': String(LIMIT + 1) });
+    expect(res.status).toBe(413);
+  });
+
+  it('passes on a body of exactly 1 MiB', async () => {
+    // Read and found not to be JSON.
+    expect((await post('/api/invites/lookup', LIMIT)).status).toBe(400);
+  });
+
+  it('leaves adding an Attachment to its own, larger limit', async () => {
+    const res = await post(
+      '/api/channels/00000000-0000-4000-8000-0000000000c1/attachments',
+      LIMIT + 1,
+    );
+    expect(res.status).toBe(401);
+  });
+});
+
 describe('Cache-Control on the API', () => {
   const noStore = (res: Response) => res.headers.get('cache-control');
 

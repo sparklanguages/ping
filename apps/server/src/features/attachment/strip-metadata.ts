@@ -18,16 +18,51 @@ const damaged = (): never => {
   throw new DamagedImageError();
 };
 
-/** Concatenates the kept pieces of the input, each a view into it. */
-function join(pieces: Uint8Array[]): Uint8Array {
-  const total = pieces.reduce((sum, piece) => sum + piece.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const piece of pieces) {
-    out.set(piece, offset);
-    offset += piece.length;
+/**
+ * The parts of a file that are kept, copied into one buffer as they are found. A file can
+ * have millions of tiny segments, so nothing is held for each one.
+ */
+class KeptBytes {
+  readonly #content: Uint8Array;
+  readonly #out: Uint8Array;
+  #length = 0;
+  // The range not copied yet: segments that follow on are copied together.
+  #start = 0;
+  #end = 0;
+
+  constructor(content: Uint8Array) {
+    this.#content = content;
+    this.#out = new Uint8Array(content.length);
   }
-  return out;
+
+  /** Keeps the bytes from `start` up to `end`, which must lie inside the file. */
+  keep(start: number, end: number): void {
+    if (end > this.#content.length) damaged();
+    if (start !== this.#end) {
+      this.#copy();
+      this.#start = start;
+    }
+    this.#end = end;
+  }
+
+  /** Adds a byte that isn't the file's own, in place of one that was left out. */
+  put(byte: number): void {
+    this.#copy();
+    this.#out[this.#length] = byte;
+    this.#length += 1;
+  }
+
+  /** The kept bytes, in the order they were kept. */
+  bytes(): Uint8Array {
+    this.#copy();
+    return this.#out.subarray(0, this.#length);
+  }
+
+  #copy(): void {
+    this.#out.set(this.#content.subarray(this.#start, this.#end), this.#length);
+    this.#length += this.#end - this.#start;
+    this.#start = this.#end;
+  }
 }
 
 const byteAt = (content: Uint8Array, offset: number): number =>
@@ -47,10 +82,6 @@ const u32le = (content: Uint8Array, offset: number) =>
 
 const text = (content: Uint8Array, start: number, end: number) =>
   end <= content.length ? String.fromCharCode(...content.subarray(start, end)) : damaged();
-
-/** A slice that must lie inside the file. */
-const take = (content: Uint8Array, start: number, end: number) =>
-  end <= content.length ? content.subarray(start, end) : damaged();
 
 // JPEG ------------------------------------------------------------------------------------
 
@@ -82,7 +113,8 @@ function scanEnd(content: Uint8Array, from: number): number {
 
 function stripJpeg(content: Uint8Array): Uint8Array {
   if (u16be(content, 0) !== 0xffd8) damaged();
-  const pieces = [content.subarray(0, 2)];
+  const kept = new KeptBytes(content);
+  kept.keep(0, 2);
   let offset = 2;
   for (;;) {
     if (byteAt(content, offset) !== 0xff) damaged();
@@ -91,25 +123,25 @@ function stripJpeg(content: Uint8Array): Uint8Array {
     const marker = byteAt(content, offset + 1);
     if (marker === EOI) {
       // Anything after EOI (some cameras append data there) is dropped.
-      pieces.push(content.subarray(offset, offset + 2));
-      return join(pieces);
+      kept.keep(offset, offset + 2);
+      return kept.bytes();
     }
     if (standalone(marker)) {
-      pieces.push(content.subarray(offset, offset + 2));
+      kept.keep(offset, offset + 2);
       offset += 2;
       continue;
     }
     const length = u16be(content, offset + 2);
     if (length < 2) damaged();
     const end = offset + 2 + length;
-    const segment = take(content, offset, end);
-    if (!isJpegMetadata(content, marker, offset + 4)) pieces.push(segment);
+    if (end > content.length) damaged();
+    if (!isJpegMetadata(content, marker, offset + 4)) kept.keep(offset, end);
     offset = end;
     if (marker === SOS) {
       // The scan's data runs to the next real marker; a progressive JPEG has several scans,
       // with tables (and possibly metadata) between them.
       const dataEnd = scanEnd(content, offset);
-      pieces.push(content.subarray(offset, dataEnd));
+      kept.keep(offset, dataEnd);
       offset = dataEnd;
     }
   }
@@ -139,15 +171,16 @@ const PNG_KEEP = new Set([
 
 function stripPng(content: Uint8Array): Uint8Array {
   if (!PNG_SIGNATURE.every((byte, index) => content[index] === byte)) damaged();
-  const pieces = [content.subarray(0, 8)];
+  const kept = new KeptBytes(content);
+  kept.keep(0, 8);
   for (let offset = 8; ; ) {
     const length = u32be(content, offset);
     const type = text(content, offset + 4, offset + 8);
     const end = offset + 12 + length;
-    const chunk = take(content, offset, end);
+    if (end > content.length) damaged();
     // Chunks are copied whole, so their CRCs stay valid.
-    if (PNG_KEEP.has(type)) pieces.push(chunk);
-    if (type === 'IEND') return join(pieces);
+    if (PNG_KEEP.has(type)) kept.keep(offset, end);
+    if (type === 'IEND') return kept.bytes();
     offset = end;
   }
 }
@@ -163,29 +196,29 @@ function stripWebp(content: Uint8Array): Uint8Array {
   if (text(content, 0, 4) !== 'RIFF' || text(content, 8, 12) !== 'WEBP') damaged();
   const riffEnd = 8 + u32le(content, 4);
   if (riffEnd > content.length) damaged();
-  const chunks: Uint8Array[] = [];
+  const kept = new KeptBytes(content);
+  kept.keep(0, 12);
   for (let offset = 12; offset < riffEnd; ) {
     const fourcc = text(content, offset, offset + 4);
     const size = u32le(content, offset + 4);
     // Chunks are padded to an even length.
     const end = offset + 8 + size + (size % 2);
-    const chunk = take(content, offset, Math.min(end, riffEnd));
+    const chunkEnd = Math.min(end, riffEnd);
+    if (chunkEnd > content.length) damaged();
     if (fourcc === 'VP8X') {
-      const copy = chunk.slice();
-      copy[8] = byteAt(copy, 8) & ~VP8X_METADATA_FLAGS;
-      chunks.push(copy);
+      if (chunkEnd < offset + 9) damaged();
+      kept.keep(offset, offset + 8);
+      kept.put(byteAt(content, offset + 8) & ~VP8X_METADATA_FLAGS);
+      kept.keep(offset + 9, chunkEnd);
     } else if (WEBP_KEEP.has(fourcc)) {
-      chunks.push(chunk);
+      kept.keep(offset, chunkEnd);
     }
     offset = end;
   }
-  const body = join(chunks);
-  const header = new Uint8Array(12);
-  header.set(content.subarray(0, 4));
-  const size = 4 + body.length;
-  header.set([size & 0xff, (size >>> 8) & 0xff, (size >>> 16) & 0xff, (size >>> 24) & 0xff], 4);
-  header.set(content.subarray(8, 12), 8);
-  return join([header, body]);
+  const out = kept.bytes();
+  const size = out.length - 8;
+  out.set([size & 0xff, (size >>> 8) & 0xff, (size >>> 16) & 0xff, (size >>> 24) & 0xff], 4);
+  return out;
 }
 
 // GIF -------------------------------------------------------------------------------------
@@ -215,30 +248,31 @@ function stripGif(content: Uint8Array): Uint8Array {
   if (version !== 'GIF87a' && version !== 'GIF89a') damaged();
   // Header, logical screen descriptor and global colour table.
   let offset = 13 + colorTableSize(byteAt(content, 10));
-  const pieces = [take(content, 0, offset)];
+  const kept = new KeptBytes(content);
+  kept.keep(0, offset);
   for (;;) {
     const introducer = byteAt(content, offset);
     if (introducer === TRAILER) {
-      pieces.push(content.subarray(offset, offset + 1));
-      return join(pieces);
+      kept.keep(offset, offset + 1);
+      return kept.bytes();
     }
     if (introducer === IMAGE) {
       const tableEnd = offset + 10 + colorTableSize(byteAt(content, offset + 9));
       // After the descriptor and local colour table: the LZW code size, then the data.
       const end = afterSubBlocks(content, tableEnd + 1);
-      pieces.push(take(content, offset, end));
+      kept.keep(offset, end);
       offset = end;
       continue;
     }
     if (introducer !== EXTENSION) damaged();
     const label = byteAt(content, offset + 1);
     const end = afterSubBlocks(content, offset + 2);
-    const block = take(content, offset, end);
+    if (end > content.length) damaged();
     const keep =
       label === APPLICATION
         ? GIF_KEEP_APPLICATIONS.has(text(content, offset + 3, offset + 14))
         : GIF_KEEP_EXTENSIONS.has(label);
-    if (keep) pieces.push(block);
+    if (keep) kept.keep(offset, end);
     offset = end;
   }
 }
