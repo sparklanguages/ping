@@ -37,16 +37,24 @@ describe('canSendThreadResponse', () => {
     );
   });
 
-  it('allows someone who isn’t a member when the Thread is shared with them', () => {
-    expect(
-      canSendThreadResponse(member, channel('public', false), { ...open, isShared: true }),
-    ).toEqual(allow());
-  });
+  it.each(['public', 'private'] as const)(
+    'allows someone who isn’t a member of a %s channel when the Thread is shared with them',
+    (visibility) => {
+      expect(
+        canSendThreadResponse(member, channel(visibility, false), { ...open, isShared: true }),
+      ).toEqual(allow());
+    },
+  );
 
   it.each([
     ['a Resolved thread', channel('public', false), { ...resolved, isShared: true }, 'refused'],
     ['an Archived channel', channel('public', false, true), { ...open, isShared: true }, 'refused'],
-    ['a Private channel', channel('private', false), { ...open, isShared: true }, 'hidden'],
+    [
+      'an Archived Private channel',
+      channel('private', false, true),
+      { ...open, isShared: true },
+      'hidden',
+    ],
   ] as const)('gives a share nothing in %s', (_where, target, thread, kind) => {
     expect(canSendThreadResponse(member, target, thread)).toMatchObject({
       allow: false,
@@ -98,12 +106,15 @@ describe('canEditThreadResponse', () => {
     ['its author', member, member.staffId, channel('public', true)],
     ['a company Admin, someone else’s', admin, someoneElse, channel('public', false)],
   ])('allows %s', (_name, actor, authorId, target) => {
-    expect(canEditThreadResponse(actor, target, { authorId })).toEqual(allow());
+    expect(canEditThreadResponse(actor, target, { authorId, isShared: false })).toEqual(allow());
   });
 
   it('refuses a member who isn’t the author', () => {
     expect(
-      canEditThreadResponse(member, channel('public', true), { authorId: someoneElse }),
+      canEditThreadResponse(member, channel('public', true), {
+        authorId: someoneElse,
+        isShared: false,
+      }),
     ).toEqual(
       deny({
         kind: 'refused',
@@ -114,7 +125,10 @@ describe('canEditThreadResponse', () => {
 
   it('refuses everyone in an Archived channel', () => {
     expect(
-      canEditThreadResponse(admin, channel('public', true, true), { authorId: admin.staffId }),
+      canEditThreadResponse(admin, channel('public', true, true), {
+        authorId: admin.staffId,
+        isShared: false,
+      }),
     ).toEqual(
       deny({
         kind: 'refused',
@@ -125,7 +139,10 @@ describe('canEditThreadResponse', () => {
 
   it('hides a Private channel from a company Admin who is not a member', () => {
     expect(
-      canEditThreadResponse(admin, channel('private', false), { authorId: someoneElse }),
+      canEditThreadResponse(admin, channel('private', false), {
+        authorId: someoneElse,
+        isShared: false,
+      }),
     ).toEqual(deny({ kind: 'hidden' }));
   });
 });
@@ -135,12 +152,15 @@ describe('canDeleteThreadResponse', () => {
     ['its author', member, member.staffId, channel('public', true)],
     ['a company Admin in an Archived channel', admin, someoneElse, channel('public', true, true)],
   ])('allows %s', (_name, actor, authorId, target) => {
-    expect(canDeleteThreadResponse(actor, target, { authorId })).toEqual(allow());
+    expect(canDeleteThreadResponse(actor, target, { authorId, isShared: false })).toEqual(allow());
   });
 
   it('refuses a member who isn’t the author', () => {
     expect(
-      canDeleteThreadResponse(member, channel('public', true), { authorId: someoneElse }),
+      canDeleteThreadResponse(member, channel('public', true), {
+        authorId: someoneElse,
+        isShared: false,
+      }),
     ).toEqual(
       deny({
         kind: 'refused',
@@ -151,12 +171,35 @@ describe('canDeleteThreadResponse', () => {
 
   it('refuses the author in an Archived channel', () => {
     expect(
-      canDeleteThreadResponse(member, channel('public', true, true), { authorId: member.staffId }),
+      canDeleteThreadResponse(member, channel('public', true, true), {
+        authorId: member.staffId,
+        isShared: false,
+      }),
     ).toEqual(
       deny({
         kind: 'refused',
         message: 'This Channel is archived, so only a company Admin can delete in it.',
       }),
     );
+  });
+});
+
+describe.each([
+  ['canEditThreadResponse', canEditThreadResponse],
+  ['canDeleteThreadResponse', canDeleteThreadResponse],
+])('%s through a share in a Private channel', (_name, decide) => {
+  it('allows its author, and refuses a company Admin someone else’s', () => {
+    const at = channel('private', false);
+    expect(decide(member, at, { authorId: member.staffId, isShared: true })).toEqual(allow());
+    expect(decide(admin, at, { authorId: someoneElse, isShared: true })).toMatchObject({
+      allow: false,
+      reason: { kind: 'refused' },
+    });
+  });
+
+  it('hides it from its author once it’s no longer shared', () => {
+    expect(
+      decide(member, channel('private', false), { authorId: member.staffId, isShared: false }),
+    ).toEqual(deny({ kind: 'hidden' }));
   });
 });

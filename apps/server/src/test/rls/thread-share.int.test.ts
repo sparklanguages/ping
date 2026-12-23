@@ -4,7 +4,8 @@
 // A Staff member sees every share in the Channels they can read. In a Public channel they may
 // add themself, or, when they can respond there (or are an Admin editing a post), someone
 // else who isn't a member. They remove their own, those they added, those in a Thread they
-// started, and as an Admin or Channel admin any. Nobody updates one.
+// started, and as an Admin or Channel admin any. Nobody updates one. What a share gives in a
+// Private channel is in private-shared-thread.int.test.ts.
 import { describe, expect, it } from 'vitest';
 import {
   asOwner,
@@ -165,10 +166,11 @@ describe('thread_share SELECT', () => {
   });
 
   it.each(['member', 'admin'] as const)(
-    'hides a Private channel’s share from a %s who isn’t in it',
-    async (guestRole) => {
-      const { guest, thread } = await sharedThread({ visibility: 'private', guestRole });
-      await asPingApp(guest.id, async (query) => {
+    'hides a Private channel’s shares from a %s who isn’t in it, and has none',
+    async (role) => {
+      const { thread } = await sharedThread({ visibility: 'private' });
+      const outsider = await createStaffMember({ role });
+      await asPingApp(outsider.id, async (query) => {
         expect(await seesShare(query, thread.id)).toBe(false);
       });
     },
@@ -447,22 +449,7 @@ describe('thread_share INSERT', () => {
     );
   });
 
-  it('refuses a member adding someone else in a Private channel', async () => {
-    const { outsider, member, channel } = await channelFor('private');
-    const thread = await insertThread({ channelId: channel.id, authorId: member.id });
-    await asPingApp(member.id, (query) =>
-      expect(
-        share(query, {
-          channelId: channel.id,
-          threadId: thread.id,
-          staffId: outsider.id,
-          sharedBy: member.id,
-        }),
-      ).rejects.toMatchObject({ code: '42501' }),
-    );
-  });
-
-  it('refuses a Private channel, and an unset app.staff_id', async () => {
+  it('refuses adding yourself in a Private channel, and an unset app.staff_id', async () => {
     const { outsider, member, channel } = await channelFor('private');
     const thread = await insertThread({ channelId: channel.id, authorId: member.id });
     for (const staffId of [outsider.id, member.id, null]) {
@@ -582,15 +569,6 @@ describe('reactions in a Shared Thread', () => {
     }
   });
 
-  it('refuses a share left in a Private channel', async () => {
-    const { guest, channel, thread } = await sharedThread({ visibility: 'private' });
-    await asPingApp(guest.id, (query) =>
-      expect(react(query, { channelId: channel.id, threadId: thread.id })).rejects.toMatchObject({
-        code: '42501',
-      }),
-    );
-  });
-
   it('Pings the author for a reaction by the person it’s shared with', async () => {
     const { guest, member, channel, thread } = await sharedThread();
     await asPingApp(guest.id, async (query) => {
@@ -665,11 +643,8 @@ describe('fan_out_pings and Shared Threads', () => {
     });
   });
 
-  it.each([
-    ['Deactivated', { guestDeactivated: true }],
-    ['left with a share in a Private channel', { visibility: 'private' }],
-  ] as const)('skips someone %s', async (_name, options) => {
-    const { member, channel, thread } = await sharedThread(options);
+  it('skips someone Deactivated', async () => {
+    const { member, channel, thread } = await sharedThread({ guestDeactivated: true });
     await asPingApp(member.id, async (query) => {
       const responseId = await sendResponse(query, channel.id, thread.id);
       expect(await fanOut(query, thread.id, responseId)).toBe(0);
@@ -774,7 +749,7 @@ describe('what happens to a share when access changes', () => {
       await query('commit');
     });
 
-  it('goes when the Channel turns Private, except for its members', async () => {
+  it('goes when the Channel turns Private, a member’s unused one included', async () => {
     const { guest, member, channel, thread } = await sharedThread();
     const joined = await createStaffMember();
     await insertThreadShare({ thread, staffId: joined.id, sharedBy: member.id });
@@ -783,10 +758,10 @@ describe('what happens to a share when access changes', () => {
         channel.id,
         joined.id,
       ]);
-      await query(`update channel set visibility = 'private' where id = $1`, [channel.id]);
+      await query('select public.make_channel_private($1)', [channel.id]);
     });
     expect(await isStored(guest.id, thread.id)).toBe(false);
-    expect(await isStored(joined.id, thread.id)).toBe(true);
+    expect(await isStored(joined.id, thread.id)).toBe(false);
   });
 
   it('stays when someone leaves a Public channel, theirs included', async () => {

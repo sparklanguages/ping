@@ -12,7 +12,7 @@ A person employed by Spark who can sign in. Includes owners, teachers, administr
 _Avoid_: Employee, account, personal
 
 **Admin**:
-A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, and can edit or delete any Thread or Thread Response in the Channels they can see. Admins see only the Private channels they are members of. Spark always has at least one active Admin.
+A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, and can edit or delete any Thread or Thread Response in the Channels they can see. Admins see only the Private channels they are members of, and Threads in others that are shared with them. Spark always has at least one active Admin.
 _Avoid_: Coordinator, COORD, superuser
 
 **Member**:
@@ -46,7 +46,7 @@ _Avoid_: Observation, obs, group, room
 A Channel that any Staff member can find and view.
 
 **Private channel**:
-A Channel that only its members can find and view.
+A Channel that only its members can find and view, apart from a Shared Thread, which also shows its person the Channel's name, description and members.
 
 **Channel member**:
 A Staff member who belongs to a Channel. Anyone can join a Public channel and add others to it. Only Channel admins add Staff members to a Private channel. Anyone can leave a Channel, except its last active Channel admin.
@@ -80,7 +80,7 @@ A message sent inside a Thread to discuss its sub-topic.
 _Avoid_: Response (on its own), reply, comment, respuesta
 
 **Thread link**:
-The address of a Thread, copied with Copy link from the Thread's menu, to paste into another Thread or Thread Response. It opens the Thread for anyone who can read its Channel.
+The address of a Thread, copied with Copy link from the Thread's menu, to paste into another Thread or Thread Response. It opens the Thread for anyone who can read it.
 _Avoid_: Permalink, share link
 
 **Thread Response link**:
@@ -92,7 +92,7 @@ An image or file added to a Thread or Thread Response. Anyone who can read that 
 _Avoid_: Upload, document, adjunto
 
 **Shared Thread**:
-A Thread in a Public channel that is shared with a Staff member who isn't a member of that Channel. They can take part in that Thread as a member would, and get a Ping for each new Thread Response in it, but have no part in the Channel's other Threads. Starting a Thread without joining its Channel shares it with whoever started it, people can add themselves, and anyone taking part in the Thread can add others. Unsharing ends it.
+A Thread that is shared with a Staff member who isn't a member of its Channel. They can take part in that Thread as a member would, and get a Ping for each new Thread Response in it, but have no part in the Channel's other Threads. Anyone taking part in the Thread can add others. In a Public channel, starting a Thread without joining shares it with whoever started it, and people can add themselves. In a Private channel the share is what lets them read the Thread, and they also see the Channel's name, description and members. Unsharing ends it.
 _Avoid_: Guest, follower, watcher, invited Thread
 
 **My Channels**:
@@ -108,7 +108,7 @@ When a Thread was last active: the later of when it was started and when its new
 _Avoid_: Last updated, last modified
 
 **Mention**:
-Naming a Staff member in a Thread or Thread Response with @ so that they always get a Ping. Only Staff members who can read the Thread can be mentioned. Mentioning someone who is in neither the Channel nor the Thread asks whether to add them to the Thread too.
+Naming a Staff member in a Thread or Thread Response with @ so that they get a Ping. Any active Staff member can be mentioned. Mentioning someone who is in neither the Channel nor the Thread asks whether to add them to the Thread too. In a Private channel, someone who isn't added gets no Ping, because they can't read the Thread.
 
 ## Attention
 

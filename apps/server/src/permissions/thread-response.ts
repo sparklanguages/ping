@@ -1,16 +1,20 @@
 // Thread Responses (permissions.md › Threads, Thread Responses and Attachments). Reading
-// follows the Thread's Channel. Sending takes membership or the Thread shared with you,
+// follows the Thread. Sending takes membership or the Thread shared with you,
 // outside an Archived channel and on an open Thread.
 // Editing and deleting follow the content rules in content.ts.
 import type { Actor } from './actor';
-import { canReadChannel } from './channel';
 import { canDeleteContent, canEditContent } from './content';
 import { allow, type Decision, deny, requireAllowed } from './decision';
-import type { ThreadChannelAccess, ThreadShareState, ThreadState } from './thread';
+import {
+  canReadThread,
+  type ThreadChannelAccess,
+  type ThreadShareState,
+  type ThreadState,
+} from './thread';
 import { isSharedWithActor } from './thread-share';
 
-/** Who sent the Thread Response. */
-export type ThreadResponseAuthorship = { authorId: string };
+/** Who sent the Thread Response, and whether its Thread is shared with the actor. */
+export type ThreadResponseAccess = ThreadShareState & { authorId: string };
 
 /**
  * Channel members, and anyone the Thread is shared with, send Thread Responses; company
@@ -23,7 +27,7 @@ export function canSendThreadResponse(
   channel: ThreadChannelAccess,
   thread: ThreadState & ThreadShareState,
 ): Decision {
-  const read = canReadChannel(actor, channel);
+  const read = canReadThread(actor, channel, thread);
   if (!read.allow) return read;
   if (channel.isArchived) {
     return deny({
@@ -47,17 +51,17 @@ export function canSendThreadResponse(
 export function canEditThreadResponse(
   actor: Actor,
   channel: ThreadChannelAccess,
-  response: ThreadResponseAuthorship,
+  response: ThreadResponseAccess,
 ): Decision {
-  return canEditContent(actor, channel, response.authorId, 'Thread Response');
+  return canEditContent(actor, channel, response, 'Thread Response');
 }
 
 export function canDeleteThreadResponse(
   actor: Actor,
   channel: ThreadChannelAccess,
-  response: ThreadResponseAuthorship,
+  response: ThreadResponseAccess,
 ): Decision {
-  return canDeleteContent(actor, channel, response.authorId, 'Thread Response');
+  return canDeleteContent(actor, channel, response, 'Thread Response');
 }
 
 export function requireCanSendThreadResponse(
@@ -71,7 +75,7 @@ export function requireCanSendThreadResponse(
 export function requireCanEditThreadResponse(
   actor: Actor,
   channel: ThreadChannelAccess,
-  response: ThreadResponseAuthorship,
+  response: ThreadResponseAccess,
 ): void {
   requireAllowed(canEditThreadResponse(actor, channel, response));
 }
@@ -79,7 +83,7 @@ export function requireCanEditThreadResponse(
 export function requireCanDeleteThreadResponse(
   actor: Actor,
   channel: ThreadChannelAccess,
-  response: ThreadResponseAuthorship,
+  response: ThreadResponseAccess,
 ): void {
   requireAllowed(canDeleteThreadResponse(actor, channel, response));
 }

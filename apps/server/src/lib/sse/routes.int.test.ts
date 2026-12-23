@@ -10,6 +10,8 @@ import {
   asOwner,
   createStaffMember,
   insertChannel,
+  insertThread,
+  insertThreadShare,
   type StaffFixture,
 } from '../../db/test-support';
 import { createTestApp, jsonHeaders, signIn, type TestApp } from '../../test/test-app';
@@ -237,6 +239,40 @@ describe('GET /api/live', () => {
       }
       mark.publish();
       expect(await receivedAbout(stream, channel.id, mark)).toEqual([]);
+    },
+  );
+
+  it.each(['member', 'admin'] as const)(
+    'sends a %s with a Shared Thread in a Private channel nothing about its other Threads',
+    async (role) => {
+      const [sharee, insider] = await Promise.all([
+        createStaffMember({ role }),
+        createStaffMember(),
+      ]);
+      const channel = await insertChannel({
+        visibility: 'private',
+        members: [{ staffId: insider.id, channelAdmin: true }],
+      });
+      const where = { channelId: channel.id, authorId: insider.id };
+      const [shared, other] = [await insertThread(where), await insertThread(where)];
+      await insertThreadShare({ thread: shared, staffId: sharee.id, sharedBy: insider.id });
+      const mark = await sentinel();
+      const stream = await openStream(sharee);
+      const about = (threadId: string): LiveEvent[] => [
+        { kind: 'thread.changed', channelId: channel.id, threadId },
+        {
+          kind: 'thread_response.created',
+          channelId: channel.id,
+          threadId,
+          threadResponseId: crypto.randomUUID(),
+        },
+        { kind: 'ping.changed', channelId: channel.id, threadId },
+      ];
+      const changed: LiveEvent = { kind: 'channel.changed', channelId: channel.id };
+      const heard = [...about(shared.id), changed];
+      for (const event of [...about(other.id), ...heard]) publish(event);
+      mark.publish();
+      expect(await receivedAbout(stream, channel.id, mark)).toEqual(heard);
     },
   );
 

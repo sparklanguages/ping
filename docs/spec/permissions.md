@@ -12,6 +12,8 @@ The front end only hides controls it knows will be refused. It is never trusted.
 Terms used below:
 
 - **Can read a Channel** means the Channel is Public, or you're a member of it. This is the same for everyone, Admins included.
+- **Can see a Channel** means you can read it, or one of its Threads is shared with you and it isn't Archived. It covers the Channel's name, description and members, and no Threads.
+- **Can read a Thread** means you can read its Channel, or the Thread is shared with you. In a Private channel only a share made for you opens it, and only while the Channel isn't Archived.
 - **Member** means an active Channel member. **Channel admin** means an active Channel member with the Channel admin role. **Admin** means a company Admin.
 - Deactivated and Invited Staff members can't sign in, so they can do nothing.
 - In an **Archived channel**, only the actions marked ✱ are allowed. The rest are refused until it's unarchived.
@@ -35,6 +37,7 @@ Terms used below:
 | --- | --- |
 | Create a Channel | Anyone (becomes its Channel admin) |
 | Find and read a Channel ✱ | Anyone who can read it |
+| See a Private channel's name, description and members | Also anyone one of its Threads is shared with, while it isn't Archived. They find it only through that Thread |
 | Edit name, description, "Who can resolve threads?" | Channel admin |
 | Turn a Public channel Private | Channel admin |
 | Make a Private channel Public | Nobody |
@@ -53,15 +56,15 @@ Terms used below:
 | Start a Thread | Anyone who can read the Channel. In a Public channel they aren't in, it's then shared with them |
 | Send a Thread Response | Member, or anyone the Thread is shared with, on an open Thread; nobody on a Resolved thread, Admins included |
 | React | Member, or anyone the Thread is shared with, on a Resolved thread too |
-| Mention someone | Whoever is posting; only Staff members who can read the Thread can be Mentioned. Someone who is in neither the Channel nor the Thread needs a choice, to add them or not, or nothing is saved. Adding one in an edit also needs membership, the Thread shared with them, or company Admin. An edit on a Resolved thread can't add one |
+| Mention someone | Whoever is posting; any active Staff member can be Mentioned. Someone who is in neither the Channel nor the Thread needs a choice, to add them or not, or nothing is saved. In a Private channel, not adding them means no Ping. Adding one in an edit also needs membership, the Thread shared with them, or company Admin. An edit on a Resolved thread can't add one |
 | Edit a Thread or Thread Response | Its author; Admin in a Channel they can read |
 | Delete a Thread or Thread Response ✱ (Admin only) | Its author; Admin in a Channel they can read |
 | Resolve, reopen | Any member, or only the author and Channel admins, per the Channel's setting; anyone the Thread is shared with, whatever the setting |
 | Add yourself to a Thread | Anyone who can read it, in a Public channel they aren't in, on a Resolved thread too |
-| Add someone else to a Thread | Member, or anyone the Thread is shared with, in a Public channel, on a Resolved thread too; only active Staff members who aren't in the Channel. A company Admin outside the Thread adds only the people they Mention in an edit |
+| Add someone else to a Thread | Member, or anyone the Thread is shared with, in a Public or Private channel, on a Resolved thread too; only active Staff members who aren't in the Channel. In a Public channel, a company Admin outside the Thread adds only the people they Mention in an edit |
 | Unshare a Thread with someone else | Whoever added them, whoever started the Thread, Channel admins, and company Admins in Channels they can read, on a Resolved thread too |
 | Remove yourself from a Shared Thread | Anyone it's shared with, on a Resolved thread too |
-| Upload an Attachment | Anyone who can read the Channel, within the fixed limits, to post with a Thread or Thread Response they may write. Adding one in an edit also needs membership, the Thread shared with them, or company Admin. An edit on a Resolved thread can't add one |
+| Upload an Attachment | Anyone who can see the Channel, within the fixed limits, to post with a Thread or Thread Response they may write. Adding one in an edit also needs membership, the Thread shared with them, or company Admin. An edit on a Resolved thread can't add one |
 | Download an Attachment ✱ | Anyone who can read the Thread |
 | Remove an Attachment ✱ | Its uploader; Channel admin of that Channel; Admin in a Channel they can read |
 | Respond as a System thread's author | Nobody |
@@ -79,7 +82,7 @@ Terms used below:
 
 ### Refusals
 
-- A Private channel the Staff member can't read, and everything in it, answers **404**, so its existence doesn't leak.
+- A Private channel the Staff member can't see, and everything in it, answers **404**, so its existence doesn't leak. Someone who sees it through a Shared Thread gets 404 for every other Thread in it.
 - Other refusals answer 403 with a message the UI can show (for example, why the last Channel admin can't leave).
 
 Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/issues/6), [What happens to a Deactivated Staff member's Channels and Threads?](https://github.com/sparklanguages/ping/issues/5), [Are attachments in the MVP?](https://github.com/sparklanguages/ping/issues/4), [How do the first Admins get in, and how do invite and reset emails arrive?](https://github.com/sparklanguages/ping/issues/15#issuecomment-6863586131), and the decisions made while writing this spec.
@@ -103,12 +106,12 @@ How the backstop works is recorded in [ADR 0004](../adr/0004-rls-roles-and-staff
 
 Some ordinary requests must touch rows the acting Staff member can't. Those steps are `SECURITY DEFINER` functions, owned by the table owner and called by `ping_app` inside the request's own transaction. The step and the action that caused it commit or roll back together, which two database connections could never do.
 
-- **`fan_out_pings`** creates or bumps other people's Pings for a new Thread, Thread Response, Mention or reaction. For a Thread Response, that includes everyone the Thread is shared with. For a reaction, that's only the author of what it's on and, for a Thread Response, whoever started the Thread.
+- **`fan_out_pings`** creates or bumps other people's Pings for a new Thread, Thread Response, Mention or reaction. For a Thread Response, that includes everyone the Thread is shared with. In a Private channel, someone Mentioned who can't read the Thread gets none. For a reaction, that's only the author of what it's on and, for a Thread Response, whoever started the Thread.
 - **`ping_newly_shared`** creates or bumps the Pings of the people the acting Staff member added to a Thread in the same transaction, other than through a Mention.
-- **`clean_up_lost_access`** drops other people's Ping, Saved and Section rows, and what's shared with them, when they leave or are removed from a Channel, or when a Channel turns Private (see [data-model.md](data-model.md#the-clean-up-routine)).
+- **`clean_up_lost_access`** drops other people's Ping, Saved and Section rows when they leave or are removed from a Channel, when a Channel turns Private, or when a Private channel's Thread is unshared. It never deletes shares, and keeps the rows for Threads still shared with their owner (see [data-model.md](data-model.md#the-clean-up-routine)).
 - **`deactivate_staff_member`** runs the Deactivation clean-up, promotes a replacement sole Channel admin, archives Channels left with no active members and starts their System threads, including in Private channels the Admin can't see.
 - **`create_channel`** inserts a Channel and its first Channel admin together.
-- **`make_channel_private`** turns a Public channel Private for one of its Channel admins, starts its System thread and Pings the Channel's other active members for it. Nothing makes a Channel Public.
+- **`make_channel_private`** turns a Public channel Private for one of its Channel admins, deletes every share in it, starts its System thread and Pings the Channel's other active members for it. Nothing makes a Channel Public.
 - **`archive_channel`** archives a Channel for one of its Channel admins, or for a company Admin on a Public channel or a Private channel they're a member of, starts its System thread and Pings the Channel's other active members for it. **`unarchive_channel`** clears `archived_at/by` for the same people, starts its System thread and Pings the Channel's other active members for it.
 - **`admin_set_channel_admin`** lets a company Admin appoint anyone, themself included, as Channel admin of a Public channel (adding them if they aren't a member), or remove the role, never leaving the Channel without an active Channel admin.
 
@@ -157,14 +160,28 @@ The visibility rule guards reads, which is what the backstop is for. Most write 
 
 Policies never ask "is the current Staff member a member of this row's Channel?" once per row. They call set-returning helpers (`current_staff_channel_ids()`, `current_staff_admin_channel_ids()`) as `channel_id = ANY (ARRAY(SELECT …))`, which Postgres runs once per statement. Threads, Thread Responses and search copy this. A test reads the query plan to prove it.
 
-### Planned: two exceptions for Private channels (not built yet)
+### The exception for Shared Threads in Private channels
 
-[ADR 0015](../adr/0015-access-to-private-channels-from-outside.md) settles how two exceptions join the visibility rule. Until each ships, the table above is the whole rule.
+Someone a Private channel's Thread is shared with reads and takes part in that Thread, and reads the Channel's name, description and members ([ADR 0015](../adr/0015-access-to-private-channels-from-outside.md)). The policies in the table above don't change for it. It is a set of separate permissive policies, `TO ping_app` only, so `ping_reader` gets none of it.
 
-- **Shared Threads in Private channels ([#221](https://github.com/sparklanguages/ping/issues/221)), first.** Someone a Thread is shared with reads and takes part in that Thread, and reads the Channel's name, description and members. They can read none of its other Threads.
-- **Admins reading Private channels ([#131](https://github.com/sparklanguages/ping/issues/131)), second.** An active Admin reads one Private channel at a time, after `open_private_channel` has recorded it in the audit log. It is read-only.
+They call two helpers, `current_staff_private_shared_thread_ids()` and `current_staff_private_shared_channel_ids()`: the acting Staff member's live shares in Private channels. A share is live while they're active, they aren't a member and the Channel isn't Archived.
 
-Each is a set of separate `ping_app` policies beside the visibility rule, which doesn't change. `ping_reader` gets neither.
+| Table | What a live share adds for `ping_app` |
+| --- | --- |
+| `channel`, `channel_member` | Read (`channel_shared_select`, `channel_member_shared_select`) |
+| `thread` | Read and update that Thread; delete it as its author. Never insert |
+| `thread_response` | Read that Thread's; insert and update their own |
+| `reaction` | Read; insert their own; delete, within the restrictive policy that says whose |
+| `mention` | Read; insert and delete on their own posts |
+| `attachment` | Read; attach their own pending file to their own post; remove a file they uploaded |
+| `ping`, `saved_thread` | Their own rows for that Thread, with the same grants as above |
+| `thread_share` | Read every row of that Thread; delete their own, those they added, and any on a Thread they started |
+
+`thread_share_insert_private` lets a member, or someone with a live share in the Thread, add another active Staff member who is outside the Channel, in their own name. It has no branch for adding yourself, and none for a company Admin. The restrictive `mention_insert_active_staff` accepts a Mention of any active Staff member, which gives no access.
+
+### Planned: Admins reading Private channels (not built yet)
+
+The second exception in [ADR 0015](../adr/0015-access-to-private-channels-from-outside.md) is [#131](https://github.com/sparklanguages/ping/issues/131): an active Admin reads one Private channel at a time, after `open_private_channel` has recorded it in the audit log. It will be read-only, in policies of its own. Until it ships, an Admin gets nothing in a Private channel from their role.
 
 ### Belt and braces
 

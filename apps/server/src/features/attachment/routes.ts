@@ -60,8 +60,9 @@ export function addAttachmentRoutes({ auth, database, storage }: Options) {
 
   return (
     new Hono()
-      // Add a file while writing: anyone who can read the Channel, because they may start a
-      // Thread there. receiveUpload reads the body, once it's this file's turn.
+      // Add a file while writing: anyone who can see the Channel, because they may start a
+      // Thread there, or respond in one shared with them. receiveUpload reads the body, once
+      // it's this file's turn.
       .post(
         '/',
         signedIn(auth),

@@ -248,7 +248,7 @@ function RemoveMemberDialog({
           </DialogTitle>
           <DialogDescription>
             {channel.visibility === 'private'
-              ? 'It’s Private, so they can’t read it any more. A Channel admin has to add them back.'
+              ? 'It’s Private, so they can only read Threads shared with them. A Channel admin has to add them back.'
               : 'It leaves their sidebar. It’s Public, so they can still read it and join again.'}
           </DialogDescription>
         </DialogHeader>

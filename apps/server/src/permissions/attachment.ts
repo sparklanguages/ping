@@ -4,40 +4,42 @@
 // everyone else's, so a save can only attach the actor's own.
 import { ATTACHMENT_MESSAGES, ATTACHMENTS_PER_POST_MAX } from '@ping/shared';
 import type { Actor } from './actor';
-import { canReadChannel } from './channel';
+import { canSeeChannel, isAdminInChannel, type SeeChannelAccess } from './channel';
 import { allow, type Decision, deny, requireAllowed } from './decision';
-import type { ThreadChannelAccess, ThreadShareState } from './thread';
+import { canReadThread, type ThreadChannelAccess, type ThreadShareState } from './thread';
 import { isSharedWithActor } from './thread-share';
 
+const ARCHIVED = deny({
+  kind: 'refused',
+  message: 'This Channel is archived, so nobody can attach files in it.',
+});
+
 /**
- * "Whoever is posting": anyone who can read the Channel, because they may start a Thread
- * there. The file is pending, seen by nobody else, until a post is saved, and saving it
- * checks the Thread. Nobody posts or edits in an Archived channel.
+ * "Whoever is posting": anyone who can see the Channel, because they may start a Thread there,
+ * or respond in one shared with them. The file is pending, seen by nobody else, until a post is
+ * saved, and saving it checks the Thread. Nobody posts or edits in an Archived channel.
  */
-export function canAddAttachment(actor: Actor, channel: ThreadChannelAccess): Decision {
-  const read = canReadChannel(actor, channel);
-  if (!read.allow) return read;
-  if (channel.isArchived) {
-    return deny({
-      kind: 'refused',
-      message: 'This Channel is archived, so nobody can attach files in it.',
-    });
-  }
-  return allow();
+export function canAddAttachment(actor: Actor, channel: SeeChannelAccess): Decision {
+  const see = canSeeChannel(actor, channel);
+  if (!see.allow) return see;
+  return channel.isArchived ? ARCHIVED : allow();
 }
 
 /**
- * An Attachment as opening it needs: its Channel once attached, or null while pending, and
- * who added it.
+ * An Attachment as opening it needs: its Channel once attached, with whether its Thread is
+ * shared with the actor, or null while pending, and who added it.
  */
-export type DownloadAccess = { channel: ThreadChannelAccess | null; uploaderId: string };
+export type DownloadAccess = {
+  channel: (ThreadChannelAccess & ThreadShareState) | null;
+  uploaderId: string;
+};
 
 /**
  * Attached: anyone who can read the Thread, including in Archived channels and Resolved
  * threads. Pending: only its uploader; to anyone else it doesn't exist.
  */
 export function canDownloadAttachment(actor: Actor, attachment: DownloadAccess): Decision {
-  if (attachment.channel) return canReadChannel(actor, attachment.channel);
+  if (attachment.channel) return canReadThread(actor, attachment.channel, attachment.channel);
   return attachment.uploaderId === actor.staffId ? allow() : deny({ kind: 'hidden' });
 }
 
@@ -60,17 +62,18 @@ export function canAttach(request: AttachRequest): Decision {
 
 /**
  * Adding Attachments while editing a Thread or one of its Thread Responses, once the actor
- * may edit it: a member, anyone the Thread is shared with, and company Admins. An author who
- * is none of these, having left or removed themself, only edits the text.
+ * may edit it: a member, anyone the Thread is shared with, and company Admins in a Channel
+ * they can read. An author who is none of these, having left or removed themself, only edits the text.
  */
 export function canAttachInEdit(
   actor: Actor,
   channel: ThreadChannelAccess,
   thread: ThreadShareState,
 ): Decision {
-  const add = canAddAttachment(actor, channel);
-  if (!add.allow) return add;
-  if (channel.isMember || actor.role === 'admin' || isSharedWithActor(channel, thread)) {
+  const read = canReadThread(actor, channel, thread);
+  if (!read.allow) return read;
+  if (channel.isArchived) return ARCHIVED;
+  if (channel.isMember || isAdminInChannel(actor, channel) || isSharedWithActor(channel, thread)) {
     return allow();
   }
   return deny({ kind: 'refused', message: 'Join this Channel to attach files in it.' });
@@ -83,20 +86,22 @@ export function canAttachInEdit(
  */
 export type RemoveAccess = { channel: RemovalChannelAccess; uploaderId: string };
 
-/** The Channel as removing needs it: reading, plus whether the actor is a Channel admin. */
-export type RemovalChannelAccess = ThreadChannelAccess & { isChannelAdmin: boolean };
+/** The Channel as removing needs it: reading the Thread, plus whether the actor is a Channel admin. */
+export type RemovalChannelAccess = ThreadChannelAccess &
+  ThreadShareState & { isChannelAdmin: boolean };
 
 /**
- * Its uploader, the Channel's admins, and company Admins, in a Channel they can read.
+ * Its uploader while they can read the Thread, the Channel's admins, and company Admins in a
+ * Channel they can read.
  * Archived channels included, so wrongly shared personal data can always come down.
  */
 export function canRemoveAttachment(actor: Actor, attachment: RemoveAccess): Decision {
-  const read = canReadChannel(actor, attachment.channel);
+  const read = canReadThread(actor, attachment.channel, attachment.channel);
   if (!read.allow) return read;
   if (
     attachment.uploaderId === actor.staffId ||
     attachment.channel.isChannelAdmin ||
-    actor.role === 'admin'
+    isAdminInChannel(actor, attachment.channel)
   ) {
     return allow();
   }
@@ -122,7 +127,7 @@ export function withRemoveActions<T extends { uploaderId: string }>(
   }));
 }
 
-export function requireCanAddAttachment(actor: Actor, channel: ThreadChannelAccess): void {
+export function requireCanAddAttachment(actor: Actor, channel: SeeChannelAccess): void {
   requireAllowed(canAddAttachment(actor, channel));
 }
 

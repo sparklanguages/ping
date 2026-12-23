@@ -1,6 +1,6 @@
 // The Channel feature's queries. Each takes the request's ActorTx from withActorTx, so
 // row-level security applies to every one and the actor always matches app.staff_id: a
-// Private channel the actor isn't in reads as missing.
+// Private channel the actor isn't in, with no Thread shared with them, reads as missing.
 import type {
   BrowseChannel,
   ChannelMemberView,
@@ -15,7 +15,7 @@ import { schema } from '../../db';
 import type { AuditEventKind } from '../../db/schema';
 import { type ChannelAdminTarget, channelActions } from '../../permissions/channel';
 
-const { auditEvent, channel, channelMember, staffMember, user } = schema;
+const { auditEvent, channel, channelMember, staffMember, threadShare, user } = schema;
 
 /** A Channel's active members: "member" means an active member, so Deactivated ones don't count. */
 const memberCount = sql<number>`(
@@ -56,6 +56,16 @@ export async function findChannel(
   };
   // Every answer carries the Channel bar's controls, decided by the permissions module.
   return { ...access, can: channelActions(actor, access) };
+}
+
+/** Whether any of the Channel's Threads is shared with the actor, for seeing a Private one. */
+export async function hasSharedThread({ tx, actor }: ActorTx, channelId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: threadShare.threadId })
+    .from(threadShare)
+    .where(and(eq(threadShare.channelId, channelId), eq(threadShare.staffId, actor.staffId)))
+    .limit(1);
+  return row !== undefined;
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { ThreadShare, ThreadView } from '@ping/shared';
+import { useNavigate } from '@tanstack/react-router';
 import { PlusIcon, SearchIcon, UserPlusIcon, XIcon } from 'lucide-react';
 import { type RefObject, useRef, useState } from 'react';
 import { PostedAt } from '#/components/PostedAt';
@@ -12,6 +13,7 @@ import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { useAddToThread, useMentionCandidates, useUnshare } from './api';
 import { firstName } from './first-name';
+import type { ThreadChannel } from './thread-channel';
 
 /** How many avatars fit before the rest become "+N", which takes the place of one. */
 const AVATARS_MAX = 3;
@@ -23,11 +25,14 @@ const AVATARS_MAX = 3;
  */
 export function SharedWith({
   thread,
+  channel,
   viewerId,
   triggerRef,
   focusAfter,
 }: {
   thread: ThreadView;
+  /** Undefined until the Channel has loaded. */
+  channel: ThreadChannel | undefined;
   viewerId: string;
   triggerRef: RefObject<HTMLButtonElement | null>;
   /** Its first control takes focus when this goes, or the viewer has removed themself. */
@@ -37,8 +42,17 @@ export function SharedWith({
   const [open, setOpen] = useState(false);
   const leaving = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+  // In a Private channel, only this lets people outside it read the Thread.
+  const isPrivate = channel?.visibility === 'private';
   const unshare = useUnshare(thread.channelId, thread.id, {
+    // Outside a Private channel, removing yourself hides the Thread, so move off it.
+    hidesFrom: isPrivate ? viewerId : null,
     onRemoved: (staffId) => {
+      if (isPrivate && staffId === viewerId) {
+        void navigate({ to: '/shared' });
+        return;
+      }
       const nothingLeft = sharedWith.length === 1 && !canShare;
       if (staffId === viewerId || nothingLeft) {
         leaving.current = true;
@@ -99,7 +113,9 @@ export function SharedWith({
         <PopoverTitle>{nobody ? 'Share this Thread' : 'Shared with'}</PopoverTitle>
         {nobody ? (
           <p className="text-sm text-muted-foreground">
-            They can read and respond in this Thread, and get Pings for it, without joining.
+            {isPrivate
+              ? 'They can read and respond in this Thread, and get Pings for it. They see the Channel’s name, description and members, and none of its other Threads.'
+              : 'They can read and respond in this Thread, and get Pings for it, without joining.'}
           </p>
         ) : (
           <ul className="-mx-1 min-h-0 overflow-y-auto">

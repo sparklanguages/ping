@@ -101,7 +101,7 @@ export function CreateChannelDialog({ onClose, onCreated }: Props) {
                   <VisibilityChoice
                     value="private"
                     title="Private"
-                    hint="Only its members can find and read it. It can’t be made Public later."
+                    hint="Only its members can find and read it, apart from Threads they share. It can’t be made Public later."
                   />
                 </field.RadioGroupField>
               )}
