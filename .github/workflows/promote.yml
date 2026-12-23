@@ -1,8 +1,9 @@
 name: Promote to prod
 
 # Run by hand (platform.md › Deploys). Sends one commit that already passed staging to
-# prod: it refuses unless "Deploy staging" succeeded on that exact commit, which includes
-# the pooler smoke test. Then it migrates the prod database and deploys prod.
+# prod: the commit must be on master's first-parent history, and "Deploy staging" must have
+# succeeded on that exact commit when it was pushed to master, which includes the pooler
+# smoke test. Then it migrates the prod database and deploys prod.
 #
 # Secrets live in the `production` GitHub environment: FLY_API_TOKEN, MIGRATION_DATABASE_URL
 # and SENTRY_AUTH_TOKEN, with the variable SENTRY_ORG (docs/deploy-runbook.md).
@@ -11,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: Commit on master to promote. Leave empty for the newest commit on master.
+        description: Commit that was pushed or merged to master. Leave empty for the newest commit on master.
         required: false
         type: string
 
@@ -43,8 +44,10 @@ jobs:
           INPUT_SHA: ${{ inputs.sha }}
         run: |
           sha="$(git rev-parse --verify "${INPUT_SHA:-origin/master}^{commit}")"
-          if ! git merge-base --is-ancestor "$sha" origin/master; then
-            echo "::error::$sha is not on master. Promote only sends commits from master."
+          # First parents only: master's own commits, not those of the branches merged into it.
+          # No `grep -q`: it would stop reading early, which can fail the pipe on a match.
+          if ! git rev-list --first-parent origin/master | grep -Fx "$sha" > /dev/null; then
+            echo "::error::$sha is not on master's first-parent history. Promote only sends commits that were pushed or merged to master."
             exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -54,10 +57,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          passed="$(gh run list --workflow deploy.yml --commit "$SHA" --status success \
-            --json databaseId --jq 'length')"
+          passed="$(gh run list --workflow deploy.yml --branch master --event push \
+            --commit "$SHA" --status success --json databaseId --jq 'length')"
           if [ "$passed" -eq 0 ]; then
-            echo "::error::No successful \"Deploy staging\" run for $SHA, so its staging deploy or pooler smoke test failed, or never ran. Not promoting."
+            echo "::error::No successful \"Deploy staging\" run from a push of $SHA to master, so its staging deploy or pooler smoke test failed, or never ran. Not promoting."
             exit 1
           fi
           echo "Staging passed on $SHA."

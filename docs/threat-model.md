@@ -162,7 +162,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - input: pull request code, dependencies, workflow inputs, CLI arguments
 - invariants:
   - I35 Pull request CI has a read-only token and no deploy secret. Enforced: `.github/workflows/ci.yml` `permissions`.
-  - I36 Prod takes only a commit on `master` that passed staging. Enforced: `.github/workflows/promote.yml` `Pick the commit`, `Refuse unless staging passed on this commit`.
+  - I36 Prod takes only a commit on `master`'s first-parent history that passed staging when it was pushed to `master`. Enforced: `.github/workflows/promote.yml` `Pick the commit`, `Refuse unless staging passed on this commit`.
   - I37 The running app never holds the migration credential. Enforced: `apps/server/src/config.ts` `migrationDatabaseUrl` (read only by the migration and seed CLIs).
 - sinks: migrations as the database owner, deploys, publishing images
 
