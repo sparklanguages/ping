@@ -1,8 +1,8 @@
 name: CI
 
-# Runs on every PR. A merge doesn't run it again: the master ruleset requires PRs to be up
-# to date with master, so the PR's run tested the tree that lands. deploy.yml calls it
-# only for a push to master that no passing PR run covers, such as an admin bypass.
+# Runs on every PR. A merge doesn't run it again when the PR's run tested the tree that
+# lands. deploy.yml calls it for a push to master that no passing PR run covers, such as
+# merging a PR that was behind master.
 on:
   pull_request:
     branches: [master]
