@@ -1,11 +1,12 @@
 // Receives an Attachment's body: waits for an upload slot, reads the form within the size
-// limit and a deadline, and keeps the slot until the route has answered. It runs right after
+// limit, gives up if it stops arriving, and keeps the slot until the route has answered. It runs right after
 // signedIn and the params, before anything reads the body.
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MESSAGES } from '@ping/shared';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import type { SessionEnv } from '../../auth/actor';
+import { ValidationError } from '../../lib/errors';
 import { fileIssue } from './prepare-file';
 import type { UploadSlots } from './upload-slots';
 
@@ -20,57 +21,81 @@ const sizeLimit = bodyLimit({
   },
 });
 
-/** Reads the form into Hono's cache, where validate('form') finds it without another copy. */
-const readForm = (c: Context) =>
-  sizeLimit(c, async () => {
-    try {
-      await c.req.formData();
-    } catch {
-      throw fileIssue('That file didn’t arrive. Attach it again.');
-    }
+/** `body` as it arrives, failing once nothing has come for `stallMs`, however slow it is. */
+function failWhenStalled(
+  body: ReadableStream<Uint8Array>,
+  stallMs: number,
+  onStall: () => void,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  return new ReadableStream({
+    async pull(controller) {
+      const timer = setTimeout(() => {
+        onStall();
+        controller.error(new Error('The body stopped arriving'));
+      }, stallMs);
+      try {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
   });
+}
+
+/** Reads the form into Hono's cache, where validate('form') finds it without another copy. */
+async function readForm(c: Context, stallMs: number): Promise<void> {
+  let stalled = false;
+  const { body } = c.req.raw;
+  if (body) {
+    const arriving = failWhenStalled(body, stallMs, () => {
+      stalled = true;
+    });
+    c.req.raw = new Request(c.req.raw, { body: arriving, duplex: 'half' });
+  }
+  try {
+    await sizeLimit(c, async () => {
+      await c.req.formData();
+    });
+  } catch (error) {
+    if (error instanceof ValidationError) throw error;
+    throw fileIssue(
+      stalled
+        ? 'This file stopped arriving. Check your connection, then attach it again.'
+        : 'That file didn’t arrive. Attach it again.',
+    );
+  }
+}
 
 /**
  * Reads a refused upload's body and keeps none of it. The connection would otherwise close
  * while the browser is still sending, and the browser would never see the answer.
  */
-async function discardBody(c: Context): Promise<void> {
-  const reader = c.req.raw.body?.getReader();
-  if (!reader) return;
+async function discardBody(c: Context, stallMs: number): Promise<void> {
+  const { body } = c.req.raw;
+  if (!body) return;
+  const reader = failWhenStalled(body, stallMs, () => undefined).getReader();
   try {
     while (!(await reader.read()).done);
   } catch {
-    // The client has gone, so there's nobody to answer.
+    // The client has gone or stalled: answer without the rest.
   }
 }
 
-/** Runs `work`, or gives up on it once `ms` have passed. */
-async function within<T>(ms: number, work: Promise<T>, giveUp: () => Error): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(giveUp()), ms);
-  });
-  try {
-    return await Promise.race([work, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-const tooSlow = () =>
-  fileIssue('This file took too long to arrive. Check your connection, then attach it again.');
-
-export function receiveUpload({ slots, receiveMs }: { slots: UploadSlots; receiveMs: number }) {
+export function receiveUpload({ slots, stallMs }: { slots: UploadSlots; stallMs: number }) {
   return createMiddleware<SessionEnv>(async (c, next) => {
     let release: () => void;
     try {
       release = await slots.take(c.var.session.staffId, c.req.raw.signal);
     } catch (error) {
-      await within(receiveMs, discardBody(c), tooSlow);
+      await discardBody(c, stallMs);
       throw error;
     }
     try {
-      await within(receiveMs, readForm(c), tooSlow);
+      await readForm(c, stallMs);
       await next();
     } finally {
       release();

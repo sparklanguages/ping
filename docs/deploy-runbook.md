@@ -214,8 +214,8 @@ Both apps set `swap_size_mb = 512`, and the image runs the prebuilt bundle in `a
 | --- | --- | --- | --- |
 | 2026-11-14 | Local Docker, `--memory=256m`, Sentry on (proxy, not staging) | idle | 86 MiB |
 | 2026-11-14 | Local Docker, `--memory=256m`, Sentry on (proxy, not staging) | 20 signed-in sessions for 35 s, about 12,000 requests a second | 135 MiB |
-| 2026-12-23 | Local Docker, `--memory=256m` and 512 MB of swap, Sentry off | one Staff member adding five 20 MB images | 210 MiB, no swap |
-| 2026-12-23 | Local Docker, `--memory=256m` and 512 MB of swap, Sentry off | four Staff members adding ten 20 MB images | 256 MiB, plus 57 MiB of swap |
+| 2026-12-23 | Local Docker, `--memory=256m` and 512 MB of swap, Sentry off | one Staff member adding five 20 MB images | 256 MiB, no swap |
+| 2026-12-23 | Local Docker, `--memory=256m` and 512 MB of swap, Sentry off | four Staff members adding ten 20 MB images | 256 MiB, plus 61 MiB of swap |
 | _to do_ | Staging | several signed-in sessions with open live-update streams | _to do_ |
 
 There are no live-update streams yet, and staging has no Staff member to sign in until `bootstrap-admin` exists. Measure staging once both arrive, and again whenever something large lands:

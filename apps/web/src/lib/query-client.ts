@@ -20,6 +20,9 @@ export function shouldRetryUpload(failureCount: number, error: unknown): boolean
   return error instanceof ApiError && error.code === UPLOADS_BUSY && failureCount < 10;
 }
 
+/** The mutation options for adding an Attachment. */
+export const uploadRetry = { retry: shouldRetryUpload, retryDelay: 5000 };
+
 /**
  * `onUnauthenticated` runs on a 401 from any query or mutation. App passes Better Auth's
  * session refetch, which finds no session and falls back to sign-in.

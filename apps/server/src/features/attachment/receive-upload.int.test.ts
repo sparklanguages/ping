@@ -17,14 +17,14 @@ afterEach(() => {
 });
 
 /** A server with one route that takes an upload; `hold` keeps each one in its slot. */
-async function start({ hold = Promise.resolve(), maxWaitMs = 2000, receiveMs = 2000 } = {}) {
+async function start({ hold = Promise.resolve(), maxWaitMs = 2000, stallMs = 2000 } = {}) {
   const slots = createUploadSlots({ total: 1, perStaff: 1, waitingPerStaff: 5, maxWaitMs });
   const signedInAs = createMiddleware<SessionEnv>(async (c, next) => {
     c.set('session', { staffId: 'marta' });
     await next();
   });
   let entered = 0;
-  const app = new Hono().post('/', signedInAs, receiveUpload({ slots, receiveMs }), async (c) => {
+  const app = new Hono().post('/', signedInAs, receiveUpload({ slots, stallMs }), async (c) => {
     entered += 1;
     await hold;
     const file = (await c.req.formData()).get('file');
@@ -58,7 +58,27 @@ async function start({ hold = Promise.resolve(), maxWaitMs = 2000, receiveMs = 2
     closers.push(() => socket.destroy());
     return { socket, answer: () => answer };
   };
-  return { upload, stall, entered: () => entered };
+  /** Sends a whole small file, a few bytes at a time. */
+  const trickle = async (pieces: number, everyMs: number) => {
+    const form = '--x\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\n';
+    const body = `${form}${'a'.repeat(pieces)}\r\n--x--\r\n`;
+    const socket = connect(port, 'localhost');
+    closers.push(() => socket.destroy());
+    const answered = new Promise<string>((resolve) => {
+      socket.once('data', (data) => resolve(data.toString()));
+    });
+    socket.write(
+      'POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: multipart/form-data; boundary=x\r\n' +
+        `Content-Length: ${body.length}\r\n\r\n${form}`,
+    );
+    for (const byte of 'a'.repeat(pieces)) {
+      await sleep(everyMs);
+      socket.write(byte);
+    }
+    socket.write('\r\n--x--\r\n');
+    return answered;
+  };
+  return { upload, stall, trickle, entered: () => entered };
 }
 
 /** A promise a test settles by hand. */
@@ -92,12 +112,29 @@ describe('receiveUpload', () => {
   });
 
   it('gives up on a body that stops arriving, and frees the slot', async () => {
-    const server = await start({ receiveMs: 100 });
+    const server = await start({ stallMs: 100 });
     const stalled = server.stall();
     await sleep(50);
     expect((await server.upload(10)).status).toBe(201);
     expect(stalled.answer()).toMatch(/^HTTP\/1.1 400 /);
-    expect(stalled.answer()).toContain('took too long to arrive');
+    expect(stalled.answer()).toContain('stopped arriving');
+  });
+
+  it('keeps going while a slow body is still arriving', async () => {
+    const server = await start({ stallMs: 200 });
+    expect(await server.trickle(10, 50)).toMatch(/^HTTP\/1.1 201 /);
+  });
+
+  it('answers a refused upload that stalls as busy, so the composer sends it again', async () => {
+    const { opened, open } = gate();
+    const server = await start({ hold: opened, maxWaitMs: 50, stallMs: 100 });
+    const first = server.upload(10);
+    await sleep(50);
+    const stalled = server.stall();
+    await sleep(400);
+    expect(stalled.answer()).toContain(UPLOADS_BUSY);
+    open();
+    expect((await first).status).toBe(201);
   });
 
   it('answers a refused upload of the largest size in the error envelope', async () => {

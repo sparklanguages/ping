@@ -43,8 +43,8 @@ type Options = { auth: Auth; database: Database; storage?: Storage };
  * may drop a connection that has gone quiet.
  */
 const UPLOAD_LIMITS = { total: 2, perStaff: 1, waitingPerStaff: 5, maxWaitMs: 20_000 };
-/** How long a file may take to arrive: 20 MB at about 1.4 Mbit/s. */
-const RECEIVE_MS = 2 * 60 * 1000;
+/** How long a file may stop arriving for. Node's own limit on a whole request is 5 minutes. */
+const STALL_MS = 20_000;
 
 /** Storage isn't configured in a deployment until its secrets are set (config.ts). */
 function requireStorage(storage: Storage | undefined): Storage {
@@ -67,7 +67,7 @@ export function addAttachmentRoutes({ auth, database, storage }: Options) {
         '/',
         signedIn(auth),
         validate('param', channelParams),
-        receiveUpload({ slots, receiveMs: RECEIVE_MS }),
+        receiveUpload({ slots, stallMs: STALL_MS }),
         validate('form', addAttachmentForm),
         async (c) => {
           const { channelId } = c.req.valid('param');
