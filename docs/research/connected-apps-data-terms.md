@@ -6,19 +6,20 @@ Research for [#265](https://github.com/sparklanguages/ping/issues/265). Sources 
 
 ## Short answer
 
-- **Company accounts:** Claude Team and Enterprise, ChatGPT Business and Enterprise, and Gemini in Google Workspace all come with a data processing agreement and a promise not to train on customer data by default.
+- **Company accounts:** Claude Team and Enterprise, ChatGPT Business and Enterprise, and Google's Gemini products for organisations all promise not to train on customer data by default. A data processing agreement comes with each. For the Google plans outside core Workspace, that is partly our reading of the terms.
 - **Personal accounts:** we found no agreement in which the vendor acts as the employer's processor. The vendor's privacy policy makes the vendor the controller. The user's own settings, not the employer's, decide whether Gemini and ChatGPT may train on content from connected apps.
 - **Claude's personal terms for the EEA rule out work use.** The user agrees not to use the service "for any commercial or business purposes" ([Consumer Terms](https://www.anthropic.com/legal/consumer-terms), effective 2025-10-08).
-- **The AEPD advises staff against this exact setup.** Its October 2026 guide for users says not to connect work email or documents to a personal AI account, and names student data among the data the organisation stays responsible for ([AEPD guide, p. 11](https://www.aepd.es/guias/decalogo-usuarios-asistentes-agentes-ia.pdf)). It is guidance, not a binding rule.
+- **The AEPD tells staff to use only authorised AI tools and connections.** Its October 2026 guide for users also says not to connect work email or documents to a personal AI account, and names student data among the data the organisation stays responsible for ([AEPD guide, p. 11](https://www.aepd.es/guias/decalogo-usuarios-asistentes-agentes-ia.pdf)). It is guidance, not a binding rule, and it doesn't discuss an employer that approves such a link.
 - **Personal Gemini can't connect to Ping from Spain today.** Custom MCP apps need a personal Google Account and a user aged 18 or over in the US ([Google help](https://support.google.com/gemini/answer/17209137?hl=en)).
-- **EU residency is limited.** ChatGPT Enterprise and some Google products offer it. We found no EU storage option for Claude Team or Enterprise.
+- **For Gemini, the product decides almost everything.** We confirmed custom MCP servers on the Team plan and the new Enterprise plans, which are global only, and on Enterprise (Classic), which has an EU option. Gemini in Workspace offers EU data regions on some editions, but we couldn't confirm that it accepts a custom MCP server.
+- **EU residency is limited elsewhere too.** ChatGPT Enterprise offers it to eligible new customers. We found no EU storage option for Claude Team or Enterprise.
 
 ## Product names
 
 Google uses "Gemini for business" in two ways. Its [Cloud terms](https://cloud.google.com/terms/service-terms) (section 33) use it as the new name for all of Gemini Enterprise. Elsewhere it often means the Team plans. This file uses:
 
 - **Gemini in Workspace:** the Gemini app on a work account, and Gemini inside Gmail, Docs and similar.
-- **Team plan:** a "Team plan in Gemini for business". One version is included with some Workspace editions and one is sold alone.
+- **Team plan:** a "Team plan in Gemini for business". One version is included with eligible Business Starter, Standard and Plus editions of Workspace, and one is sold alone.
 - **Enterprise (new):** the Enterprise, Enterprise Plus and Pay-as-you-go plans.
 - **Enterprise (Classic):** the older Gemini Enterprise Standard and Plus editions.
 
@@ -56,11 +57,11 @@ Google uses "Gemini for business" in two ways. Its [Cloud terms](https://cloud.g
 | | Gemini in Workspace | Team plan | Enterprise (new) | Enterprise (Classic) |
 |---|---|---|---|---|
 | **Training on customer data** | No, without permission | No, without permission | No, without permission | No, without permission |
-| **Retention** | Gemini app: 3, 18 or 36 months, default 18. If history is off: up to 72 hours | With Workspace: until the user deletes. Sold alone: 60 days | Period not found. Some models: up to 30 days of logging | Period not found |
+| **Retention** | Gemini app: 3, 18 or 36 months, default 18. If history is off: up to 72 hours | With Workspace: until the user deletes. Sold alone: 60 days. Some models: up to 30 days of logging | Period not found. Some models: up to 30 days of logging | Period not found |
 | **Human review** | No, without permission. See the third-party caveat | Not stated | Not stated | Not stated |
 | **EU residency** | Yes, on eligible editions | No, global only | No, global only | Yes, `eu` multi-region |
-| **DPA** | Cloud Data Processing Addendum (CDPA) | CDPA (**Inference**, sources conflict) | CDPA (**Inference**) | CDPA (**Inference**) |
-| **Custom MCP server** | Not found. Named partners only | Yes, added by an admin | Yes, added by an admin | Yes, but blocked until an admin allows it |
+| **DPA** | Cloud Data Processing Addendum (CDPA) | Yes. CDPA (**Inference**, sources conflict) | CDPA (**Inference**) | CDPA (**Inference**) |
+| **Custom MCP server** | Unclear. Named partners confirmed | Yes, added by an admin | Yes, added by an admin | Yes, but blocked until an admin allows it |
 
 ## Details: Claude
 
@@ -95,7 +96,7 @@ Google uses "Gemini for business" in two ways. Its [Cloud terms](https://cloud.g
 
 ### Personal Gemini app
 
-- **Contract and controller:** Google Ireland provides the app in the EEA ([Gemini Apps Privacy Hub](https://support.google.com/gemini/answer/13594961?hl=en), notice dated 2026-11-16, page updated 2026-12-14). Under the [Google Terms](https://policies.google.com/terms?gl=ES&hl=en) (effective 2026-07-30), using a service on behalf of an organisation needs agreement from its authorised representative.
+- **Contract and controller:** Google Ireland provides the app in the EEA, and is the controller for users there under the [Google Privacy Policy](https://policies.google.com/privacy?gl=ES&hl=en) ([Gemini Apps Privacy Hub](https://support.google.com/gemini/answer/13594961?hl=en), notice dated 2026-11-16, page updated 2026-12-14). Under the [Google Terms](https://policies.google.com/terms?gl=ES&hl=en) (effective 2026-07-30), using a service on behalf of an organisation needs agreement from its authorised representative.
 - **Training:** if the chat content setting in Gemini History is on, Google trains on chats, including "Data from apps you connect to Gemini". If it is off, future chats aren't used to train generative models unless the user sends feedback.
 - **Human review:** reviewers see a subset of chats. With training off, chats are still reviewed to improve services in other ways and for safety. Google tells users not to enter confidential information they wouldn't want a reviewer to see.
 - **Retention:** 18 months by default. Reviewed chats are kept for up to 3 years, even if the user deletes them. With History off, chats are kept for around 2 months.
@@ -110,7 +111,7 @@ Google uses "Gemini for business" in two ways. Its [Cloud terms](https://cloud.g
 - **Third-party caveat:** the Privacy Hub promises no human review without permission. It also says using third-party apps with Gemini falls under different terms and outside that article. We can't tell whether its promises cover content from a third-party MCP server.
 - **Retention:** admins choose 3, 18 or 36 months for the Gemini app. The default is 18. With history off, chats are kept for up to 72 hours. Gemini in other Workspace apps keeps prompts from 90 days to indefinitely, as admins decide.
 - **EU residency:** [Data Regions](https://knowledge.workspace.google.com/admin/compliance/data-covered-by-data-regions?hl=en) (updated 2026-12-17) can hold Gemini prompts and responses in Europe. Business Standard, Business Plus and Enterprise Standard cover storage only. Enterprise Plus, or a paid add-on, also covers processing. Business Starter isn't on the list.
-- **Connecting:** personal-style custom apps [aren't available to work accounts](https://support.google.com/gemini/answer/17209137?hl=en). MCP links in Workspace cover a [named list of partners](https://workspaceupdates.googleblog.com/2026/09/connect-to-more-tools-with-gemini-in-Google-Workspace.html) (2026-09-15).
+- **Connecting:** unclear. The custom apps offered to personal accounts [aren't available to work accounts](https://support.google.com/gemini/answer/17209137?hl=en). MCP links announced for Workspace cover a [named list of partners](https://workspaceupdates.googleblog.com/2026/09/connect-to-more-tools-with-gemini-in-Google-Workspace.html) (2026-09-15). The [Gemini Admin console page](https://knowledge.workspace.google.com/admin/generative-ai/gemini-for-business/about-the-gemini-admin-console) (2026-12-22) says admins can manage connectors for Gemini in supported Workspace apps, and separately that they can connect custom MCP servers. It doesn't say whether those servers reach the Workspace apps. Its connector menus appear only when the organisation has a Team plan.
 
 ### Team plan
 
@@ -118,9 +119,10 @@ Google uses "Gemini for business" in two ways. Its [Cloud terms](https://cloud.g
   - The [Services Summary](https://workspace.google.com/intl/en/terms/user_features/) calls it a Google Cloud service under the Google Cloud Terms.
   - The Workspace Privacy Hub says it falls under the Google Terms of Service, the Google Privacy Policy and the Business Edition terms.
   - Those [Business Edition terms](https://cloud.google.com/terms/gemini-enterprise/business) say they don't apply to Gemini for business.
-  - **Inference:** the Services Summary is the contract document, so the Cloud terms and the CDPA most likely apply. Ask Google to confirm in writing.
+  - The Business Edition terms also promise a Google data processing addendum, so a DPA appears to apply on either reading.
+  - **Inference:** the Cloud terms and the CDPA most likely apply, because the Services Summary is a contract document and section 33 of the [Cloud Service Specific Terms](https://cloud.google.com/terms/service-terms) names Team plans. Ask Google to confirm in writing.
 - **Training:** none without permission ([Team security page](https://docs.cloud.google.com/gemini-enterprise/client/team/admin/security-and-data), 2026-12-19).
-- **Retention:** the version included with Workspace keeps chats until users delete them, and admins can't set a shorter period ([admin page](https://knowledge.workspace.google.com/admin/generative-ai/gemini-for-business/about-the-gemini-admin-console), 2026-12-22). The version sold alone deletes inactive chats after 60 days.
+- **Retention:** the version included with Workspace keeps chats until users delete them, and admins can't set a shorter period ([admin page](https://knowledge.workspace.google.com/admin/generative-ai/gemini-for-business/about-the-gemini-admin-console), 2026-12-22). The version sold alone deletes inactive chats after 60 days. "Google Frontier Models" also log prompts and responses for up to 30 days.
 - **Location:** global only, with no residency controls. Workspace Data Regions settings don't apply.
 - **Other gaps:** ISO and SOC certifications don't cover it. Google Vault doesn't cover its chats, and data loss rules don't cover connector data.
 - **Connecting:** an admin can [add a custom MCP server](https://docs.cloud.google.com/gemini-enterprise/client/team/admin/custom-mcp-server).
@@ -209,16 +211,18 @@ OpenAI's help pages show only relative update dates, so none is given here.
 1. Whether a Claude answer that repeats Thread text counts as conversation data that may be used for training on a personal account.
 2. Which Anthropic text prevails: the help page's connector exclusion or the newer, broader Privacy Policy.
 3. Whether Google's Workspace promises on review and training cover content from a third-party MCP server.
-4. Which contract governs the Team plan, given Google's conflicting pages.
-5. Chat retention on Gemini Enterprise, new and Classic. Human review on the Team plan, both Enterprise products and Claude Team and Enterprise.
-6. Whether personal ChatGPT accounts in Spain can add a custom MCP server.
-7. When personal Gemini custom apps will reach the EEA, or work accounts.
-8. How long the US copy of ChatGPT Business content is kept. OpenAI says "a limited time".
-9. The default state of the Gemini chat content training setting for a new account in Spain.
-10. How the AEPD would treat an employer that offers a link to personal AI accounts. We found no decision on this.
+4. Whether Gemini in Workspace can use a custom MCP server.
+5. Which contract governs the Team plan, given Google's conflicting pages.
+6. Chat retention on Gemini Enterprise, new and Classic. Human review on the Team plan, both Enterprise products and Claude Team and Enterprise.
+7. Whether personal ChatGPT accounts in Spain can add a custom MCP server.
+8. When personal Gemini custom apps will reach the EEA, or work accounts.
+9. How long the US copy of ChatGPT Business content is kept. OpenAI says "a limited time".
+10. The default state of the Gemini chat content training setting for a new account in Spain.
+11. How the AEPD would treat an employer that offers a link to personal AI accounts. We found no decision on this.
 
 ## Questions this raises
 
+- Which Gemini product would Staff members connect from? That decides retention, EU residency and whether Ping can connect at all.
 - Can personal accounts stay in scope, given Claude's consumer terms and the AEPD's advice?
 - Can Ping's server tell a company account from a personal one, so it could allow only company accounts?
 - Should some content, such as Threads about children, never reach a Connected app?
