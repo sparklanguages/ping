@@ -1,5 +1,7 @@
 // The storage module against the local MinIO, which stands in for R2.
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { LOCAL_STORAGE } from '../../config';
 import { createStorage, ensureLocalBucket, SIGNED_LINK_SECONDS } from './storage';
@@ -35,6 +37,37 @@ describe('storage', () => {
       `attachment; filename="Horari d_estiu.csv"; filename*=UTF-8''Horari%20d%E2%80%99estiu.csv`,
     );
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(content);
+  });
+
+  it('sends the file again, whole and with its length, when storage is busy', async () => {
+    const received: { length: string | undefined; body: Buffer }[] = [];
+    const server = createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => {
+        received.push({ length: request.headers['content-length'], body: Buffer.concat(chunks) });
+        response.statusCode = received.length === 1 ? 503 : 200;
+        response.end();
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const { port } = server.address() as AddressInfo;
+    // Longer than one chunk, and a view into a larger buffer.
+    const content = new Uint8Array(200_010).map((_, index) => index % 251).subarray(10);
+    try {
+      await createStorage({ ...LOCAL_STORAGE, endpoint: `http://localhost:${port}` }).put(
+        randomUUID(),
+        content,
+        { filename: 'rota.pdf', contentType: 'application/pdf', inline: false },
+      );
+    } finally {
+      server.close();
+    }
+    expect(received).toHaveLength(2);
+    for (const { length, body } of received) {
+      expect(length).toBe('200000');
+      expect(body.equals(content)).toBe(true);
+    }
   });
 
   it('refuses the object without a signature, or with a tampered one', async () => {

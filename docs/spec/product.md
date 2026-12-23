@@ -294,7 +294,7 @@ Sources: [#120](https://github.com/sparklanguages/ping/issues/120), [#133](https
 ## Attachments
 
 - Images and files can be attached to Threads and Thread Responses.
-- **Limits** are fixed in code for the MVP: 20 MB per file, and 5 files per Thread or Thread Response.
+- **Limits** are fixed in code for the MVP: 20 MB per file, and 5 files per Thread or Thread Response. The server takes in two files at a time, one for each Staff member, and the rest wait their turn.
 - There's no storage quota. Monitoring warns at 80% of the storage free tier.
 - **Allowed types** are fixed in code: JPEG, PNG, WebP, GIF, PDF, Word, Excel and PowerPoint (OOXML), OpenDocument, TXT and CSV. The server checks magic bytes as well as the extension.
 - **Images** are resized in the browser to about 2048 px on the long edge, to keep uploads small. The server doesn't rely on the browser for privacy. It strips all metadata, including GPS, from every JPEG, PNG, WebP and GIF it receives. It does this by cutting the metadata segments out of the file without decoding the image, so it needs very little memory. Other files are stored unchanged.

@@ -10,7 +10,8 @@ import {
   type ThreadResponseList,
   type ThreadView,
 } from '@ping/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { LOCAL_STORAGE } from '../../config';
 import {
   asOwner,
   createStaffMember,
@@ -18,6 +19,7 @@ import {
   insertChannel,
   type StaffFixture,
 } from '../../db/test-support';
+import { createStorage } from '../../lib/storage/storage';
 import { createTestApp, formHeaders, jsonHeaders, signIn, type TestApp } from '../../test/test-app';
 
 const doc = (text: string) => ({
@@ -36,10 +38,10 @@ describe('Attachments', () => {
     await testApp.close();
   });
 
-  async function as(staff: StaffFixture) {
+  async function as(staff: StaffFixture, { app }: Pick<TestApp, 'app'> = testApp) {
     const cookie = await signIn(testApp, staff);
     const request = (path: string, init: { method?: string; body?: unknown } = {}) =>
-      testApp.app.request(path, {
+      app.request(path, {
         method: init.method ?? 'GET',
         headers: jsonHeaders({ cookie }),
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
@@ -47,7 +49,7 @@ describe('Attachments', () => {
     const add = (channelId: string, name: string, content: Uint8Array<ArrayBuffer> | string) => {
       const form = new FormData();
       form.set('file', new File([content], name));
-      return testApp.app.request(`/api/channels/${channelId}/attachments`, {
+      return app.request(`/api/channels/${channelId}/attachments`, {
         method: 'POST',
         headers: formHeaders({ cookie }),
         body: form,
@@ -169,6 +171,91 @@ describe('Attachments', () => {
     expect(((await res.json()) as { error: { message: string } }).error.message).toBe(
       ATTACHMENT_MESSAGES.tooLarge,
     );
+  });
+
+  it('takes the next file after each kind of refused one', async () => {
+    const { author, channel } = await channelWith('public');
+    const { add } = await as(author);
+    const cookie = await signIn(testApp, author);
+    const send = (body: string, contentType: string) =>
+      testApp.app.request(`/api/channels/${channel.id}/attachments`, {
+        method: 'POST',
+        headers: { ...formHeaders({ cookie }), 'content-type': contentType },
+        body,
+      });
+    // Each Staff member adds one file at a time, so an upload that never gave its place back
+    // would leave the last one waiting.
+    const statuses = [
+      (await send('not a form', 'multipart/form-data; boundary=x')).status,
+      (await send('{}', 'application/json')).status,
+      (await add(channel.id, 'setup.exe', 'MZ')).status,
+      (await add(channel.id, 'big.txt', 'a'.repeat(ATTACHMENT_MAX_BYTES + 1))).status,
+      (await add('00000000-0000-4000-8000-0000000000c1', 'a.txt', 'a')).status,
+      (await add(channel.id, 'a.txt', 'a')).status,
+    ];
+    expect(statuses).toEqual([400, 400, 400, 400, 404, 201]);
+  });
+
+  it('takes the next file after storing one failed', async () => {
+    const { author, channel } = await channelWith('public');
+    const real = createStorage(LOCAL_STORAGE);
+    let failing = true;
+    const app = createTestApp({
+      storage: {
+        ...real,
+        put: async (...args) => {
+          if (failing) throw new Error('storage is down');
+          return real.put(...args);
+        },
+      },
+    });
+    try {
+      const { add } = await as(author, app);
+      expect((await add(channel.id, 'a.txt', 'a')).status).toBe(500);
+      failing = false;
+      expect((await add(channel.id, 'a.txt', 'a')).status).toBe(201);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('stores two files at a time, one for each Staff member, and the rest wait', async () => {
+    const [jordi, laura] = [await createStaffMember(), await createStaffMember()];
+    const { author, channel } = await channelWith('public', jordi, laura);
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const real = createStorage(LOCAL_STORAGE);
+    const storing: string[] = [];
+    const app = createTestApp({
+      storage: {
+        ...real,
+        put: async (key, content, delivery) => {
+          storing.push(delivery.filename);
+          await opened;
+          return real.put(key, content, delivery);
+        },
+      },
+    });
+    try {
+      const apis = await Promise.all([author, jordi, laura].map((staff) => as(staff, app)));
+      const [marta, second, third] = apis;
+      const first = marta?.add(channel.id, 'marta-1.txt', 'a');
+      await vi.waitFor(() => expect(storing).toEqual(['marta-1.txt']));
+      const again = marta?.add(channel.id, 'marta-2.txt', 'a');
+      const other = second?.add(channel.id, 'jordi.txt', 'a');
+      await vi.waitFor(() => expect(storing).toEqual(['marta-1.txt', 'jordi.txt']));
+      const last = third?.add(channel.id, 'laura.txt', 'a');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(storing).toEqual(['marta-1.txt', 'jordi.txt']);
+      open();
+      const all = await Promise.all([first, again, other, last]);
+      expect(all.map((res) => res?.status)).toEqual([201, 201, 201, 201]);
+    } finally {
+      open();
+      await app.close();
+    }
   });
 
   it('attaches pending files when a Thread is started, and shows them to its readers', async () => {
