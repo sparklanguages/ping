@@ -17,17 +17,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '#/components/ui/dialog';
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-  FieldTitle,
-} from '#/components/ui/field';
-import { RadioGroupItem } from '#/components/ui/radio-group';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { useCreateChannel } from './api';
+import { ChoiceCard } from './ChoiceCard';
 import { PUBLIC_KIND_LEGEND, PublicKindChoices } from './PublicKindChoices';
 
 type Props = { onClose(): void; onCreated(channel: ChannelView): void };
@@ -106,12 +99,12 @@ export function CreateChannelDialog({ onClose, onCreated }: Props) {
             >
               {(field) => (
                 <field.RadioGroupField legend="Who can find it?">
-                  <VisibilityChoice
+                  <ChoiceCard
                     value="public"
                     title="Public"
                     hint="Any Staff member can find, read and join it."
                   />
-                  <VisibilityChoice
+                  <ChoiceCard
                     value="private"
                     title="Private"
                     hint="Only its members can find and read it, apart from Threads they share. It can’t be made Public later."
@@ -141,28 +134,5 @@ export function CreateChannelDialog({ onClose, onCreated }: Props) {
         </form.AppForm>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** One visibility option as a card: the radio, its name and what it means. */
-function VisibilityChoice({
-  value,
-  title,
-  hint,
-}: {
-  value: ChannelView['visibility'];
-  title: string;
-  hint: string;
-}) {
-  return (
-    <FieldLabel>
-      <Field orientation="horizontal">
-        <RadioGroupItem value={value} />
-        <FieldContent>
-          <FieldTitle>{title}</FieldTitle>
-          <FieldDescription>{hint}</FieldDescription>
-        </FieldContent>
-      </Field>
-    </FieldLabel>
   );
 }

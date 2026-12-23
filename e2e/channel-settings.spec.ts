@@ -189,3 +189,32 @@ test('a company Admin makes a Channel they aren’t in Communal, and can change 
   ).toBeVisible();
   await marta.context().close();
 });
+
+test('settings left open while the Channel turns Private still save, without Communal or Local', async ({
+  page,
+  context,
+}) => {
+  const name = `Exams ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'pablo.serra@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(name);
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  const dialog = await openSettings(page);
+  await dialog.getByLabel('Description').fill('Dates and rooms.');
+  await dialog.getByRole('radio', { name: /^Communal/ }).check();
+
+  // The same Channel, turned Private from another tab.
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await (await openSettings(other)).getByRole('button', { name: 'Make Private…' }).click();
+  await other.getByRole('button', { name: 'Make Private', exact: true }).click();
+  await expect(other.getByRole('dialog')).toHaveCount(0);
+
+  await expect(dialog.getByRole('radio', { name: /^Communal/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect((await openSettings(page)).getByLabel('Description')).toHaveValue(
+    'Dates and rooms.',
+  );
+});

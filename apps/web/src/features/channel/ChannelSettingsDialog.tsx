@@ -22,17 +22,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '#/components/ui/dialog';
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-  FieldTitle,
-} from '#/components/ui/field';
-import { RadioGroupItem } from '#/components/ui/radio-group';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { useArchiveChannel, useLeaveChannel, useUnarchiveChannel, useUpdateChannel } from './api';
+import { ChoiceCard } from './ChoiceCard';
 import { PUBLIC_KIND, PUBLIC_KIND_LEGEND, PublicKindChoices } from './PublicKindChoices';
 
 type Props = { channel: ChannelView; onClose(): void };
@@ -88,13 +81,15 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
     onSubmit: async ({ value, formApi }) => {
       setFormError(null);
       try {
-        // A company Admin who isn't Channel admin may send nothing else. A Channel admin sends
-        // it only once touched, so saving a new name never undoes someone else's choice.
+        // Communal or Local goes only once touched, so saving never undoes someone else's newer
+        // choice, and only while it shows, in case the Channel has turned Private since.
         const { publicKind, ...others } = value;
-        const touched = formApi.getFieldMeta('publicKind')?.isDirty;
-        const change = editable
-          ? { ...others, publicKind: touched ? publicKind : undefined }
-          : { publicKind };
+        const touched = canSetPublicKind && formApi.getFieldMeta('publicKind')?.isDirty;
+        const newKind = touched ? publicKind : undefined;
+        // A company Admin who isn't Channel admin may send nothing else, so untouched there's
+        // nothing to save.
+        if (!editable && !newKind) return onClose();
+        const change = editable ? { ...others, publicKind: newKind } : { publicKind: newKind };
         await update.mutateAsync(updateChannelBody.parse(change));
         onClose();
       } catch (error) {
@@ -164,8 +159,11 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
               <form.AppField name="resolvePolicy">
                 {(field) => (
                   <field.RadioGroupField legend="Who can resolve threads?">
-                    <ResolveChoice value="any_member" />
-                    <ResolveChoice value="author_and_channel_admins" />
+                    <ChoiceCard value="any_member" {...RESOLVE_CHOICES.any_member} />
+                    <ChoiceCard
+                      value="author_and_channel_admins"
+                      {...RESOLVE_CHOICES.author_and_channel_admins}
+                    />
                   </field.RadioGroupField>
                 )}
               </form.AppField>
@@ -289,22 +287,6 @@ function VisibilitySection({ channel, children }: { channel: ChannelView; childr
         {children}
       </div>
     </section>
-  );
-}
-
-/** One "Who can resolve threads?" option as a card: the radio, its name and what it means. */
-function ResolveChoice({ value }: { value: ResolvePolicy }) {
-  const { title, hint } = RESOLVE_CHOICES[value];
-  return (
-    <FieldLabel>
-      <Field orientation="horizontal">
-        <RadioGroupItem value={value} />
-        <FieldContent>
-          <FieldTitle>{title}</FieldTitle>
-          <FieldDescription>{hint}</FieldDescription>
-        </FieldContent>
-      </Field>
-    </FieldLabel>
   );
 }
 

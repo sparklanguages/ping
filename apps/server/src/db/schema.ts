@@ -186,7 +186,7 @@ export const channel = pgTable(
     visibility: channelVisibility('visibility').notNull(),
     resolvePolicy: resolvePolicy('resolve_policy').notNull().default('any_member'),
     // A Public channel is Communal (listed on Browse channels) or Local. False for a Private
-    // channel, which is neither. Only set_channel_communal changes it (0032).
+    // channel, which is neither. ping_app can't write it: system functions do (0032).
     isCommunal: boolean('is_communal').notNull().default(false),
     createdAt: createdAt(),
     createdBy: uuid('created_by')

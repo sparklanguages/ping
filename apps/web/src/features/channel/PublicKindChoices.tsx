@@ -1,12 +1,5 @@
 import type { PublicKind } from '@ping/shared';
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-  FieldTitle,
-} from '#/components/ui/field';
-import { RadioGroupItem } from '#/components/ui/radio-group';
+import { ChoiceCard } from './ChoiceCard';
 
 /** What the choice is called, in Create channel and the Channel settings. */
 export const PUBLIC_KIND_LEGEND = 'Communal or Local?';
@@ -26,14 +19,6 @@ export const PUBLIC_KIND: Record<PublicKind, { title: string; hint: string }> = 
 /** The two kinds as cards, inside a RadioGroupField. */
 export function PublicKindChoices() {
   return (['local', 'communal'] as const).map((kind) => (
-    <FieldLabel key={kind}>
-      <Field orientation="horizontal">
-        <RadioGroupItem value={kind} />
-        <FieldContent>
-          <FieldTitle>{PUBLIC_KIND[kind].title}</FieldTitle>
-          <FieldDescription>{PUBLIC_KIND[kind].hint}</FieldDescription>
-        </FieldContent>
-      </Field>
-    </FieldLabel>
+    <ChoiceCard key={kind} value={kind} {...PUBLIC_KIND[kind]} />
   ));
 }
