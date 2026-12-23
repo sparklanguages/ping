@@ -4,9 +4,10 @@
 import type { CurrentStaffMember, StaffMemberView, StaffRole, StaffState } from '@ping/shared';
 import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
+import { cancelLinksAndSignIns, deleteSessions } from '../../auth/queries';
 import { schema, type Tx } from '../../db';
 
-const { auditEvent, session, staffInvite, staffMember, user } = schema;
+const { auditEvent, staffInvite, staffMember, user } = schema;
 
 const stateOf = (row: { joinedAt: Date | null; deactivatedAt: Date | null }): StaffState =>
   row.deactivatedAt ? 'deactivated' : row.joinedAt ? 'active' : 'invited';
@@ -246,15 +247,17 @@ export async function changeRole(
 
 /**
  * Deactivates an active Staff member: deactivated_at is the transaction's now(), which
- * deactivate_staff_member checks, and every session ends. Their memberships, Channel
- * admin roles and everything they wrote stay.
+ * deactivate_staff_member checks, every session ends, and their unused links and sign-ins
+ * in progress are cancelled for good. Their memberships,
+ * Channel admin roles and everything they wrote stay.
  */
 export async function deactivate({ tx, actor }: ActorTx, staffId: string): Promise<void> {
   await tx
     .update(staffMember)
     .set({ deactivatedAt: sql`now()`, deactivatedBy: actor.staffId })
     .where(eq(staffMember.id, staffId));
-  await tx.delete(session).where(eq(session.userId, staffId));
+  await deleteSessions(tx, staffId);
+  await cancelLinksAndSignIns(tx, staffId);
   await tx
     .insert(auditEvent)
     .values({ actorId: actor.staffId, kind: 'staff_deactivated', targetStaffId: staffId });

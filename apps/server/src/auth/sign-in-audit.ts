@@ -1,13 +1,19 @@
-// Ping's own Better Auth plugin: the sign-in audit and forgetting trusted devices. It is a
-// plugin, not the `hooks.after` option, because Better Auth runs that option before every
-// plugin's after hooks. Listed after twoFactor, it sees the plugin's answer: a correct
-// password that still needs a One-time password has no session and isn't an error.
+// Ping's own Better Auth plugin: the sign-in audit, and what a new password ends (trusted
+// devices, unused links and sign-ins in progress). It is a plugin, not the `hooks.after`
+// option, because Better Auth runs that option before every plugin's after hooks. Listed
+// after twoFactor, it sees the plugin's answer: a correct password that still needs a
+// One-time password has no session and isn't an error.
 import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { Database } from '../db';
 import { clientIp } from './client-ip';
 import { challengeId } from './one-time-password';
-import { deleteTrustedDevices, findUserIdByEmail, insertAuditEvent } from './queries';
+import {
+  cancelLinksAndSignIns,
+  deleteTrustedDevices,
+  findUserIdByEmail,
+  insertAuditEvent,
+} from './queries';
 import { recordSignInFailure, signInFailureReason } from './sign-in-failure';
 
 const AUDITED_PATHS = new Set(['/sign-in/email', '/two-factor/verify-otp']);
@@ -111,8 +117,8 @@ export function signInAuditPlugin(options: {
         },
         {
           // A new password forgets every trusted device: the next sign-in asks for a
-          // One-time password. Better Auth keeps the trust cookie after a reset, so Ping
-          // deletes the rows behind it.
+          // One-time password. It also cancels their unused links and sign-ins in progress.
+          // Ping deletes the rows behind them, because Better Auth leaves that to the app.
           matcher: (ctx) => PASSWORD_PATHS.has(ctx.path ?? ''),
           handler: createAuthMiddleware(async (ctx) => {
             if (isAPIError(ctx.context.returned)) return;
@@ -120,7 +126,11 @@ export function signInAuditPlugin(options: {
               ctx.path === '/reset-password'
                 ? resetStaffIds.get(ctx.context)
                 : ctx.context.session?.user.id;
-            if (staffId) await deleteTrustedDevices(database.authDb, staffId);
+            if (!staffId) return;
+            await database.authDb.transaction(async (tx) => {
+              await deleteTrustedDevices(tx, staffId);
+              await cancelLinksAndSignIns(tx, staffId);
+            });
           }),
         },
       ],

@@ -1,8 +1,9 @@
 // One-time passwords at sign-in, with SIGN_IN_CODES=on (#129). Through the real routes:
 // POST /api/auth/sign-in/email, /two-factor/send-otp and /two-factor/verify-otp.
 import { createHash, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asOwner, createStaffMember } from '../db/test-support';
+import { Browser, oneTimePasswordFor, uniqueIp } from '../test/browser';
 import {
   createTestApp,
   inviteTokenFor,
@@ -20,74 +21,11 @@ afterAll(async () => {
   await testApp.close();
 });
 
-/** The cookies one browser holds: each response's Set-Cookie updates them. */
-class Browser {
-  private readonly cookies = new Map<string, string>();
+/** A browser on the app with One-time passwords on. */
+const openBrowser = (ip?: string) => new Browser(testApp.app, ip);
 
-  constructor(
-    private readonly app: () => TestApp['app'] = () => testApp.app,
-    readonly ip = uniqueIp(),
-  ) {}
-
-  header(): string {
-    return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
-  }
-
-  /** The sign-in challenge's ID: the signed two_factor cookie's value, before its signature. */
-  challenge(): string {
-    const entry = [...this.cookies].find(([name]) => name.includes('two_factor'));
-    const signed = decodeURIComponent(entry?.[1] ?? '');
-    return signed.slice(0, signed.lastIndexOf('.'));
-  }
-
-  has(fragment: string): boolean {
-    return [...this.cookies.keys()].some((name) => name.includes(fragment));
-  }
-
-  async post(path: string, body: unknown = {}): Promise<Response> {
-    const res = await this.app().request(`/api/auth${path}`, {
-      method: 'POST',
-      headers: jsonHeaders({ 'fly-client-ip': this.ip, cookie: this.header() }),
-      body: JSON.stringify(body),
-    });
-    for (const line of res.headers.getSetCookie()) {
-      const [pair = '', ...attributes] = line.split(';');
-      const [name = '', value = ''] = pair.split('=');
-      const expired = attributes.some((a) => /^\s*max-age=0\s*$/i.test(a)) || value === '';
-      if (expired) this.cookies.delete(name.trim());
-      else this.cookies.set(name.trim(), value);
-    }
-    return res;
-  }
-
-  signIn(member: { email: string; password: string }) {
-    return this.post('/sign-in/email', { email: member.email, password: member.password });
-  }
-
-  sendOtp() {
-    return this.post('/two-factor/send-otp');
-  }
-
-  verifyOtp(code: string, trustDevice = false) {
-    return this.post('/two-factor/verify-otp', { code, trustDevice });
-  }
-}
-
-// A distinct, valid IP per browser, so audit rows and rate limits stay apart.
-function uniqueIp(): string {
-  const n = Number.parseInt(randomUUID().slice(0, 6), 16);
-  return `101.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
-}
-
-/** The One-time password in the latest email to `email`: its 6-digit line. */
-function latestOtp(email: string): string {
-  const mail = testApp.mailbox.sent.findLast(
-    (sent) => sent.to === email && sent.subject === 'Your Ping sign-in code',
-  );
-  const otp = mail?.text.split('\n').find((line) => /^\d{6}$/.test(line));
-  if (!otp) throw new Error('No one-time password email was sent to that address');
-  return otp;
-}
+/** The One-time password in the latest email to `email`. */
+const latestOtp = (email: string) => oneTimePasswordFor(testApp.mailbox, email);
 
 /** A 6-digit One-time password that isn't `otp`. */
 const wrong = (otp: string) => (otp === '000000' ? '111111' : '000000');
@@ -129,7 +67,7 @@ async function ageSends(): Promise<void> {
 
 /** Signs in with a password and a One-time password, and returns the browser. */
 async function signedIn(member: { email: string; password: string }, trustDevice = false) {
-  const browser = new Browser();
+  const browser = openBrowser();
   await browser.signIn(member);
   await browser.sendOtp();
   const res = await browser.verifyOtp(latestOtp(member.email), trustDevice);
@@ -140,7 +78,7 @@ async function signedIn(member: { email: string; password: string }, trustDevice
 describe('the password step', () => {
   it('answers a correct password with a challenge, not a session, and records nothing yet', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     const res = await browser.signIn(member);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ twoFactorRedirect: true, twoFactorMethods: ['otp'] });
@@ -151,7 +89,7 @@ describe('the password step', () => {
 
   it('records a wrong password with reason password', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     const res = await browser.signIn({ email: member.email, password: 'wrong-password-1' });
     expect(res.status).toBe(401);
     expect(await auditFor(browser.ip)).toEqual([
@@ -167,7 +105,7 @@ describe('the password step', () => {
 
   it('refuses a Deactivated Staff member before the One-time password step', async () => {
     const deactivated = await createStaffMember({ deactivated: true });
-    const browser = new Browser();
+    const browser = openBrowser();
     const res = await browser.signIn(deactivated);
     expect(res.status).toBe(403);
     expect(browser.has('two_factor')).toBe(false);
@@ -187,7 +125,7 @@ describe('the password step', () => {
 describe('the One-time password step', () => {
   it('emails a One-time password and signs in with it', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     expect((await browser.sendOtp()).status).toBe(200);
     const otp = latestOtp(member.email);
@@ -212,7 +150,7 @@ describe('the One-time password step', () => {
 
   it('stores only a hash of the One-time password, for 10 minutes', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     const before = Date.now();
     await browser.sendOtp();
@@ -233,7 +171,7 @@ describe('the One-time password step', () => {
 
   it('refuses a wrong One-time password and records it with reason code', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     await browser.sendOtp();
     const res = await browser.verifyOtp(wrong(latestOtp(member.email)));
@@ -254,7 +192,7 @@ describe('the One-time password step', () => {
   it('refuses a Staff member Deactivated while signing in, and records it with reason deactivated', async () => {
     const member = await createStaffMember();
     const admin = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     await browser.sendOtp();
     await asOwner((query) =>
@@ -279,7 +217,7 @@ describe('the One-time password step', () => {
   });
 
   it('records a check with no sign-in in progress with reason no_challenge', async () => {
-    const browser = new Browser();
+    const browser = openBrowser();
     const res = await browser.verifyOtp('123456');
     expect(res.status).toBe(401);
     expect(await errorCode(res)).toBe('INVALID_TWO_FACTOR_COOKIE');
@@ -296,7 +234,7 @@ describe('the One-time password step', () => {
 
   it('records a check after the sign-in timed out with reason no_challenge, naming the Staff member', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     await browser.sendOtp();
     await asOwner((query) =>
@@ -321,7 +259,7 @@ describe('the One-time password step', () => {
 
   it('stops working once used', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     await browser.sendOtp();
     const otp = latestOtp(member.email);
@@ -338,7 +276,7 @@ describe('the One-time password step', () => {
 
   it('stops working after 5 wrong guesses', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     await browser.sendOtp();
     const otp = latestOtp(member.email);
@@ -353,7 +291,7 @@ describe('the One-time password step', () => {
 
   it('stops working once it expires', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     await browser.sendOtp();
     await asOwner((query) =>
@@ -369,7 +307,7 @@ describe('the One-time password step', () => {
 
   it('locks the account for 15 minutes after 10 consecutive failures', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     for (let round = 0; round < 2; round++) {
       await ageSends();
@@ -390,7 +328,7 @@ describe('the One-time password step', () => {
     expect(minutes).toBeLessThanOrEqual(15);
 
     // Even a fresh challenge and the right One-time password are refused while locked.
-    const next = new Browser();
+    const next = openBrowser();
     await next.signIn(member);
     await next.sendOtp();
     const res = await next.verifyOtp(latestOtp(member.email));
@@ -420,7 +358,7 @@ describe('the One-time password step', () => {
 describe('sending a new One-time password', () => {
   it('waits 60 seconds between sends, and allows 3 per sign-in challenge', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     expect((await browser.sendOtp()).status).toBe(200);
 
@@ -451,7 +389,7 @@ describe('sending a new One-time password', () => {
 describe('a One-time password email that fails to send', () => {
   it('gives the send back, so it doesn’t use up the sign-in’s 3 sends', async () => {
     const member = await createStaffMember();
-    const browser = new Browser();
+    const browser = openBrowser();
     await browser.signIn(member);
     testApp.mailbox.failingTo = member.email;
     try {
@@ -511,24 +449,9 @@ describe('trusted devices', () => {
   it('forgets every trusted device when the password changes', async () => {
     const member = await createStaffMember();
     const browser = await signedIn(member, true);
-    // Better Auth's breached-password check on /change-password asks Have I Been Pwned.
-    const realFetch = globalThis.fetch;
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation((input, init) =>
-        String(input).includes('pwnedpasswords.com')
-          ? Promise.resolve(new Response(''))
-          : realFetch(input, init),
-      );
-    try {
-      const res = await browser.post('/change-password', {
-        currentPassword: member.password,
-        newPassword: 'a-new-password-for-ping',
-      });
-      expect(res.status).toBe(200);
-    } finally {
-      fetchSpy.mockRestore();
-    }
+    expect((await browser.changePassword(member.password, 'a-new-password-for-ping')).status).toBe(
+      200,
+    );
     const again = await browser.signIn({
       email: member.email,
       password: 'a-new-password-for-ping',
@@ -579,7 +502,7 @@ describe('the rate limits on the One-time password routes', () => {
     await setCount('/two-factor/send-otp', 30 + 10);
     await setCount('/two-factor/verify-otp', 30 * 2);
     const member = await createStaffMember();
-    const browser = new Browser(undefined, office);
+    const browser = openBrowser(office);
     await browser.signIn(member);
     expect((await browser.sendOtp()).status).toBe(200);
     expect((await browser.verifyOtp(latestOtp(member.email))).status).toBe(200);
@@ -590,7 +513,7 @@ describe('the rate limits on the One-time password routes', () => {
   it.each(Object.entries(ONE_TIME_PASSWORD_RATE_LIMITS))(
     'keeps the %s limit in the database, where a restart leaves it in place',
     async (path, rule) => {
-      const browser = new Browser();
+      const browser = openBrowser();
       const key = `${browser.ip}|${path}`;
       await browser.post(path, { code: '000000' });
       const counted = await asOwner(async (query) => {
@@ -635,7 +558,7 @@ describe('with SIGN_IN_CODES off', () => {
     const off = createTestApp();
     try {
       const member = await createStaffMember();
-      const browser = new Browser(() => off.app);
+      const browser = new Browser(off.app);
       const res = await browser.signIn(member);
       expect(res.status).toBe(200);
       expect(browser.has('session_token')).toBe(true);

@@ -33,7 +33,7 @@ Source: [What is Ping's data model?](https://github.com/sparklanguages/ping/issu
 - `deactivated_at`, `deactivated_by` → `staff_member`.
 - Every person foreign key in Ping's own tables points here.
 - Created together with `user` in one transaction, by an invite.
-- A Better Auth session hook refuses sign-in to Deactivated Staff members. Deactivating deletes their sessions in the same transaction.
+- A Better Auth session hook refuses sign-in to Deactivated Staff members. Deactivating deletes their sessions, their unused reset and email-change links and any sign-in in progress (`verification` rows) in the same transaction.
 
 **`staff_invite`**
 
@@ -155,7 +155,7 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 
 - `id`, `created_at`, `actor_id` (null for system actions and failed sign-ins), `kind`, and target columns: `target_staff_id`, and `channel_id` for Channel membership changes (joining, leaving, adding and removing members, appointing and removing Channel admins) for a Channel turning Private, and for sharing in a Private channel.
 - `thread_id` is set on `thread_shared` and `thread_unshared`, which record who added or removed whom in a Private channel's Thread. It has no foreign key, so the record outlives the Thread. Sharing in a Public channel isn't recorded.
-- `reason` on `sign_in_failed`: `password` (a wrong password), `code` (a wrong, expired or used-up One-time password), `deactivated` (the right password or One-time password from a Deactivated Staff member), `locked` (the account is locked after too many wrong One-time passwords), `no_challenge` (a One-time password check with no sign-in in progress, never started or timed out; `target_staff_id` names the Staff member only when the timed-out challenge is still stored) or `other` (any other refusal, such as a server error). `trusted_device` is true on a `sign_in_succeeded` that skipped the One-time password on a Trusted device. With One-time passwords on, `sign_in_succeeded` is recorded only after the One-time password. `pnpm staff:change-email` records `email_changed` with no actor.
+- `reason` on `sign_in_failed`: `password` (a wrong password), `code` (a wrong, expired or used-up One-time password), `deactivated` (the right password from a Deactivated Staff member, or the right One-time password when they're Deactivated at that same moment), `locked` (the account is locked after too many wrong One-time passwords), `no_challenge` (a One-time password check with no sign-in in progress: never started, timed out, or cancelled by a password change, an email change or a Deactivation; `target_staff_id` names the Staff member only when the timed-out challenge is still stored) or `other` (any other refusal, such as a server error). `trusted_device` is true on a `sign_in_succeeded` that skipped the One-time password on a Trusted device. With One-time passwords on, `sign_in_succeeded` is recorded only after the One-time password. `pnpm staff:change-email` records `email_changed` with no actor.
 - Never holds message bodies or email addresses. A failed sign-in records the matched Staff member's ID when there is one, and the request IP.
 - An Admin changing a Member's email records `admin_email_change_requested` when the link is sent and `admin_changed_email` when it's opened, with the Admin as `actor_id` and the Member as `target_staff_id`.
 - Kept for one year; a sweeper deletes older rows.
@@ -174,4 +174,4 @@ One routine handles every way someone loses access. It deletes other people's Pi
 
 It goes by the shares that are stored, not the ones that count now, so archiving a Private channel loses nobody their Ping or Saved Thread.
 
-Deactivation also deletes the person's sessions, promotes a replacement sole Channel admin where needed, and archives any Channel left with no active members.
+Deactivation also deletes the person's sessions, unused links and sign-ins in progress, promotes a replacement sole Channel admin where needed, and archives any Channel left with no active members.
