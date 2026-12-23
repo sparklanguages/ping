@@ -110,6 +110,7 @@ Being able to read a row no longer means it belongs in a list. Each of these say
 
 - **Removing someone from a Private channel may not end all their access.** If a Thread was shared with them before they joined, they can still read it. The Thread's header shows them, and a Channel admin can remove them there.
 - **Someone brought into one Thread sees who is in the Channel,** and can bring in others.
+- **A Shared Thread's number hints at how many Threads the Channel has had.** Numbers count up per Channel, so `#57` means at least 57. Patrick accepted this on 23 December 2026, because people use numbers to refer to Threads.
 - **A new table with a `channel_id` has three questions to answer,** not one: the visibility rule, shares and the Admin view. Leaving out the last two fails closed.
 - An Admin's first read of a Private channel each day writes a row, so those GET requests aren't read-only.
 
