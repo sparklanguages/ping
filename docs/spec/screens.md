@@ -26,7 +26,7 @@ Dark, on the left, from top to bottom:
 
 Rules:
 
-- The sidebar lists only Channels you're a member of, and never an Archived channel. Public channels you haven't joined are reached through search or [Browse channels](#browse-channels). This keeps the sidebar usable with hundreds of Channels.
+- The sidebar lists only Channels you're a member of, and never an Archived channel. Archived channels, and Public channels you haven't joined, are reached through search or [Browse channels](#browse-channels). This keeps the sidebar usable with hundreds of Channels.
 - Archiving a Channel takes it out of every member's sidebar at once, from their Sections and the default Channels section. It's still reached through search, Pings, Saved or a link. Unarchiving puts it back in the Section it was in.
 - A Channel with Pings shows in bold with a count.
 - A Private channel shows a lock icon.
@@ -39,9 +39,11 @@ Rules:
 `/browse`, opened from the sidebar. A new Staff member lands here after accepting an invite.
 
 - It lists the **Communal channels** by name, each with its member count, its description and a **Join** button, or "Joined". Clicking the name opens the Channel. A line under the title says what the list is.
-- **See local channels** swaps the list for the **Local channels**, rather than adding one below. The choice is in the URL (`/browse?list=local`), so Back returns to the Communal channels. **See communal channels** does too, for someone who opened the Local list from a link.
-- Archived and Private channels are in neither list.
-- With no Communal channels, it says so and points to See local channels. With no Local channels, it says so and points to Create channel.
+- **See local channels** swaps the list for the **Local channels**, rather than adding one below. The choice is in the URL (`/browse?list=local`), so Back returns to the list before.
+- **See archived channels** swaps it for the **Archived channels** (`/browse?list=archived`): every Archived Public channel, Communal and Local together, plus the Archived Private channels the Staff member is a member of, each with a lock. Nobody else gets those, company Admins and people with a [Shared Thread](product.md#shared-threads) in one included. Nobody can join an Archived channel, so there's no **Join**, only "Joined" on the ones they're in. Clicking the name opens the Channel, read-only.
+- Each list has a button for each of the others, so **See communal channels** is there for someone who opened another list from a link.
+- The Communal and Local lists never hold Archived or Private channels.
+- With no Communal channels, it says so and points to See local channels. With no Local channels, it says so and points to Create channel. With no Archived channels, it says so.
 
 ### Channel view
 

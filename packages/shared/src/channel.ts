@@ -78,11 +78,13 @@ export const updateChannelBody = z
 export type UpdateChannelBody = z.input<typeof updateChannelBody>;
 
 /** The lists on Browse channels, each shown on its own. */
-const browseList = z.enum(['communal', 'local'], { error: 'Choose Communal or Local channels.' });
+const browseList = z.enum(['communal', 'local', 'archived'], {
+  error: 'Choose Communal, Local or Archived channels.',
+});
 export type BrowseList = z.infer<typeof browseList>;
 
 /**
- * GET /api/channels/browse. No list answers every Public channel: the web app always names one,
+ * GET /api/channels/browse. No list answers every open Public channel: the web app always names one,
  * but tabs opened before Communal and Local existed don't.
  */
 export const browseChannelsQuery = z.object({ list: browseList.optional() });
@@ -155,8 +157,11 @@ export type ChannelView = {
 /** A row in the sidebar's Channels section: a Channel the Staff member is a member of. */
 export type SidebarChannel = Pick<ChannelView, 'id' | 'name' | 'visibility'>;
 
-/** A row in Browse channels: a Public channel, and whether the Staff member is in it. */
+/**
+ * A row in Browse channels, and whether the Staff member is in the Channel. Only the Archived
+ * list holds Private channels, and only the Staff member's own.
+ */
 export type BrowseChannel = Pick<
   ChannelView,
-  'id' | 'name' | 'description' | 'memberCount' | 'isMember'
+  'id' | 'name' | 'description' | 'visibility' | 'memberCount' | 'isMember'
 >;

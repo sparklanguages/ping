@@ -56,7 +56,7 @@ export function isAdminInChannel(actor: Actor, channel: ChannelAccess): boolean 
   return actor.role === 'admin' && canReadChannel(actor, channel).allow;
 }
 
-/** Anyone can browse the Public channels. */
+/** Anyone can browse Channels. Each list holds only the ones the actor may find there. */
 export function canBrowseChannels(_actor: Actor): Decision {
   return allow();
 }

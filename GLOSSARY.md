@@ -60,7 +60,7 @@ A Channel that only its members can find and view, apart from a Shared Thread, w
 A Staff member who belongs to a Channel. Anyone can join a Public channel and add others to it. Only Channel admins add Staff members to a Private channel. Anyone can leave a Channel, except its last active Channel admin.
 
 **Archived channel**:
-A Channel that is closed to new activity but can still be found and read by its Channel members. Channels are archived, never deleted.
+A Channel that is closed to new activity but can still be found and read: a Public one by any Staff member, a Private one only by its Channel members. Browse channels lists them one step further away. Channels are archived, never deleted.
 _Avoid_: Deleted channel
 
 **Channel admin**:

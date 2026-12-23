@@ -54,10 +54,10 @@ import {
   hasSharedThread,
   joinChannel,
   leaveChannel,
+  listBrowseChannels,
   listChannelMembers,
   listMemberCandidates,
   listMemberChannels,
-  listPublicChannels,
   recordChannelMadePrivate,
   recordMembershipChange,
   recordPublicKindChange,
@@ -94,14 +94,14 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(created, 201);
       })
 
-      // Browse channels: the Communal Public channels, the Local ones, or both when no list is
-      // named, with a Join button or "Joined". Registered before /:channelId, which would refuse
-      // "browse" as a Channel ID.
+      // Browse channels: the Communal channels, the Local ones, or both when no list is named;
+      // or the Archived ones, with the actor's own Private channels among them. Registered before
+      // /:channelId, which would refuse "browse" as a Channel ID.
       .get('/browse', signedIn(auth), validate('query', browseChannelsQuery), async (c) => {
         const { list } = c.req.valid('query');
         const channels = await withActorTx(c, (ctx) => {
           requireCanBrowseChannels(ctx.actor);
-          return listPublicChannels(ctx, list);
+          return listBrowseChannels(ctx, list);
         });
         return c.json(channels);
       })
