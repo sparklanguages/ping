@@ -10,7 +10,7 @@ In this file, a **custom server** is one added by its URL, without a directory l
 - **Gemini works for a company, through an admin.** The business version of Gemini (team plans and Gemini Enterprise) accepts a custom server that an admin adds once. Each person then signs in as themselves, and it works in the Gemini Business phone app.
 - **A team plan is included in eligible Google Workspace Business Starter, Standard and Plus subscriptions** at no extra cost. Existing customers need an admin to turn it on, and the rollout runs into January 2027.
 - **Personal Gemini accounts are blocked in the EU for now.** Custom servers in the normal Gemini app need a personal account, an adult and the US. Work accounts can't use them there at all.
-- **ChatGPT works on Business, Enterprise and Edu, on the web.** OpenAI's pages disagree about Plus and Pro. Use on a phone after connecting isn't documented.
+- **ChatGPT works on Business, Enterprise and Edu, on the web.** **Free and Go can't add one**, and OpenAI's pages disagree about Plus and Pro. Use on a phone after connecting isn't documented.
 - **One server can serve all three:** Streamable HTTP over public HTTPS, OAuth authorization code with PKCE (S256), refresh tokens, and `readOnlyHint: true` on every tool.
 - **Client registration is where they differ.** Claude and ChatGPT can identify themselves automatically. Business Gemini can't: it needs a client ID **and secret** that Ping issues beforehand.
 
@@ -18,7 +18,7 @@ In this file, a **custom server** is one added by its URL, without a directory l
 
 | | Claude | Gemini app, personal account | Gemini app, work account | Gemini team plan | Gemini Enterprise (new version) | ChatGPT |
 | - | - | - | - | - | - | - |
-| Custom server allowed | Yes, all plans. Free: one | Yes, with limits | No | Yes | Yes | Business, Enterprise, Edu. Plus and Pro: sources conflict |
+| Custom server allowed | Yes, all plans. Free: one | Yes, with limits | No | Yes | Yes | Business, Enterprise, Edu. **Free and Go: no.** Plus and Pro: sources conflict |
 | Works in Spain | Yes | **No**, US only | No | Probably: no EU exclusion found, but Spain isn't named | Probably, same reason | Yes |
 | Who adds it | The person, or an Owner on Team and Enterprise | The person, on the web | n/a | An admin | An admin | Business: admin or owner. Enterprise and Edu: also members given permission |
 | Phone use once connected | Yes | Yes | n/a | Yes, Gemini Business app | Yes | **Unknown** |
@@ -162,6 +162,7 @@ This is a different route from the team plan. **No documented way was found to a
 **Plans**
 
 - OpenAI's help article says custom servers are for Business, Enterprise and Edu, on ChatGPT web. On Business, only admins and owners can add and publish one. On Enterprise and Edu, admins can let chosen members add one, but only admins and owners publish. [[OpenAI help](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)]
+- **Free and Go: no.** The help article doesn't include them, and the pricing page doesn't tick "Developer mode (beta)" for them. [[Pricing](https://chatgpt.com/pricing/)] For someone who doesn't pay for an AI app, Claude Free is the personal option that works in Spain, with one custom connector.
 - **Conflict:** the pricing page ticks "Developer mode (beta)" for Plus and Pro, and not for Free and Go. [[Pricing](https://chatgpt.com/pricing/)] The developer guide describes adding a server as a personal plugin and names no plan. [[Custom MCP guide](https://developers.openai.com/api/docs/guides/custom-mcp-server)] Test with a real Plus account before promising it.
 - The help article says there are no geographic restrictions. [[OpenAI help](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)] Spain is a supported country. [[Supported countries](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories)]
 
@@ -210,5 +211,6 @@ These are conclusions from the sources above, not vendor statements.
 | Do team plans act on `readOnlyHint`? | Test on a team plan |
 | Would a listing with Google reach personal accounts in Spain, or accept a staff tool? | Ask Google through the preview form |
 | Can ChatGPT Plus or Pro add a custom server today? | Test on a real account |
+| Could ChatGPT Free use Ping through a public directory listing, and would OpenAI accept a staff tool? | Check OpenAI's plugin rules, or ask OpenAI |
 | Does a custom server work in ChatGPT's phone app? | Test on a real account |
 | How does a company join the Workspace connector catalogue? | Ask Google |
