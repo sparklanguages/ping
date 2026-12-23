@@ -96,3 +96,12 @@ describe('sectionParams', () => {
     expect(firstIssue(sectionParams.safeParse({ sectionId: '42' }))).toBe('That isn’t a Section.');
   });
 });
+
+describe('an endless list of Sections', () => {
+  it('is refused once, without checking each entry', () => {
+    const sectionIds = Array.from({ length: 50_000 }, () => 0);
+    expect(reorderSectionsBody.safeParse({ sectionIds }).error?.issues).toMatchObject([
+      { path: ['sectionIds'], message: 'List 1,000 Sections or fewer.' },
+    ]);
+  });
+});

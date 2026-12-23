@@ -8,6 +8,9 @@ import {
   richTextDoc,
 } from './rich-text';
 
+// Global in Node; this package compiles with no Node or DOM types.
+declare const TextEncoder: new () => { encode(input: string): { length: number } };
+
 const doc = (...content: unknown[]) => ({ type: 'doc', content });
 const p = (...content: unknown[]) => ({ type: 'paragraph', content });
 const text = (value: string, marks?: unknown[]) => ({
@@ -176,6 +179,38 @@ describe('richTextDoc', () => {
   it('refuses a document with too many nodes', () => {
     const many = Array.from({ length: 6_000 }, () => ({ type: 'paragraph' }));
     expect(refusal(doc(...many))).toEqual([RICH_TEXT_MESSAGES.tooLong]);
+  });
+});
+
+describe('the size of a body with its formatting', () => {
+  const MIB = 1024 * 1024;
+  const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+  const links = (count: number, path: string) =>
+    doc(
+      ...Array.from({ length: count }, (_, i) => p(text(`${i}`, [link(`https://a.test/${path}`)]))),
+    );
+
+  it('refuses links that make it too large to send, though the text is short', () => {
+    expect(refusal(links(550, 'x'.repeat(1_900)))).toEqual([RICH_TEXT_MESSAGES.tooLarge]);
+  });
+
+  it('counts bytes, not characters', () => {
+    expect(refusal(links(300, 'x'.repeat(1_500)))).toBeNull();
+    expect(refusal(links(300, '語'.repeat(1_500)))).toEqual([RICH_TEXT_MESSAGES.tooLarge]);
+  });
+
+  it('leaves room in a 1 MiB request for everything else a save carries', () => {
+    // As many of these links as are allowed.
+    let count = 400;
+    while (refusal(links(count + 1, 'x'.repeat(1_900))) === null) count += 1;
+    const id = '00000000-0000-4000-8000-000000000001';
+    const save = {
+      title: '語'.repeat(200),
+      body: links(count, 'x'.repeat(1_900)),
+      attachmentIds: Array(10).fill(id),
+      mentionChoices: { add: Array(1_000).fill(id), dontAdd: Array(1_000).fill(id) },
+    };
+    expect(bytes(save)).toBeLessThan(MIB);
   });
 });
 

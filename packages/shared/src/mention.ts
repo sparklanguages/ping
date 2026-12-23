@@ -2,6 +2,7 @@
 // server rebuilds the `mention` rows from the body on every save, and the people an edit
 // adds are the only ones it Pings.
 import { z } from 'zod';
+import { limitedList } from './limited-list';
 import type { RichTextBlock, RichTextDoc, RichTextInline, RichTextListItem } from './rich-text';
 
 /** Someone the @ picker offers: an active Staff member, in the Channel or not. */
@@ -14,7 +15,10 @@ export type MentionCandidate = {
 
 export type MentionCandidateList = { candidates: MentionCandidate[] };
 
-const staffIds = z.array(z.uuid({ error: 'That isn’t a Staff member.' }).toLowerCase()).default([]);
+const staffIds = limitedList(z.uuid({ error: 'That isn’t a Staff member.' }).toLowerCase(), {
+  max: 1_000,
+  tooMany: 'Choose for 1,000 people or fewer.',
+}).default([]);
 
 /**
  * What to do with the newly Mentioned people who are in neither the Channel nor the Thread:

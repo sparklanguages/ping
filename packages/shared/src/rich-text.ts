@@ -10,19 +10,27 @@ const MAX_DEPTH = 12;
 /** How many nodes a body may hold, so a crafted document can't make the walk expensive. */
 const MAX_NODES = 5_000;
 const LINK_HREF_MAX = 2_048;
+/**
+ * The most bytes a body may take as JSON, its links and formatting included. The server
+ * takes requests of up to 1 MiB (createApp), so this leaves room for the title, Attachments
+ * and Mention choices sent with it.
+ */
+const RICH_TEXT_MAX_BYTES = 900 * 1024;
 const LINK_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:', 'mailto:']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE_LANGUAGE = /^[a-z0-9+#-]{1,30}$/i;
 const ORDERED_LIST_TYPES: ReadonlySet<unknown> = new Set([null, '1', 'a', 'A', 'i', 'I']);
 
-// The WHATWG URL parser, global in Node and every browser. This package compiles with no
-// DOM or Node types, so it declares only what it uses.
+// The WHATWG URL parser and text encoder, global in Node and every browser. This package
+// compiles with no DOM or Node types, so it declares only what it uses.
 declare const URL: new (input: string) => { protocol: string };
+declare const TextEncoder: new () => { encode(input: string): { length: number } };
 
 export const RICH_TEXT_MESSAGES = {
   notAllowed: 'This text has formatting Ping doesn’t allow. Remove it and try again.',
   link: 'Links must start with http://, https:// or mailto:.',
   tooLong: `Keep the text to ${RICH_TEXT_MAX.toLocaleString('en')} characters or fewer.`,
+  tooLarge: 'The links or formatting take up too much space. Shorten or remove some.',
   tooDeep: 'Lists and quotes are nested too deeply. Flatten them and try again.',
 } as const;
 
@@ -249,6 +257,9 @@ function problemWith(value: unknown): string | null {
     const { type: _type, content, ...rest } = value as Record<string, unknown>;
     if (Object.keys(rest).length > 0) refuse();
     checkContent(content, 'doc', 0, { nodes: 0, chars: 0 });
+    if (new TextEncoder().encode(JSON.stringify(value)).length > RICH_TEXT_MAX_BYTES) {
+      refuse(RICH_TEXT_MESSAGES.tooLarge);
+    }
     return null;
   } catch (error) {
     if (error instanceof Refusal) return error.message;
@@ -436,7 +447,7 @@ function wrapMarks(text: string, marks: readonly RichTextMark[]): string {
 
 /**
  * A rich-text body. Refuses any node, mark, attribute or link scheme outside the
- * allowlist, and documents that are too long or nested too deeply.
+ * allowlist, and documents that are too long, too large or nested too deeply.
  */
 export const richTextDoc = z.unknown().transform((value, ctx): RichTextDoc => {
   const problem = problemWith(value);

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DamagedImageError, stripImageMetadata } from './strip-metadata';
@@ -173,6 +174,25 @@ describe('stripImageMetadata', () => {
   it('leaves files that aren’t images unchanged', () => {
     const pdf = Buffer.from('%PDF-1.7\n/Author (Marta)\n');
     expect(stripImageMetadata(pdf, 'application/pdf')).toBe(pdf);
+  });
+
+  it('strips a file of tiny segments in little more memory than the file', () => {
+    // Its own process with a small heap: one object per segment would run out of it.
+    const script = `
+      const { stripImageMetadata } = await import(process.argv[1]);
+      const content = Buffer.alloc(19 * 1024 * 1024, Buffer.from([0xff, 0xd0]));
+      content[1] = 0xd8;
+      content[content.length - 1] = 0xd9;
+      const stripped = stripImageMetadata(content, 'image/jpeg');
+      console.log(content.equals(stripped));
+    `;
+    const module = new URL('./strip-metadata.ts', import.meta.url).href;
+    const out = execFileSync(
+      process.execPath,
+      ['--max-old-space-size=64', '--input-type=module', '--eval', script, module],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    expect(out.trim()).toBe('true');
   });
 
   it.each([
