@@ -97,7 +97,10 @@ const DAY_IN_SPAIN = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Madrid',
 });
 
-/** The same, for someone who was an Admin until recently. `until` is their `emailHeldUntil`. */
+/**
+ * Why an Admin can't change the email of someone who was an Admin until recently, like
+ * STAFF_EMAIL_MESSAGES. `until` is their `emailHeldUntil`.
+ */
 export const formerAdminTargetMessage = (until: string): string =>
   `They were an Admin until recently, so their email can’t be changed until ${DAY_IN_SPAIN.format(new Date(until))}. If they’ve lost their inbox, ask Patrick.`;
 

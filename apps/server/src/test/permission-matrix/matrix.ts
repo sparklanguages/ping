@@ -1212,9 +1212,8 @@ export const MATRIX: MatrixRow[] = [
   ),
 
   // An Admin changes a Member's email, for someone who has lost their inbox (#147): Admins
-  // only, on an active Member only. Another Admin, someone who was one until
-  // recently, themself, a Deactivated Staff member and an Invited person are refused, Admins
-  // included.
+  // only, on an active Member only. Another Admin, someone who was one until recently,
+  // themself, a Deactivated Staff member and an Invited person are refused, Admins included.
   ...rowsFor(
     {
       route: 'POST /api/staff/:staffId/admin-email',

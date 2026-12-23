@@ -12,7 +12,8 @@
 //
 // A link an Admin asked for (#147) carries the Admin's ID. It works only while that Admin
 // is still an active Admin and the Staff member still an active Member who hasn't been an
-// Admin in the last 7 days; once it's used, the Staff member is signed out everywhere and every other active Admin is told.
+// Admin in the last 7 days; once it's used, the Staff member is signed out everywhere and
+// every other active Admin is told.
 import { type EmailChangeConfirmed, emailChangeTokenBody } from '@ping/shared';
 import { isAPIError } from 'better-auth/api';
 import { type Context, Hono } from 'hono';

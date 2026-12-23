@@ -47,8 +47,8 @@ export async function isActiveStaff(tx: Tx, staffId: string): Promise<boolean> {
 }
 
 /**
- * An active Staff member's role and name, and when they last stopped being an Admin, or undefined when they haven't joined, are
- * Deactivated, or the policy hides them.
+ * An active Staff member's role and name, and when they last stopped being an Admin.
+ * Undefined when they haven't joined, are Deactivated, or the policy hides them.
  */
 export async function findActiveStaff(
   tx: Tx,

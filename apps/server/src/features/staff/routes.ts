@@ -394,7 +394,8 @@ export function staffRoutes(options: {
       // An Admin changes a Member's email, for someone who has lost their inbox (#147). A
       // link goes to the new address, which changes the email when it's opened (the same
       // confirm route as above), and a notice goes to the old one. Every rule that makes an
-      // abuse noisy is listed in ADR 0004's amendment of 2026-12-16.
+      // abuse noisy is listed in ADR 0004's amendment of 2026-12-16. Someone who was an Admin
+      // in the last 7 days is refused.
       .post(
         '/:staffId/admin-email',
         signedIn(auth),

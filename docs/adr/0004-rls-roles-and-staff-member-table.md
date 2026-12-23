@@ -132,6 +132,6 @@ Ping asks for the Staff member's own password, in the same request, for five act
 
 For 7 days after someone stops being an Admin, no Admin can change their email in the app, whoever made them a Member. A link an Admin asked for doesn't work in that time either. After that they are a Member like any other. They can still change their own email, and `pnpm staff:change-email` still works for them.
 
-`staff_member.admin_until` holds when they stopped being an Admin. A trigger sets it, so every way of changing a role does. `ping_app` can't write the column. The permissions module counts the 7 days.
+`staff_member.admin_until` holds when they stopped being an Admin. A trigger sets it, so every way of changing a role does. `ping_app` can't update the column. The permissions module counts the 7 days.
 
-Becoming an Admin again doesn't clear it: the rule for Admins covers them, and the 7 days start again if they stop. Anyone who stopped being an Admin before this was released isn't covered.
+Becoming an Admin again doesn't clear it: the rule for Admins covers them, and the 7 days start again if they stop.

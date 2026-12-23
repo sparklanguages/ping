@@ -141,8 +141,8 @@ export const staffMember = pgTable(
     joinedAt: timestamp('joined_at', { withTimezone: true }),
     deactivatedAt: timestamp('deactivated_at', { withTimezone: true }),
     deactivatedBy: uuid('deactivated_by').references((): AnyPgColumn => staffMember.id),
-    // When they last stopped being an Admin; null for someone who never has. Only the
-    // staff_member_admin_until trigger writes it: ping_app can't (0033).
+    // When they last stopped being an Admin; null for someone who never has. The
+    // staff_member_admin_until trigger sets it; ping_app can't update it (0033).
     adminUntil: timestamp('admin_until', { withTimezone: true }),
   },
   (t) => [

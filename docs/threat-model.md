@@ -45,7 +45,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 
 ## Not wanted
 
-- N1 An Admin takes over a Member's account by changing their email to an inbox the Admin controls. Reason: accepted risk, made noisy by emails and sign-outs. A way to do it quietly, or to an Admin or someone who was one in the last 7 days, is still wanted. Source: ADR 0004, amendments of 2026-12-16 and 2026-12-23.
+- N1 An Admin takes over a Member's account by changing their email to an inbox the Admin controls. Reason: accepted risk, made noisy by emails and sign-outs. This covers Members only, not Admins or anyone who was one in the last 7 days. A way to do it quietly, or to someone it doesn't cover, is still wanted. Source: ADR 0004, amendments of 2026-12-16 and 2026-12-23.
 - N2 Whoever holds the `ping_reader` URL can read as any Staff member. Reason: accepted risk; the credential is read-only and stays on Patrick's machine. A way for it to write, or to read more than its five tables plus the `id` and `name` of `user`, is still wanted. Source: ADR 0004, amendment of 2026-12-11.
 - N3 In-memory limits and live updates break with a second app instance, or reset on a restart. Reason: Ping runs exactly one instance. Source: `docs/spec/platform.md` › Consequences to respect.
 - N4 No email for a sign-in from a new device. Reason: the One-time password email already tells them. Source: issue #146, closed as wontfix.

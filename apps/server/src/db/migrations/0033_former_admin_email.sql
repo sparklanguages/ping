@@ -3,11 +3,10 @@
 -- 7 days are counted in the permissions module.
 --
 -- Safe with the previous release running: the column is nullable and nothing there reads it.
--- Nobody is backfilled, so anyone made a Member before this has no hold.
 ALTER TABLE "staff_member" ADD COLUMN "admin_until" timestamp with time zone;--> statement-breakpoint
 
 -- Set in the database, so every way of changing a role sets it. ping_app may update only role,
--- deactivated_at and deactivated_by (0004), so it can't write admin_until itself. Not SECURITY
+-- deactivated_at and deactivated_by (0004), so it can't update admin_until itself. Not SECURITY
 -- DEFINER: a BEFORE trigger changes the new row without needing a grant on the column.
 -- Becoming an Admin again leaves the old value, which the next time overwrites.
 CREATE FUNCTION public.staff_member_admin_until() RETURNS trigger
