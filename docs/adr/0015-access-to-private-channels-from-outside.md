@@ -1,6 +1,6 @@
 # Two ways into a Private channel from outside, each with its own policies
 
-**Status:** accepted. Nothing here is built yet.
+**Status:** accepted. Shared Threads (#221) are built. The Admin view (#131) isn't yet.
 
 Until now "Private means private" had no exception ([ADR 0004](0004-rls-roles-and-staff-member-table.md)). Two changes add one each:
 
@@ -41,7 +41,7 @@ Someone who is both an Admin and has the Thread shared with them uses the share 
 | `thread_share` | Read every row of that Thread. Remove their own, those they added, and any on a Thread they started |
 
 - **Adding someone:** `thread_share`'s insert policy gains a Private channel branch, for a member or someone with a live share in that Thread. It has no branch for adding yourself, and none for a company Admin who isn't a member.
-- **Mentioning without adding** saves the Mention and Pings nobody. `mention_insert_readable_staff` therefore accepts any active Staff member in a Private channel, and a Mention never gives access. `fan_out_pings` and `ping_newly_shared` decide who hears: members, and people with a live share.
+- **Mentioning without adding** saves the Mention and Pings nobody. `mention_insert_active_staff` replaces `mention_insert_readable_staff` and accepts any active Staff member in every Channel. A Mention never gives access. `fan_out_pings` and `ping_newly_shared` decide who hears: members, and people with a live share.
 
 **Admins.** The exception is read-only, and it is off until the request opens one Channel.
 

@@ -137,12 +137,12 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 - Primary key `(staff_id, thread_id)`, with an index on `(staff_id, saved_at)`.
 - Removing a Thread from Saved deletes the row.
 
-**`thread_share`**: who a Thread in a Public channel is shared with ([ADR 0014](../adr/0014-shared-threads.md)).
+**`thread_share`**: who a Thread is shared with ([ADR 0014](../adr/0014-shared-threads.md)). In a Private channel, the row is also what lets that person read the Thread ([ADR 0015](../adr/0015-access-to-private-channels-from-outside.md)).
 
 - `thread_id`, `channel_id`, `staff_id`, `shared_by`, `shared_at`.
 - Primary key `(thread_id, staff_id)`, with an index on `staff_id`. Deleting the Thread deletes its rows.
-- `shared_by` is whoever added them: the person themself when they started the Thread or added themself.
-- A row counts only while the Channel is Public and the person isn't a member of it. It stays while they're a member, while the Channel is Archived and while they're Deactivated, so it works again afterwards.
+- `shared_by` is whoever added them: the person themself when they started the Thread or added themself, which only happens in Public channels.
+- A row counts only while the person isn't a member of the Channel. It stays while they're a member, while the Channel is Archived and while they're Deactivated, so it works again afterwards. Unsharing deletes it, and so does the Channel turning Private.
 
 ## Housekeeping
 
@@ -153,7 +153,8 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 
 **`audit_event`**
 
-- `id`, `created_at`, `actor_id` (null for system actions and failed sign-ins), `kind`, and target columns: `target_staff_id`, and `channel_id` for Channel membership changes (joining, leaving, adding and removing members, appointing and removing Channel admins) and for a Channel turning Private.
+- `id`, `created_at`, `actor_id` (null for system actions and failed sign-ins), `kind`, and target columns: `target_staff_id`, and `channel_id` for Channel membership changes (joining, leaving, adding and removing members, appointing and removing Channel admins) for a Channel turning Private, and for sharing in a Private channel.
+- `thread_id` is set on `thread_shared` and `thread_unshared`, which record who added or removed whom in a Private channel's Thread. It has no foreign key, so the record outlives the Thread. Sharing in a Public channel isn't recorded.
 - `reason` on `sign_in_failed`: `password` (a wrong password), `code` (a wrong, expired or used-up One-time password), `deactivated` (the right password or One-time password from a Deactivated Staff member), `locked` (the account is locked after too many wrong One-time passwords), `no_challenge` (a One-time password check with no sign-in in progress, never started or timed out; `target_staff_id` names the Staff member only when the timed-out challenge is still stored) or `other` (any other refusal, such as a server error). `trusted_device` is true on a `sign_in_succeeded` that skipped the One-time password on a Trusted device. With One-time passwords on, `sign_in_succeeded` is recorded only after the One-time password. `pnpm staff:change-email` records `email_changed` with no actor.
 - Never holds message bodies or email addresses. A failed sign-in records the matched Staff member's ID when there is one, and the request IP.
 - An Admin changing a Member's email records `admin_email_change_requested` when the link is sent and `admin_changed_email` when it's opened, with the Admin as `actor_id` and the Member as `target_staff_id`.
@@ -161,13 +162,16 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 
 ## The clean-up routine
 
-One routine handles every way someone loses access. It deletes other people's Ping, Saved, Section placement and `thread_share` rows, which `ping_app` can't touch, so it is a system function, called inside the same transaction as the change that caused it:
+One routine handles every way someone loses access. It deletes other people's Ping, Saved and Section placement rows, which `ping_app` can't touch, so it is a system function, called inside the same transaction as the change that caused it:
 
 | Case | Pings | Saved | Section placement | Shares |
 | --- | --- | --- | --- | --- |
 | Leaves a Public channel | kept | kept | dropped | kept |
-| Leaves, or is removed from, a Private channel | dropped | dropped | dropped | dropped |
-| Channel turns Private (every non-member) | dropped | dropped | n/a | dropped |
+| Leaves, or is removed from, a Private channel | dropped, except on Threads still shared with them | dropped, with the same exception | dropped | kept |
+| Is unshared from a Private channel's Thread, or removes themself | dropped for that Thread | dropped for that Thread | n/a | that one deleted by the request |
+| Channel turns Private (every non-member) | dropped | dropped | n/a | all deleted by `make_channel_private`, members' too |
 | Deactivated (all Channels) | dropped | dropped | dropped | kept |
+
+It goes by the shares that are stored, not the ones that count now, so archiving a Private channel loses nobody their Ping or Saved Thread.
 
 Deactivation also deletes the person's sessions, promotes a replacement sole Channel admin where needed, and archives any Channel left with no active members.

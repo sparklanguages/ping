@@ -235,9 +235,12 @@ export function useUnshare(
       if (staffId !== hidesFrom) return refresh();
       queryClient.removeQueries({ queryKey: threadKeys.detail(channelId, threadId) });
       queryClient.removeQueries({ queryKey: threadKeys.responses(channelId, threadId) });
+      // The Channel's list is still on screen here, and may 404 from now on.
+      const channelList = { queryKey: threadKeys.list(channelId), refetchType: 'none' } as const;
+      void queryClient.invalidateQueries(channelList);
       return Promise.all(
-        [sharedThreadKeys.all, pingKeys.all, savedKeys.all, threadKeys.list(channelId)].map(
-          (queryKey) => queryClient.invalidateQueries({ queryKey }),
+        [sharedThreadKeys.all, pingKeys.all, savedKeys.all].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
         ),
       );
     },

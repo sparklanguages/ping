@@ -18,7 +18,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - P1 Anonymous internet client: anyone without a session. Controls: every request to the public routes, including headers, bodies and tokens. Trusted for: nothing.
 - P2 Staff member: signed in, role Member. Controls: Channel names, Thread and Thread Response bodies, Mentions, Attachments and filenames, their own name, every ID in a request. Trusted for: reading Public channels and the Private channels they are in.
 - P3 Channel admin: a Staff member with that role in one Channel. Controls: that Channel's settings and members. Trusted for: managing that Channel only.
-- P4 Admin: a company Admin. Controls: invites, roles, Deactivation, a Member's email, Channel admins of Public channels. Trusted for: managing Staff members. Not trusted to read a Private channel they aren't in.
+- P4 Admin: a company Admin. Controls: invites, roles, Deactivation, a Member's email, Channel admins of Public channels. Trusted for: managing Staff members. Not trusted to read a Private channel they aren't in, beyond a Thread shared with them.
 - P5 Deactivated or Invited Staff member: may hold an old cookie, Trusted device, invite, reset link or open live stream. Trusted for: nothing.
 - P6 Operator: Patrick, with the vendor accounts, the migration credential and `.env.local`. Trusted for: everything.
 - P7 Pull request or dependency author: controls code that CI, or a build after merge, runs. Trusted for: nothing until Patrick merges.
@@ -34,7 +34,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 
 ## Wanted
 
-- W1 Someone reads or infers anything about a Private channel they can't read, through any path: API, search, Pings, Saved, Shared Threads, Mentions, counts, live updates, Attachments or error answers. Where: S2, S3, S4, S5, S6. Why: A1 is the worst failure. Company Admins count as outsiders here.
+- W1 Someone reads or infers anything about a Private channel they can't read, through any path: API, search, Pings, Saved, Shared Threads, Mentions, counts, live updates, Attachments or error answers. Where: S2, S3, S4, S5, S6. Why: A1 is the worst failure. Company Admins count as outsiders here. Someone with a Shared Thread in the Channel is an outsider to its other Threads.
 - W2 A row-level security gap: a query, policy or system function that returns or changes rows the acting Staff member may not reach, even when the server check in front of it is correct. Where: S6. Why: it is the backstop for A1.
 - W3 Sign-in, invite, reset, email change or One-time password can be bypassed, replayed or guessed. Where: S1. Why: accounts are reachable from the internet.
 - W4 A Deactivated or Invited Staff member, a removed member or a demoted Admin keeps access they lost. Where: S1, S2, S4, S5. Why: access must end at once.
@@ -49,7 +49,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - N2 Whoever holds the `ping_reader` URL can read as any Staff member. Reason: accepted risk; the credential is read-only and stays on Patrick's machine. A way for it to write, or to read more than its five tables plus the `id` and `name` of `user`, is still wanted. Source: ADR 0004, amendment of 2026-12-11.
 - N3 In-memory limits and live updates break with a second app instance, or reset on a restart. Reason: Ping runs exactly one instance. Source: `docs/spec/platform.md` › Consequences to respect.
 - N4 No email for a sign-in from a new device. Reason: the One-time password email already tells them. Source: issue #146, closed as wontfix.
-- N5 Reads aren't in the audit log, and neither is sharing a Thread. Reason: product decision. Source: `docs/spec/product.md` › Audit log and Shared Threads.
+- N5 Reads aren't in the audit log, and neither is sharing a Public channel's Thread. Reason: product decision. Source: `docs/spec/product.md` › Audit log and Shared Threads.
 - N6 A failed One-time password email still answers that it was sent. Reason: known behaviour of the plugin, with a resend as the fallback. Source: ADR 0010.
 - N7 Every active Staff member can read every Public channel and see the names of active and Deactivated Staff members. Reason: intended. Source: `docs/spec/permissions.md`.
 - N8 Everyone hears `channel.made_private` with the Channel's ID. Reason: they could read that Channel a moment before, and must drop it. Source: `packages/shared/src/live.ts`.
@@ -85,7 +85,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - input: Channel and Staff member IDs, names, descriptions, roles, visibility
 - invariants:
   - I7 Every route here runs `signedIn`, then does its work in `withActorTx`, which refuses a Deactivated Staff member. Enforced: `apps/server/src/auth/actor.ts` `signedIn`, `createWithActorTx`.
-  - I8 A Channel is readable only when it is Public or the actor is a member, company Admins included. Enforced: `apps/server/src/permissions/channel.ts` `canReadChannel`.
+  - I8 A Channel is readable only when it is Public or the actor is a member, company Admins included. Someone with a live share in a Private channel sees its name, description and members only. Enforced: `apps/server/src/permissions/channel.ts` `canReadChannel`, `canSeeChannel`.
   - I9 A Private channel the actor can't read answers 404, the same as one that doesn't exist. Enforced: `apps/server/src/permissions/decision.ts` `requireAllowed`.
   - I10 A Private channel never becomes Public. Enforced: `apps/server/src/permissions/channel.ts` `canChangeChannelSettings`.
   - I11 Membership changes take the Channel's lock before they read who is in it. Enforced: `apps/server/src/db/lock-channel-membership.ts` `lockChannelMembership`.
@@ -99,8 +99,8 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - invariants:
   - I13 A body holds only allowlisted nodes, marks and attributes, and its links are `http`, `https` or `mailto`. Enforced: `packages/shared/src/rich-text.ts` `checkNode`, `isAllowedLinkHref`.
   - I14 Search returns only what the actor can read, through the request's own transaction. Enforced: `apps/server/src/features/search/queries.ts` `searchThreads`, `searchChannels`.
-  - I15 Someone a Thread is shared with takes part in that Thread only, and only while its Channel is Public. Enforced: `apps/server/src/permissions/thread-share.ts` `isSharedWithActor`.
-  - I16 Only a Staff member who can read the Thread can be Mentioned. Enforced: `apps/server/src/permissions/mention.ts` `canMention`.
+  - I15 Someone a Thread is shared with takes part in that Thread only. In a Private channel they read it only while it's shared with them and the Channel isn't Archived, and every other Thread there answers 404. Enforced: `apps/server/src/permissions/thread-share.ts` `isSharedWithActor`, `apps/server/src/permissions/thread.ts` `canReadThread`, and the `…_shared_…` policies in `apps/server/src/db/schema.ts`.
+  - I16 Any active Staff member can be Mentioned, and a Mention gives no access: someone who can't read the Thread gets no Ping. Enforced: `apps/server/src/permissions/mention.ts` `canMention`, `fan_out_pings`.
 - sinks: SQL full-text queries, stored bodies, creating other people's Pings
 
 ### S4 Live updates

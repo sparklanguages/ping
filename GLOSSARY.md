@@ -12,7 +12,7 @@ A person employed by Spark who can sign in. Includes owners, teachers, administr
 _Avoid_: Employee, account, personal
 
 **Admin**:
-A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, and can edit or delete any Thread or Thread Response in the Channels they can see. Admins see only the Private channels they are members of. Spark always has at least one active Admin.
+A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, and can edit or delete any Thread or Thread Response in the Channels they can see. Admins see only the Private channels they are members of, and Threads in others that are shared with them. Spark always has at least one active Admin.
 _Avoid_: Coordinator, COORD, superuser
 
 **Member**:
@@ -92,7 +92,7 @@ An image or file added to a Thread or Thread Response. Anyone who can read that 
 _Avoid_: Upload, document, adjunto
 
 **Shared Thread**:
-A Thread in a Public channel that is shared with a Staff member who isn't a member of that Channel. They can take part in that Thread as a member would, and get a Ping for each new Thread Response in it, but have no part in the Channel's other Threads. Starting a Thread without joining its Channel shares it with whoever started it, people can add themselves, and anyone taking part in the Thread can add others. Unsharing ends it.
+A Thread that is shared with a Staff member who isn't a member of its Channel. They can take part in that Thread as a member would, and get a Ping for each new Thread Response in it, but have no part in the Channel's other Threads. Anyone taking part in the Thread can add others. In a Public channel, starting a Thread without joining shares it with whoever started it, and people can add themselves. In a Private channel the share is what lets them read the Thread, and they also see the Channel's name, description and members. Unsharing ends it.
 _Avoid_: Guest, follower, watcher, invited Thread
 
 **My Channels**:

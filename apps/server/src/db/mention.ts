@@ -1,7 +1,7 @@
 // Mentions, as both the Thread and the Thread Response features keep them (data-model.md ›
 // On Threads and Thread Responses). Features don't share code, but both may use db/, like
 // reaction-summary.ts. Every query runs in the request's transaction as ping_app, so
-// row-level security applies: it refuses a Mention of someone who can't read the Thread.
+// row-level security applies: it refuses a Mention of someone who isn't active.
 import {
   type MentionChanges,
   type MentionNames,
