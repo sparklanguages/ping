@@ -77,7 +77,7 @@ Source: [Set up and verify an EU Cloudflare R2 bucket for Attachments](https://g
 
 ## Deploys
 
-- **One GitHub Actions workflow** runs on every merge to `master`: migrations against staging, then a staging deploy, then the staging pooler smoke test ([testing.md](testing.md#pooler-behaviour)). The test suites run once, on the PR; the `master` ruleset requires PRs to be up to date, so that run covers the merged tree. A push no passing PR run covers runs the suites first.
+- **One GitHub Actions workflow** runs on every merge to `master`: migrations against staging, then a staging deploy, then the staging pooler smoke test ([testing.md](testing.md#pooler-behaviour)). If the PR was up to date with `master`, its test run covers the merged tree and the suites don't run again. A push no passing PR run covers, such as merging a PR that was behind, runs the suites first.
 - **Promote** is a manual run on the same commit. It migrates and deploys prod, and is blocked if the staging smoke test failed.
 - There's no Fly `release_command`.
 - **Migrations** run from Actions as `neondb_owner`. They must stay backward-compatible with the previous release (expand first, contract in a later PR), because the old code briefly runs against the new schema.
