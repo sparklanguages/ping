@@ -36,6 +36,7 @@ import {
   optionId,
   type PickerSource,
   type Picking,
+  withCandidates,
 } from './MentionPicker';
 import { PROSE } from './prose';
 
@@ -71,7 +72,8 @@ export function RichTextEditor({
   attributes,
   mentionCandidates,
 }: Props) {
-  const [picking, setPicking] = useState<Picking | null>(null);
+  const [picked, setPicking] = useState<Picking | null>(null);
+  const picking = withCandidates(picked, mentionCandidates);
   const listboxId = useId();
   const source = useRef<PickerSource>({ candidates: mentionCandidates, picking, setPicking });
   // eslint-disable-next-line no-restricted-syntax -- syncs with TipTap's Mention extension, which runs outside React and reads the latest candidates and pick from this ref.

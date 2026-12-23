@@ -385,3 +385,26 @@ test('unsharing one of two Threads in a Private channel hides it in the open pan
   await expect(pablo.getByRole('heading', { name: titles.kept })).toBeVisible();
   await expect(pablo.getByRole('heading', { name: titles.ended })).toHaveCount(0);
 });
+
+test('the @ picker fills in when the list of Staff members loads after the @ was typed', async ({
+  page,
+}) => {
+  await signIn(page, 'laura.gomez@example.com');
+  let letThrough = () => {};
+  const held = new Promise<void>((resolve) => {
+    letThrough = resolve;
+  });
+  await page.route('**/mention-candidates', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/channels/${SEED.teaching}`);
+  await page.getByRole('button', { name: 'New Thread' }).click();
+  await page.getByRole('textbox', { name: 'Description' }).click();
+  await page.keyboard.type('@Pablo');
+  await expect(page.getByText('No active Staff member by that name.')).toBeVisible();
+  letThrough();
+  await expect(page.getByRole('option', { name: 'Pablo Serra' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Description' })).toHaveText(/@Pablo Serra/);
+});

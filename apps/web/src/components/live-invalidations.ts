@@ -95,11 +95,7 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
  * Threads cached before it until the refetch arrives.
  */
 export function liveRemovals(event: LiveEvent): QueryKey[] {
-  switch (event.kind) {
-    case 'membership.changed':
-    case 'share.changed':
-      return [threadKeys.all];
-    default:
-      return [];
-  }
+  return event.kind === 'membership.changed' || event.kind === 'share.changed'
+    ? [threadKeys.all]
+    : [];
 }
