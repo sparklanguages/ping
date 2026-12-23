@@ -157,6 +157,15 @@ The visibility rule guards reads, which is what the backstop is for. Most write 
 
 Policies never ask "is the current Staff member a member of this row's Channel?" once per row. They call set-returning helpers (`current_staff_channel_ids()`, `current_staff_admin_channel_ids()`) as `channel_id = ANY (ARRAY(SELECT …))`, which Postgres runs once per statement. Threads, Thread Responses and search copy this. A test reads the query plan to prove it.
 
+### Planned: two exceptions for Private channels (not built yet)
+
+[ADR 0015](../adr/0015-access-to-private-channels-from-outside.md) settles how two exceptions join the visibility rule. Until each ships, the table above is the whole rule.
+
+- **Shared Threads in Private channels ([#221](https://github.com/sparklanguages/ping/issues/221)), first.** Someone a Thread is shared with reads and takes part in that Thread, and reads the Channel's name, description and members. They can read none of its other Threads.
+- **Admins reading Private channels ([#131](https://github.com/sparklanguages/ping/issues/131)), second.** An active Admin reads one Private channel at a time, after `open_private_channel` has recorded it in the audit log. It is read-only.
+
+Each is a set of separate `ping_app` policies beside the visibility rule, which doesn't change. `ping_reader` gets neither.
+
 ### Belt and braces
 
 - `FORCE ROW LEVEL SECURITY` is added in raw SQL, because Drizzle doesn't emit it.

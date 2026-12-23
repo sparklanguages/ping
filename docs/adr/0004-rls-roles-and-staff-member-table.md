@@ -1,6 +1,6 @@
 # How row-level security is enforced: per-transaction identity, an app role and a system role, and no auth admin plugin
 
-**Status:** accepted
+**Status:** accepted. [ADR 0015](0015-access-to-private-channels-from-outside.md) adds two exceptions to the visibility rule (not built yet).
 
 ADR 0002 makes Postgres row-level security a backstop behind the server's permission checks. This ADR records how that backstop actually works on Neon, and one auth choice made to protect it.
 
