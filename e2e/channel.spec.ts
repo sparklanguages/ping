@@ -360,22 +360,33 @@ test('nothing matches', async ({ page }) => {
   await signIn(page, 'pablo.serra@example.com');
   await page.goto('/browse');
   await findBox(page).pressSequentially('zzz');
-  await expect(
-    page.getByText('No Channel matches “zzz”. Private channels aren’t listed here.', {
-      exact: true,
-    }),
-  ).toBeVisible();
+  const message = page.getByText('No Channel matches “zzz”. Private channels aren’t listed here.', {
+    exact: true,
+  });
+  await expect(message).toBeVisible();
   await expect(sparkList(page)).toHaveCount(0);
   await expect(morePublic(page)).toHaveCount(0);
 
-  // The message has a Clear of its own, beside the box's ×.
-  await page.getByRole('main').getByRole('button', { name: 'Clear' }).last().click();
+  // The message has a Clear of its own, as well as the box's ×.
+  await message.locator('..').getByRole('button', { name: 'Clear' }).click();
   await expect(findBox(page)).toHaveValue('');
   await expect(findBox(page)).toBeFocused();
   await expect(page).toHaveURL('/browse');
   await expect(frontDesk(page)).toBeVisible();
   await expect(morePublic(page)).toBeVisible();
 });
+
+/**
+ * Reaches Front desk as someone using a keyboard does. Filtered first, so Tab gets there in a few
+ * steps however many Channels other tests add.
+ */
+async function tabToFrontDesk(page: Page): Promise<void> {
+  await findBox(page).fill('Front desk');
+  await expect(async () => {
+    await page.keyboard.press('Tab');
+    await expect(frontDesk(page)).toBeFocused({ timeout: 50 });
+  }).toPass();
+}
 
 /** The description is a line of real size under the name, with no tooltip on show. */
 async function expectDescriptionUnderName(page: Page): Promise<void> {
@@ -384,9 +395,11 @@ async function expectDescriptionUnderName(page: Page): Promise<void> {
   const box = await sparkList(page).getByText(FRONT_DESK_DESCRIPTION).boundingBox();
   expect(box?.height).toBeGreaterThan(10);
   expect(box?.width).toBeGreaterThan(10);
-  await frontDesk(page).focus();
+  await tabToFrontDesk(page);
   await expect(frontDesk(page)).toHaveAccessibleDescription(FRONT_DESK_DESCRIPTION);
-  await expect(page.locator('[data-slot="tooltip-content"]:visible')).toHaveCount(0);
+  // The tooltip opens here too, hidden. Asking for its style waits until it is there, so this
+  // can't pass just because it hasn't opened yet.
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCSS('display', 'none');
 }
 
 test('a description shows on keyboard focus, or under the name on a phone', async ({ page }) => {
@@ -402,12 +415,7 @@ test('a description shows on keyboard focus, or under the name on a phone', asyn
   const hiddenLine = await sparkList(page).getByText(FRONT_DESK_DESCRIPTION).boundingBox();
   expect(hiddenLine?.height).toBeLessThanOrEqual(1);
 
-  // Filtered first, so Tab gets there in a few steps however many Channels other tests add.
-  await findBox(page).fill('Front desk');
-  await expect(async () => {
-    await page.keyboard.press('Tab');
-    await expect(frontDesk(page)).toBeFocused({ timeout: 50 });
-  }).toPass();
+  await tabToFrontDesk(page);
   await expect(tooltip).toHaveText(FRONT_DESK_DESCRIPTION);
   await expect(tooltip).toBeVisible();
   await expect(frontDesk(page)).toHaveAccessibleDescription(FRONT_DESK_DESCRIPTION);
@@ -478,6 +486,170 @@ test('a failed Join on the board says why', async ({ page, browser }) => {
   await expect(join).toBeEnabled();
   const [joinBox, whyBox] = await Promise.all([join.boundingBox(), why.boundingBox()]);
   expect(whyBox?.y).toBeGreaterThanOrEqual((joinBox?.y ?? 0) + (joinBox?.height ?? 0));
+});
+
+const SPARK_NAMES = [
+  'Academy teaching',
+  'Admissions',
+  'Announcements',
+  'Child protection',
+  'Classroom supplies',
+  'Curriculum',
+  'Exam dates',
+  'Families',
+  'Finance questions',
+  'First aid',
+  'Holiday cover',
+  'IT help',
+  'Lost property',
+  'Maintenance requests',
+  'Marketing and social media',
+  'Meals and allergies',
+  'New starters',
+  'Parents’ evenings',
+  'Payroll',
+  'Policies',
+  'Reception handover',
+  'Rooms and bookings',
+  'Safeguarding updates',
+  'Staff socials',
+  'Summer camp',
+  'Timetable changes',
+  'Training and development',
+  'Transport',
+  'Trips and permissions',
+  'Visitors',
+];
+const OTHER_NAMES = [
+  '1st ESO',
+  '2nd ESO tutors',
+  '¡Hola! Spanish club',
+  'Art room',
+  'Bake sale',
+  'Basketball',
+  'Book club',
+  'Cambridge B2 First',
+  'Cambridge C1 Advanced',
+  'Car sharing',
+  'Carnival costumes',
+  'Chess after school',
+  'Choir',
+  'Christmas concert',
+  'Coffee rota',
+  'Cycling to work',
+  'Debate team',
+  'Drama group',
+  'End of year show',
+  'Erasmus exchange',
+  'French conversation',
+  'Gardening',
+  'German beginners',
+  'Halloween party',
+  'Infants team',
+  'Library corner',
+  'Maths challenge',
+  'Museum visit, Year 4',
+  'Music lessons',
+  'Nursery team',
+  'Online classes',
+  'Photography',
+  'Primary 3A',
+  'Primary 5B',
+  'Reading buddies',
+  'Recycling',
+  'Robotics',
+  'Running group',
+  'Science fair',
+  'Ski week',
+  'Sports day',
+  'Staff choir',
+  'Story time',
+  'Theatre trip',
+  'Translation requests',
+  'Volunteering',
+  'Walking tour',
+  'World Book Day',
+];
+/** 80 characters with no spaces, so nothing gives the line a place to break. */
+const LONG_NAME = 'Intercambio-'.repeat(7).slice(0, 80);
+const LONG_DESCRIPTION = 'Everything about the exchange with our partner school. '
+  .repeat(10)
+  .slice(0, 500);
+
+/** 30 Spark channels and 50 others, as Browse channels is answered. */
+const MANY_CHANNELS = [
+  ...SPARK_NAMES.map((name) => ({ name, description: `About ${name}.`, isSparkChannel: true })),
+  ...[...OTHER_NAMES, 'Museum club', LONG_NAME].map((name) => ({
+    name,
+    description: name === 'Museum club' ? LONG_DESCRIPTION : `About ${name}.`,
+    isSparkChannel: false,
+  })),
+]
+  .sort((a, b) => a.name.localeCompare(b.name))
+  .map((row, index) => ({
+    ...row,
+    id: `00000000-0000-4000-9000-${String(index).padStart(12, '0')}`,
+    visibility: 'public' as const,
+    memberCount: 3,
+    isMember: false,
+  }));
+
+/** What this reads of an element: the e2e project is typed without the DOM. */
+type Scrollable = {
+  parentElement: Scrollable | null;
+  scrollWidth: number;
+  clientWidth: number;
+  ownerDocument: {
+    documentElement: Scrollable;
+    defaultView: { getComputedStyle(element: Scrollable): { overflowY: string } };
+  };
+};
+
+/** How far past their own width the document, and whatever scrolls around `inside`, reach. */
+async function overflowAround(inside: Locator): Promise<{ document: number; scroller: number }> {
+  return inside.evaluate((node) => {
+    const element = node as unknown as Scrollable;
+    const { documentElement, defaultView } = element.ownerDocument;
+    let scroller = element.parentElement;
+    while (scroller && !/auto|scroll/.test(defaultView.getComputedStyle(scroller).overflowY)) {
+      scroller = scroller.parentElement;
+    }
+    if (!scroller) throw new Error('Nothing scrolls around the list.');
+    const past = ({ scrollWidth, clientWidth }: Scrollable) => scrollWidth - clientWidth;
+    return { document: past(documentElement), scroller: past(scroller) };
+  });
+}
+
+test('80 Channels, long names and descriptions included, fit the page', async ({ page }) => {
+  expect(MANY_CHANNELS).toHaveLength(80);
+  expect(LONG_NAME).toHaveLength(80);
+  expect(LONG_DESCRIPTION).toHaveLength(500);
+  if (!isPhone()) await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'pablo.serra@example.com');
+  // The page asks for every Public channel by naming no list.
+  await page.route(
+    (url) => url.pathname === '/api/channels/browse' && !url.searchParams.has('list'),
+    (route) => route.fulfill({ json: MANY_CHANNELS }),
+  );
+  await page.goto('/browse');
+  const names = sparkList(page).getByRole('link');
+  await expect(names).toHaveCount(30);
+  if (!isPhone()) {
+    for (const name of await names.all()) await expect(name).toBeInViewport({ ratio: 1 });
+  }
+
+  await page.getByRole('link', { name: 'See all 50, A to Z' }).click();
+  const join = morePublic(page).getByRole('button', { name: `Join ${LONG_NAME}` });
+  await expect(join).toBeVisible();
+  expect(await overflowAround(sparkList(page))).toEqual({ document: 0, scroller: 0 });
+  // Join stays on screen, and beside the name rather than pushed onto a line of its own.
+  const link = morePublic(page).getByRole('link', { name: LONG_NAME });
+  const [joinBox, nameBox] = await Promise.all([join.boundingBox(), link.boundingBox()]);
+  if (!joinBox || !nameBox) throw new Error('The long-named row isn’t laid out.');
+  expect(joinBox.x + joinBox.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(joinBox.x);
+  expect(nameBox.y).toBeLessThan(joinBox.y + joinBox.height);
+  expect(joinBox.y).toBeLessThan(nameBox.y + nameBox.height);
 });
 
 // Archived channels (#222), which leave the sidebar and the page's other two groups.
