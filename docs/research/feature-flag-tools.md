@@ -4,9 +4,19 @@ Research for [#283](https://github.com/sparklanguages/ping/issues/283), part of 
 
 SDK behaviour marked **tested** was run on a laptop against a fake local vendor server, with the SDK versions named here: `posthog-node` 6.13.5, `@configcat/sdk` 1.1.0, `@launchdarkly/node-server-sdk` 9.18.1 (in polling mode, not its default streaming) and `unleash-client` 6.12.2.
 
-## Short answer
+## Decision
 
-**Use ConfigCat on its free plan. PostHog is the runner-up.**
+**Patrick chose PostHog on 2026-12-24.** The comparison below looked at feature flags alone, and put ConfigCat first. Three things outweighed that:
+
+- **PostHog also has MCP analytics**, which could take over the usage record for Connected apps. Its TypeScript package reached 1.0 on 2026-11-06 [[npm](https://registry.npmjs.org/@posthog/mcp)] and is listed as supported. [[Installation](https://posthog.com/docs/mcp-analytics/installation.md)] Whether to use it is a separate decision, because PostHog keeps data for 1 year on the free plan and 2 years with a card [[Pricing](https://posthog.com/pricing.md)], not the 30 days Ping agreed.
+- **No flag limit was found**, against ConfigCat's 10.
+- **EU hosting and the DPA are confirmed on the free plan.** For ConfigCat, neither is.
+
+PostHog's change log costs from $250 a month, so Ping records a flag change in `audit_event` when it notices one. Only Patrick can change flags, so who did it is known.
+
+## Short answer, on feature flags alone
+
+**ConfigCat's free plan came first, and PostHog second.**
 
 - **ConfigCat is the only one of the four that covers the [first use](https://github.com/sparklanguages/ping/issues/271) without an upgrade.** Its free plan has separate prod and staging environments and a signed webhook that says who changed which flag. It also has an EU-only setting. ConfigCat says free has the same features as paid, and no page limits that setting, but this wasn't confirmed in a dashboard. Its SDK sends no user data and gives different error codes for "flags not loaded" and "flag unknown".
 - **Its weak point is 10 flags.** Connected apps needs about four (a main flag and one for each AI app), which leaves about six for features in progress. The next plan is $110 a month, over the [€50 cap for all of Ping](../spec/platform.md#cost).
