@@ -2,7 +2,6 @@ import {
   CHANNEL_DESCRIPTION_MAX,
   CHANNEL_NAME_MAX,
   type ChannelView,
-  type PublicKind,
   type ResolvePolicy,
   type UpdateChannelBody,
   updateChannelBody,
@@ -26,7 +25,7 @@ import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { useArchiveChannel, useLeaveChannel, useUnarchiveChannel, useUpdateChannel } from './api';
 import { ChoiceCard } from './ChoiceCard';
-import { PUBLIC_KIND, PUBLIC_KIND_LEGEND, PublicKindChoices } from './PublicKindChoices';
+import { SPARK_CHANNEL_CHOSEN_BY, SPARK_CHANNEL_HINT, SPARK_CHANNEL_LABEL } from './spark-channel';
 
 type Props = { channel: ChannelView; onClose(): void };
 
@@ -52,11 +51,12 @@ const RESOLVE_CHOICES: Record<ResolvePolicy, { title: string; hint: string }> = 
 
 /**
  * Channel settings (product.md › Channels), for everyone who can read the Channel: name,
- * description, "Who can resolve threads?", visibility and, for a Public channel, Communal or
- * Local. Its Channel admins change them and can turn a Public channel Private, which offers no
- * way back. A company Admin who isn't one changes only Communal or Local. Everyone else, and
- * everyone in an Archived channel, only reads them. Below sit Archive or Unarchive, for
- * whoever may, and Leave, for members.
+ * description, "Who can resolve threads?", visibility and, for a Public channel, whether it's
+ * a Spark channel. Its Channel admins change the first four and can turn a Public channel
+ * Private, which offers no way back. Only a company Admin chooses the Spark setting, and one
+ * who isn't Channel admin changes nothing else. Everyone else, and everyone in an Archived
+ * channel, only reads them. Below sit Archive or Unarchive, for whoever may, and Leave, for
+ * members.
  */
 export function ChannelSettingsDialog({ channel, onClose }: Props) {
   const [step, setStep] = useState<Step>('settings');
@@ -67,7 +67,7 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
   // Settings don't change in an Archived channel, nor while it's being unarchived.
   const changeable = !channel.isArchived && !unarchive.isPending && !unarchive.isSuccess;
   const editable = channel.isChannelAdmin && changeable;
-  const canSetPublicKind = channel.can.setPublicKind && changeable;
+  const canSetSparkChannel = channel.can.setSparkChannel && changeable;
 
   // Kept while a confirmation shows, so Back returns to the same edits.
   const update = useUpdateChannel(channel.id);
@@ -77,7 +77,7 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
     name: channel.name,
     description: channel.description,
     resolvePolicy: channel.resolvePolicy,
-    publicKind: channel.publicKind ?? undefined,
+    isSparkChannel: channel.isSparkChannel,
   };
   const form = useAppForm({
     formId: 'channel-settings',
@@ -87,11 +87,11 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
     onSubmit: async ({ value, formApi }) => {
       setFormError(null);
       try {
-        // Communal or Local goes only once touched, so saving never undoes someone else's newer
+        // The Spark setting goes only once touched, so saving never undoes someone else's newer
         // choice, and only while it shows, in case the Channel has turned Private since.
-        const { publicKind, ...others } = value;
-        const touched = canSetPublicKind && formApi.getFieldMeta('publicKind')?.isDirty;
-        const newKind = touched ? publicKind : undefined;
+        const { isSparkChannel, ...others } = value;
+        const touched = canSetSparkChannel && formApi.getFieldMeta('isSparkChannel')?.isDirty;
+        const newSpark = touched ? isSparkChannel : undefined;
         // Someone removed their Channel admin role while they were editing. Say so rather than
         // close as if it had saved, and drop those edits so saving again works.
         if (!editable) {
@@ -104,8 +104,10 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
         }
         // A company Admin who isn't Channel admin may send nothing else, so untouched there's
         // nothing to save.
-        if (!editable && !newKind) return onClose();
-        const change = editable ? { ...others, publicKind: newKind } : { publicKind: newKind };
+        if (!editable && newSpark === undefined) return onClose();
+        const change = editable
+          ? { ...others, isSparkChannel: newSpark }
+          : { isSparkChannel: newSpark };
         await update.mutateAsync(updateChannelBody.parse(change));
         onClose();
       } catch (error) {
@@ -125,13 +127,9 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
     return <LeaveDialog channel={channel} onDone={onClose} onBack={back} />;
   }
 
-  const publicKindField = (
-    <form.AppField name="publicKind">
-      {(field) => (
-        <field.RadioGroupField legend={PUBLIC_KIND_LEGEND}>
-          <PublicKindChoices />
-        </field.RadioGroupField>
-      )}
+  const sparkField = (
+    <form.AppField name="isSparkChannel">
+      {(field) => <field.CheckboxField label={SPARK_CHANNEL_LABEL} hint={SPARK_CHANNEL_HINT} />}
     </form.AppField>
   );
   const saveOrCancel = (
@@ -191,24 +189,30 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
                   </Button>
                 ) : null}
               </VisibilitySection>
-              {canSetPublicKind ? publicKindField : null}
+              {canSetSparkChannel ? (
+                sparkField
+              ) : channel.isSparkChannel ? (
+                <dl className="text-sm">
+                  <ReadOnlySparkChannel />
+                </dl>
+              ) : null}
               {formError ? <FormError>{formError}</FormError> : null}
               {actions}
               {saveOrCancel}
             </form.Form>
           </form.AppForm>
-        ) : canSetPublicKind ? (
+        ) : canSetSparkChannel ? (
           <form.AppForm>
             <form.Form className="grid gap-5">
               <DialogHeader>
                 <DialogTitle>Channel settings</DialogTitle>
                 <DialogDescription>
-                  As an Admin you can make it Communal or Local. Only its Channel admins can change
-                  the rest.
+                  As an Admin you can choose whether it’s a Spark channel. Only its Channel admins
+                  can change the rest.
                 </DialogDescription>
               </DialogHeader>
               <ReadOnlySettings channel={channel} />
-              {publicKindField}
+              {sparkField}
               {formError ? <FormError>{formError}</FormError> : null}
               {actions}
               {saveOrCancel}
@@ -227,7 +231,7 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
               )}
             </DialogHeader>
             <ReadOnlySettings channel={channel}>
-              {channel.publicKind ? <ReadOnlyPublicKind publicKind={channel.publicKind} /> : null}
+              {channel.isSparkChannel ? <ReadOnlySparkChannel /> : null}
             </ReadOnlySettings>
             {actions}
             <DialogFooter>
@@ -240,16 +244,12 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
   );
 }
 
-/** Communal or Local as text, the last row of the read-only settings. */
-function ReadOnlyPublicKind({ publicKind }: { publicKind: PublicKind }) {
-  const { title, hint } = PUBLIC_KIND[publicKind];
+/** That it's a Spark channel, as a row of text in a list of settings. */
+function ReadOnlySparkChannel() {
   return (
     <div className="grid gap-1">
-      <dt className="font-semibold">{PUBLIC_KIND_LEGEND}</dt>
-      <dd>
-        {title}
-        <span className="block text-muted-foreground">{hint}</span>
-      </dd>
+      <dt className="font-semibold">{SPARK_CHANNEL_LABEL}</dt>
+      <dd className="text-muted-foreground">{SPARK_CHANNEL_CHOSEN_BY}</dd>
     </div>
   );
 }

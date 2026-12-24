@@ -9,6 +9,7 @@ import {
   insertChannel,
   type StaffFixture,
 } from '../../db/test-support';
+import { ONLY_ADMINS_CHOOSE_SPARK_MESSAGE } from '../../permissions/channel';
 import { createTestApp, jsonHeaders, signIn, type TestApp } from '../../test/test-app';
 
 describe('Channel routes', () => {
@@ -44,13 +45,13 @@ describe('Channel routes', () => {
         name: 'Owners',
         description: 'Owners only',
         visibility: 'private',
-        publicKind: null,
+        isSparkChannel: false,
         resolvePolicy: 'any_member',
         memberCount: 1,
         isMember: true,
         isChannelAdmin: true,
         isArchived: false,
-        can: { archive: true, unarchive: true, setPublicKind: false },
+        can: { archive: true, unarchive: true, setSparkChannel: false },
       });
 
       const read = await request(`/api/channels/${channel.id}`);
@@ -58,17 +59,44 @@ describe('Channel routes', () => {
       expect(await read.json()).toEqual(channel);
     });
 
-    it.each([
-      ['Local unless its creator chooses', undefined, 'local'],
-      ['Communal when its creator chooses it', 'communal', 'communal'],
-    ])('creates a Public channel that is %s', async (_name, publicKind, expected) => {
+    it('creates a Spark channel when an Admin chooses it', async () => {
+      const request = await as(await createStaffMember({ role: 'admin' }));
+      const res = await request('/api/channels', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Class', visibility: 'public', isSparkChannel: true }),
+      });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({
+        visibility: 'public',
+        isSparkChannel: true,
+        can: { setSparkChannel: true },
+      });
+    });
+
+    it('refuses a Spark channel from a Member, saying why', async () => {
       const request = await as(await createStaffMember());
       const res = await request('/api/channels', {
         method: 'POST',
-        body: JSON.stringify({ name: 'Class', visibility: 'public', publicKind }),
+        body: JSON.stringify({ name: 'Class', visibility: 'public', isSparkChannel: true }),
+      });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: { code: 'forbidden', message: ONLY_ADMINS_CHOOSE_SPARK_MESSAGE },
+      });
+    });
+
+    it('creates a plain Public channel for a Member who leaves the Spark setting out', async () => {
+      const request = await as(await createStaffMember());
+      const res = await request('/api/channels', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Class', visibility: 'public' }),
       });
       expect(res.status).toBe(201);
-      expect(await res.json()).toMatchObject({ visibility: 'public', publicKind: expected });
+      expect(await res.json()).toMatchObject({
+        visibility: 'public',
+        isSparkChannel: false,
+        can: { setSparkChannel: false },
+      });
     });
 
     it('refuses a missing name with a validation error the UI can show', async () => {
@@ -244,6 +272,7 @@ describe('Channel routes', () => {
           name: `${tag} Class`,
           description: '',
           visibility: 'public',
+          isSparkChannel: false,
           memberCount: 0,
           isMember: false,
         },
@@ -254,6 +283,7 @@ describe('Channel routes', () => {
           name: `${tag} Alpha`,
           description: '',
           visibility: 'public',
+          isSparkChannel: true,
           memberCount: 1,
           isMember: false,
         },
@@ -262,6 +292,7 @@ describe('Channel routes', () => {
           name: `${tag} Bravo`,
           description: '',
           visibility: 'public',
+          isSparkChannel: true,
           memberCount: 2,
           isMember: true,
         },
@@ -305,6 +336,7 @@ describe('Channel routes', () => {
           name: `${tag} Communal`,
           description: '',
           visibility: 'public',
+          isSparkChannel: true,
           memberCount: 2,
           isMember: true,
         },
@@ -313,6 +345,7 @@ describe('Channel routes', () => {
           name: `${tag} Local`,
           description: '',
           visibility: 'public',
+          isSparkChannel: false,
           memberCount: 0,
           isMember: false,
         },
@@ -321,6 +354,7 @@ describe('Channel routes', () => {
           name: `${tag} Private`,
           description: '',
           visibility: 'private',
+          isSparkChannel: false,
           memberCount: 2,
           isMember: true,
         },

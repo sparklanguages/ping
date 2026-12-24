@@ -10,6 +10,7 @@ import {
   insertThread,
   type StaffFixture,
 } from '../../db/test-support';
+import { ONLY_ADMINS_CHOOSE_SPARK_MESSAGE } from '../../permissions/channel';
 import { createTestApp, jsonHeaders, signIn, type TestApp } from '../../test/test-app';
 
 describe('PATCH /api/channels/:channelId', () => {
@@ -92,7 +93,7 @@ describe('PATCH /api/channels/:channelId', () => {
     });
   });
 
-  describe('making a Public channel Communal or Local', () => {
+  describe('making a Public channel a Spark channel', () => {
     /** Every trace a change could leave: audit events, Threads and Pings in the Channel. */
     const tracesOf = (channelId: string) =>
       asOwner(async (query) => ({
@@ -107,14 +108,24 @@ describe('PATCH /api/channels/:channelId', () => {
         pings: (await query('select 1 from ping where channel_id = $1', [channelId])).rowCount,
       }));
 
+    /** A Spark or plain Public channel with a Channel admin who isn't an Admin. */
+    async function channelWithAdmin(isSpark = false) {
+      const channelAdmin = await createStaffMember();
+      const channel = await insertChannel({
+        communal: isSpark,
+        members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+      });
+      return { channelAdmin, channel };
+    }
+
     it.each([
-      ['a Channel admin', 'member'],
-      ['a company Admin who isn’t in the Channel', 'admin'],
-    ] as const)(
-      'lets %s switch it both ways, recording each change and Pinging nobody',
-      async (_name, role) => {
-        const actor = await createStaffMember({ role });
-        const channelAdmin = role === 'admin' ? await createStaffMember() : actor;
+      ['isn’t in the Channel', false],
+      ['is its Channel admin', true],
+    ])(
+      'lets an Admin who %s switch it on and off, recording each change and Pinging nobody',
+      async (_name, isChannelAdmin) => {
+        const actor = await createStaffMember({ role: 'admin' });
+        const channelAdmin = isChannelAdmin ? actor : await createStaffMember();
         const channel = await insertChannel({
           members: [
             { staffId: channelAdmin.id, channelAdmin: true },
@@ -122,24 +133,24 @@ describe('PATCH /api/channels/:channelId', () => {
           ],
         });
         const request = await as(actor);
-        for (const publicKind of ['communal', 'local'] as const) {
+        for (const isSparkChannel of [true, false]) {
           const res = await request(channelPath(channel.id), {
             method: 'PATCH',
-            body: { publicKind },
+            body: { isSparkChannel },
           });
           expect(res.status).toBe(200);
           expect(await res.json()).toMatchObject({
-            publicKind,
+            isSparkChannel,
             visibility: 'public',
             name: channel.name,
-            can: { setPublicKind: true },
+            can: { setSparkChannel: true },
           });
         }
         const change = { actor_id: actor.id, target_staff_id: null };
         expect(await tracesOf(channel.id)).toEqual({
           audit: [
-            { kind: 'channel_made_communal', ...change },
-            { kind: 'channel_made_local', ...change },
+            { kind: 'channel_made_spark', ...change },
+            { kind: 'channel_unmade_spark', ...change },
           ],
           threads: 0,
           pings: 0,
@@ -147,26 +158,59 @@ describe('PATCH /api/channels/:channelId', () => {
       },
     );
 
-    it('records nothing when the Channel is already that kind', async () => {
-      const channelAdmin = await createStaffMember();
-      const channel = await insertChannel({
-        members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+    it('records nothing when the Channel already has that setting', async () => {
+      const admin = await createStaffMember({ role: 'admin' });
+      const { channel } = await channelWithAdmin(true);
+      const res = await (await as(admin))(channelPath(channel.id), {
+        method: 'PATCH',
+        body: { isSparkChannel: true },
       });
+      expect(res.status).toBe(200);
+      expect((await tracesOf(channel.id)).audit).toEqual([]);
+    });
+
+    it('lets an Admin who is its Channel admin change it along with the name', async () => {
+      const admin = await createStaffMember({ role: 'admin' });
+      const channel = await insertChannel({
+        members: [{ staffId: admin.id, channelAdmin: true }],
+      });
+      const res = await (await as(admin))(channelPath(channel.id), {
+        method: 'PATCH',
+        body: { name: 'Front desk', isSparkChannel: true },
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ name: 'Front desk', isSparkChannel: true });
+    });
+
+    it('refuses a Channel admin who isn’t an Admin, changing nothing', async () => {
+      const { channelAdmin, channel } = await channelWithAdmin(true);
+      const request = await as(channelAdmin);
+      const res = await request(channelPath(channel.id), {
+        method: 'PATCH',
+        body: { name: 'Renamed', isSparkChannel: false },
+      });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: { code: 'forbidden', message: ONLY_ADMINS_CHOOSE_SPARK_MESSAGE },
+      });
+      const after = (await (await request(channelPath(channel.id))).json()) as ChannelView;
+      expect(after).toMatchObject({ name: channel.name, isSparkChannel: true });
+    });
+
+    // A tab left open across the release still sends the old field, which is ignored.
+    it('saves a Channel admin’s other settings from an older tab, leaving it a Spark channel', async () => {
+      const { channelAdmin, channel } = await channelWithAdmin(true);
       const res = await (await as(channelAdmin))(channelPath(channel.id), {
         method: 'PATCH',
         body: { name: 'Class', publicKind: 'local' },
       });
       expect(res.status).toBe(200);
-      expect(await res.json()).toMatchObject({ name: 'Class', publicKind: 'local' });
+      expect(await res.json()).toMatchObject({ name: 'Class', isSparkChannel: true });
       expect((await tracesOf(channel.id)).audit).toEqual([]);
     });
 
-    it('leaves a Communal channel that turns Private neither', async () => {
-      const channelAdmin = await createStaffMember();
-      const channel = await insertChannel({
-        communal: true,
-        members: [{ staffId: channelAdmin.id, channelAdmin: true }],
-      });
+    it('stops being a Spark channel when it turns Private', async () => {
+      const { channelAdmin, channel } = await channelWithAdmin(true);
       const res = await (await as(channelAdmin))(channelPath(channel.id), {
         method: 'PATCH',
         body: { visibility: 'private' },
@@ -174,8 +218,8 @@ describe('PATCH /api/channels/:channelId', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({
         visibility: 'private',
-        publicKind: null,
-        can: { setPublicKind: false },
+        isSparkChannel: false,
+        can: { setSparkChannel: false },
       });
       expect((await tracesOf(channel.id)).audit).toMatchObject([{ kind: 'channel_made_private' }]);
     });

@@ -480,6 +480,21 @@ export const MATRIX: MatrixRow[] = [
     ),
   ),
 
+  // Create a Spark channel: company Admins only (#277).
+  ...rowsFor(
+    {
+      route: 'POST /api/channels',
+      action: 'create a Spark channel',
+      channel: null,
+      request: () => ({
+        path: '/api/channels',
+        method: 'POST',
+        body: { name: 'Ops', visibility: 'public', isSparkChannel: true },
+      }),
+    },
+    adminsOnly(201),
+  ),
+
   // List my Channels (the sidebar): anyone.
   ...rowsFor(
     {
@@ -759,46 +774,42 @@ export const MATRIX: MatrixRow[] = [
     ),
   ),
 
-  // Make a Public channel Communal or Local: its Channel admins and any company Admin, outside
-  // an Archived channel. A Private channel is neither, so its members are refused, its Channel
-  // admins included, and nobody else can see it. From "Split Public channels into Communal and
-  // Local on Browse channels" (#132).
+  // Make a Public channel a Spark channel: company Admins only, in the Channel or not, outside
+  // an Archived channel. Channel admins who aren't Admins are refused. A Private channel is
+  // never one, so its members are refused and nobody else can see it. From "Spark channels and
+  // the Browse channels page" (#277).
   ...(['public', 'private', 'archived', 'archivedPrivate'] as const).flatMap((channel) =>
     rowsFor(
       {
         route: 'PATCH /api/channels/:channelId',
-        action: `make a ${CHANNEL_KIND_NAME[channel]} channel Communal`,
+        action: `make a ${CHANNEL_KIND_NAME[channel]} channel a Spark channel`,
         channel,
         request: (ctx) => ({
           path: `/api/channels/${ctx.channel?.id}`,
           method: 'PATCH',
-          body: { publicKind: 'communal' },
+          body: { isSparkChannel: true },
         }),
       },
       channel === 'private' || channel === 'archivedPrivate'
         ? hiddenUnlessMember
-        : membershipChange(
-            channel,
-            200,
-            (actor) => CHANNEL_ROLE[actor] === 'channelAdmin' || ADMINS.has(actor),
-          ),
+        : membershipChange(channel, 200, (actor) => ADMINS.has(actor)),
     ),
   ),
 
-  // The same change with another setting beside it: Channel admins only, so a company Admin
-  // can't slip one through.
+  // The same change with another setting beside it needs someone who is both an Admin and its
+  // Channel admin, which no matrix actor is; settings-routes.int.test.ts covers that person.
   ...rowsFor(
     {
       route: 'PATCH /api/channels/:channelId',
-      action: 'make a Public channel Communal and rename it',
+      action: 'make a Public channel a Spark channel and rename it',
       channel: 'public',
       request: (ctx) => ({
         path: `/api/channels/${ctx.channel?.id}`,
         method: 'PATCH',
-        body: { publicKind: 'communal', name: 'Front desk' },
+        body: { isSparkChannel: true, name: 'Front desk' },
       }),
     },
-    membershipChange('public', 200, (actor) => CHANNEL_ROLE[actor] === 'channelAdmin'),
+    refused,
   ),
 
   // Turn a Public channel Private: Channel admins only, outside an Archived channel.

@@ -7,7 +7,6 @@ import type {
   ChannelMemberView,
   ChannelView,
   MemberCandidate,
-  PublicKind,
   ResolvePolicy,
   SidebarChannel,
 } from '@ping/shared';
@@ -36,7 +35,8 @@ export async function findChannel(
       name: channel.name,
       description: channel.description,
       visibility: channel.visibility,
-      isCommunal: channel.isCommunal,
+      // False for a Private channel: the channel_communal_is_public check keeps it so.
+      isSparkChannel: channel.isCommunal,
       resolvePolicy: channel.resolvePolicy,
       memberCount,
       isChannelAdmin: channelMember.isChannelAdmin,
@@ -50,13 +50,10 @@ export async function findChannel(
     .where(eq(channel.id, channelId));
   const row = rows[0];
   if (!row) return undefined;
-  const { isChannelAdmin, isCommunal, ...rest } = row;
-  const publicKind: PublicKind | null =
-    rest.visibility === 'private' ? null : isCommunal ? 'communal' : 'local';
+  const { isChannelAdmin, ...rest } = row;
   // The left join finds the actor's own channel_member row, or nothing.
   const access = {
     ...rest,
-    publicKind,
     isMember: isChannelAdmin !== null,
     isChannelAdmin: isChannelAdmin ?? false,
   };
@@ -127,6 +124,7 @@ export async function listBrowseChannels(
       name: channel.name,
       description: channel.description,
       visibility: channel.visibility,
+      isSparkChannel: channel.isCommunal,
       memberCount,
       actorRow: channelMember.staffId,
     })
@@ -344,8 +342,8 @@ export async function recordMembershipChange(
 
 /**
  * Changes a Channel's name, description and "Who can resolve threads?", whichever are
- * given, as its Channel admin. Never its visibility or Communal or Local: makeChannelPrivate
- * and setPublicKind do those.
+ * given, as its Channel admin. Never its visibility or the Spark setting: makeChannelPrivate
+ * and setSparkChannel do those.
  */
 export async function updateChannelSettings(
   { tx }: ActorTx,
@@ -371,15 +369,15 @@ export async function recordChannelMadePrivate(
     .values({ actorId: actor.staffId, kind: 'channel_made_private', channelId });
 }
 
-/** Records a Public channel turning Communal or Local in audit_event, as the actor. */
-export async function recordPublicKindChange(
+/** Records a Public channel becoming a Spark channel, or stopping, in audit_event, as the actor. */
+export async function recordSparkChannelChange(
   { tx, actor }: ActorTx,
   channelId: string,
-  publicKind: PublicKind,
+  isSparkChannel: boolean,
 ): Promise<void> {
   await tx.insert(auditEvent).values({
     actorId: actor.staffId,
-    kind: publicKind === 'communal' ? 'channel_made_communal' : 'channel_made_local',
+    kind: isSparkChannel ? 'channel_made_spark' : 'channel_unmade_spark',
     channelId,
   });
 }

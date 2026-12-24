@@ -23,11 +23,17 @@ function nameButton(page: Page, name: string): Locator {
     .getByRole('button', { name: `${name}, Channel settings` });
 }
 
+/** The tick box Admins get, in Create channel and the Channel settings. */
+function sparkBox(dialog: Locator): Locator {
+  return dialog.getByRole('checkbox', { name: 'Spark channel' });
+}
+
 /** A read-only dialog: the settings as text, nothing to edit, and Close. */
 async function expectReadOnly(dialog: Locator, description: string): Promise<void> {
   await expect(dialog.getByText(description)).toBeVisible();
   await expect(dialog.getByRole('textbox')).toHaveCount(0);
   await expect(dialog.getByRole('radio')).toHaveCount(0);
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Make Private…' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Close' })).toBeVisible();
@@ -142,21 +148,14 @@ test('a Channel admin edits the settings, and archives (leaving the sidebar), un
 });
 
 // Marta is a company Admin and never joins the Channel, so it's the only setting she changes.
-test('a company Admin makes a Channel they aren’t in Communal, and can change nothing else', async ({
-  page,
-  browser,
-}) => {
+test('an Admin makes a Channel they aren’t in a Spark channel', async ({ page, browser }) => {
   const name = `Class ${test.info().project.name} ${Date.now()}`;
   await signIn(page, 'pablo.serra@example.com');
   await page.getByRole('button', { name: 'Create channel' }).click();
   const create = page.getByRole('dialog', { name: 'Create a Channel' });
   await create.getByLabel('Name').fill(name);
-  // Choosing Private drops the choice; going back to Public starts it at Local again.
-  await create.getByRole('radio', { name: /^Communal/ }).check();
-  await create.getByRole('radio', { name: /^Private/ }).check();
-  await expect(create.getByRole('radio', { name: /^Communal/ })).toHaveCount(0);
-  await create.getByRole('radio', { name: /^Public/ }).check();
-  await expect(create.getByRole('radio', { name: /^Local/ })).toBeChecked();
+  await expect(create.getByRole('radio', { name: /^Public/ })).toBeChecked();
+  await expect(sparkBox(create)).toHaveCount(0);
   await create.getByRole('button', { name: 'Create channel' }).click();
   await expect(
     page.getByRole('region', { name: 'Channel' }).getByRole('heading', { name }),
@@ -167,42 +166,84 @@ test('a company Admin makes a Channel they aren’t in Communal, and can change 
   let dialog = await openSettings(marta);
   await expect(dialog.getByRole('textbox')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Make Private…' })).toHaveCount(0);
-  await expect(dialog.getByRole('radio')).toHaveCount(2);
-  await dialog.getByRole('radio', { name: /^Communal/ }).check();
-  await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog.getByRole('radio')).toHaveCount(0);
+  await expect(sparkBox(dialog)).toHaveAccessibleDescription(
+    'Shown first on Browse channels, for all staff.',
+  );
+  // On, then off again, which saves too, then back on.
+  for (const ticked of [true, false, true]) {
+    await sparkBox(dialog).setChecked(ticked);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+    dialog = await openSettings(marta);
+    await expect(sparkBox(dialog)).toBeChecked({ checked: ticked });
+  }
   await marta.goto('/browse');
   await expect(
     marta.getByRole('list', { name: 'Communal channels' }).getByRole('link', { name }),
   ).toBeVisible();
 
-  // Its Channel admin turns it back, among the other settings.
+  // Its Channel admin reads it, changes the other settings, and it stays a Spark channel.
   await page.reload();
   dialog = await openSettings(page);
-  await expect(dialog.getByRole('radio', { name: /^Communal/ })).toBeChecked();
-  await dialog.getByRole('radio', { name: /^Local/ }).check();
+  await expect(dialog.getByText('Chosen by Spark’s Admins for all staff.')).toBeVisible();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  const renamed = `${name} renamed`;
+  await dialog.getByLabel('Name').fill(renamed);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toHaveCount(0);
-  await page.goto('/browse?list=local');
-  await expect(
-    page.getByRole('list', { name: 'Local channels' }).getByRole('link', { name }),
-  ).toBeVisible();
+  dialog = await openSettings(page);
+  await expect(dialog.getByText('Chosen by Spark’s Admins for all staff.')).toBeVisible();
   await marta.context().close();
 });
 
-test('settings left open while the Channel turns Private still save, without Communal or Local', async ({
+test('an Admin creates a Spark channel', async ({ page }) => {
+  const name = `Notices ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'marta.ruiz@example.com');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(name);
+  // Choosing Private drops the tick box; going back to Public starts it unticked.
+  await sparkBox(create).check();
+  await create.getByRole('radio', { name: /^Private/ }).check();
+  await expect(sparkBox(create)).toHaveCount(0);
+  await create.getByRole('radio', { name: /^Public/ }).check();
+  await expect(sparkBox(create)).not.toBeChecked();
+  await sparkBox(create).check();
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Channel' }).getByRole('heading', { name }),
+  ).toBeVisible();
+  await expect(sparkBox(await openSettings(page))).toBeChecked();
+  await page.keyboard.press('Escape');
+
+  // Ticked and then switched to Private, it's created as a plain Private channel.
+  // On a phone the sidebar, with Create channel, is Home.
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  await create.getByLabel('Name').fill(`${name} private`);
+  await sparkBox(create).check();
+  await create.getByRole('radio', { name: /^Private/ }).check();
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  await expect(create).toHaveCount(0);
+  await expect(
+    page.getByRole('region', { name: 'Channel' }).getByRole('heading', { name: `${name} private` }),
+  ).toBeVisible();
+});
+
+test('settings left open while the Channel turns Private still save, without the Spark setting', async ({
   page,
   context,
 }) => {
   const name = `Exams ${test.info().project.name} ${Date.now()}`;
-  await signIn(page, 'pablo.serra@example.com');
+  await signIn(page, 'marta.ruiz@example.com');
   await page.getByRole('button', { name: 'Create channel' }).click();
   const create = page.getByRole('dialog', { name: 'Create a Channel' });
   await create.getByLabel('Name').fill(name);
   await create.getByRole('button', { name: 'Create channel' }).click();
   const dialog = await openSettings(page);
   await dialog.getByLabel('Description').fill('Dates and rooms.');
-  await dialog.getByRole('radio', { name: /^Communal/ }).check();
+  await sparkBox(dialog).check();
 
   // The same Channel, turned Private from another tab.
   const other = await context.newPage();
@@ -211,7 +252,7 @@ test('settings left open while the Channel turns Private still save, without Com
   await other.getByRole('button', { name: 'Make Private', exact: true }).click();
   await expect(other.getByRole('dialog')).toHaveCount(0);
 
-  await expect(dialog.getByRole('radio', { name: /^Communal/ })).toHaveCount(0);
+  await expect(sparkBox(dialog)).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toHaveCount(0);
   await expect((await openSettings(page)).getByLabel('Description')).toHaveValue(
@@ -219,7 +260,7 @@ test('settings left open while the Channel turns Private still save, without Com
   );
 });
 
-// Marta is a company Admin, so losing the Channel admin role leaves her Communal or Local.
+// Marta is a company Admin, so losing the Channel admin role leaves her the Spark setting.
 test('a company Admin who loses the Channel admin role while editing is told the edits weren’t saved', async ({
   page,
 }) => {
@@ -254,8 +295,8 @@ test('a company Admin who loses the Channel admin role while editing is told the
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog.getByText(/your changes to the other settings weren’t saved/)).toBeVisible();
 
-  // Communal or Local is still hers to change.
-  await dialog.getByRole('radio', { name: /^Communal/ }).check();
+  // The Spark setting is still hers to change.
+  await sparkBox(dialog).check();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toHaveCount(0);
 });

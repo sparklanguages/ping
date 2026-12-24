@@ -183,8 +183,8 @@ export function useSetChannelAdmin(channelId: string) {
 }
 
 /**
- * Changes a Channel's settings (Channel admins only, but a company Admin can make a Public
- * channel Communal or Local), or turns a Public channel Private.
+ * Changes a Channel's settings (Channel admins only, except that only a company Admin chooses
+ * whether a Public channel is a Spark channel), or turns a Public channel Private.
  * The answer is the Channel as it now is. Its name shows in the sidebar and Browse
  * channels too; a new System thread reaches the feed over live updates.
  */

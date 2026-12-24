@@ -10,19 +10,18 @@ const channelVisibility = z.enum(['public', 'private'], { error: 'Choose Public 
 export type ChannelVisibility = z.infer<typeof channelVisibility>;
 
 /**
- * The two kinds of Public channel: Communal ones are listed on Browse channels, Local ones a
- * step further away. It never changes who can read a Channel. A Private channel is neither.
+ * A Spark channel is a Public channel that Admins chose for all Staff, shown first on Browse
+ * channels. It never changes who can read a Channel. A Private channel is never one.
  */
-const publicKind = z.enum(['communal', 'local'], { error: 'Choose Communal or Local.' });
-export type PublicKind = z.infer<typeof publicKind>;
+const isSparkChannel = z.boolean({ error: 'Say whether it’s a Spark channel.' });
 
-/** Why a Private channel can't be made Communal or Local, by anyone. */
-export const ONLY_PUBLIC_HAS_KIND_MESSAGE = 'Only a Public channel can be Communal or Local.';
-const NOT_PUBLIC_KIND = { path: ['publicKind'], message: ONLY_PUBLIC_HAS_KIND_MESSAGE };
+/** Why a Private channel can't be a Spark channel, by anyone. */
+export const SPARK_IS_PUBLIC_MESSAGE = 'Only a Public channel can be a Spark channel.';
+const NOT_PUBLIC_SPARK = { path: ['isSparkChannel'], message: SPARK_IS_PUBLIC_MESSAGE };
 
-/** No Private channel is Communal or Local. */
-const kindFitsVisibility = (body: { visibility?: ChannelVisibility; publicKind?: PublicKind }) =>
-  body.visibility !== 'private' || body.publicKind === undefined;
+/** No Private channel is a Spark channel. */
+const sparkFitsVisibility = (body: { visibility?: ChannelVisibility; isSparkChannel?: boolean }) =>
+  body.visibility !== 'private' || body.isSparkChannel !== true;
 
 /**
  * "Who can resolve threads?": any Channel member (the default), or only the Thread's
@@ -47,15 +46,15 @@ const channelDescription = z
     `Keep the description to ${CHANNEL_DESCRIPTION_MAX} characters or fewer.`,
   );
 
-/** POST /api/channels. A Public channel is Local unless `publicKind` says Communal. */
+/** POST /api/channels. A Channel is a Spark channel only when `isSparkChannel` says so. */
 export const createChannelBody = z
   .object({
     name: channelName,
     description: channelDescription.default(''),
     visibility: channelVisibility,
-    publicKind: publicKind.optional(),
+    isSparkChannel: isSparkChannel.optional(),
   })
-  .refine(kindFitsVisibility, NOT_PUBLIC_KIND);
+  .refine(sparkFitsVisibility, NOT_PUBLIC_SPARK);
 export type CreateChannelBody = z.input<typeof createChannelBody>;
 
 /**
@@ -69,9 +68,9 @@ export const updateChannelBody = z
     description: channelDescription.optional(),
     resolvePolicy: resolvePolicy.optional(),
     visibility: channelVisibility.optional(),
-    publicKind: publicKind.optional(),
+    isSparkChannel: isSparkChannel.optional(),
   })
-  .refine(kindFitsVisibility, NOT_PUBLIC_KIND)
+  .refine(sparkFitsVisibility, NOT_PUBLIC_SPARK)
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     message: 'Change at least one setting.',
   });
@@ -140,8 +139,8 @@ export type ChannelView = {
   name: string;
   description: string;
   visibility: ChannelVisibility;
-  /** Null for a Private channel, which is neither. */
-  publicKind: PublicKind | null;
+  /** False for a Private channel, which is never one. */
+  isSparkChannel: boolean;
   resolvePolicy: ResolvePolicy;
   memberCount: number;
   isMember: boolean;
@@ -151,7 +150,7 @@ export type ChannelView = {
    * Which Channel controls the viewer gets, decided by the server so the SPA only hides
    * what it would refuse. Unarchiving one that isn't Archived changes nothing.
    */
-  can: { archive: boolean; unarchive: boolean; setPublicKind: boolean };
+  can: { archive: boolean; unarchive: boolean; setSparkChannel: boolean };
 };
 
 /** A row in the sidebar's Channels section: a Channel the Staff member is a member of. */
@@ -163,5 +162,5 @@ export type SidebarChannel = Pick<ChannelView, 'id' | 'name' | 'visibility'>;
  */
 export type BrowseChannel = Pick<
   ChannelView,
-  'id' | 'name' | 'description' | 'visibility' | 'memberCount' | 'isMember'
+  'id' | 'name' | 'description' | 'visibility' | 'isSparkChannel' | 'memberCount' | 'isMember'
 >;

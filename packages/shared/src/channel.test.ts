@@ -6,6 +6,7 @@ import {
   channelMemberParams,
   channelParams,
   createChannelBody,
+  SPARK_IS_PUBLIC_MESSAGE,
   setChannelAdminBody,
   updateChannelBody,
 } from './channel';
@@ -29,25 +30,37 @@ describe('createChannelBody', () => {
     });
   });
 
-  it.each(['communal', 'local'] as const)('accepts a %s Public channel', (publicKind) => {
+  it.each([true, false])('accepts isSparkChannel %s on a Public channel', (isSparkChannel) => {
     expect(
-      createChannelBody.parse({ name: 'Ops', visibility: 'public', publicKind }),
-    ).toMatchObject({ publicKind });
+      createChannelBody.parse({ name: 'Ops', visibility: 'public', isSparkChannel }),
+    ).toMatchObject({ isSparkChannel });
+  });
+
+  it('accepts a Private channel that says it isn’t a Spark channel', () => {
+    expect(
+      createChannelBody.parse({ name: 'Ops', visibility: 'private', isSparkChannel: false }),
+    ).toMatchObject({ visibility: 'private', isSparkChannel: false });
+  });
+
+  it('ignores the field older tabs still send', () => {
+    expect(
+      createChannelBody.parse({ name: 'Ops', visibility: 'public', publicKind: 'local' }),
+    ).toEqual({ name: 'Ops', description: '', visibility: 'public' });
   });
 
   // Every rule a Staff member can trip says what to do, in plain English.
   it.each([
     [
-      'a Private channel that is Communal',
-      { name: 'Ops', visibility: 'private', publicKind: 'communal' },
-      'publicKind',
-      'Only a Public channel can be Communal or Local.',
+      'a Private Spark channel',
+      { name: 'Ops', visibility: 'private', isSparkChannel: true },
+      'isSparkChannel',
+      SPARK_IS_PUBLIC_MESSAGE,
     ],
     [
-      'an unknown kind',
-      { name: 'Ops', visibility: 'public', publicKind: 'global' },
-      'publicKind',
-      'Choose Communal or Local.',
+      'a Spark setting that isn’t yes or no',
+      { name: 'Ops', visibility: 'public', isSparkChannel: 'yes' },
+      'isSparkChannel',
+      'Say whether it’s a Spark channel.',
     ],
     ['an empty name', { name: '', visibility: 'public' }, 'name', 'Give the Channel a name.'],
     [
@@ -168,19 +181,28 @@ describe('updateChannelBody', () => {
     expect(updateChannelBody.parse({ visibility: 'public' })).toEqual({ visibility: 'public' });
   });
 
-  it('accepts Communal or Local on its own', () => {
-    expect(updateChannelBody.parse({ publicKind: 'communal' })).toEqual({ publicKind: 'communal' });
-    expect(updateChannelBody.parse({ publicKind: 'local' })).toEqual({ publicKind: 'local' });
+  it.each([true, false])('accepts isSparkChannel %s on its own', (isSparkChannel) => {
+    expect(updateChannelBody.parse({ isSparkChannel })).toEqual({ isSparkChannel });
+  });
+
+  it('accepts turning Private while saying it isn’t a Spark channel', () => {
+    const change = { visibility: 'private' as const, isSparkChannel: false };
+    expect(updateChannelBody.parse(change)).toEqual(change);
   });
 
   it.each([
     [
-      'turning Private and Local at once',
-      { visibility: 'private', publicKind: 'local' },
-      'publicKind',
-      'Only a Public channel can be Communal or Local.',
+      'turning Private and into a Spark channel at once',
+      { visibility: 'private', isSparkChannel: true },
+      'isSparkChannel',
+      SPARK_IS_PUBLIC_MESSAGE,
     ],
-    ['an unknown kind', { publicKind: 'global' }, 'publicKind', 'Choose Communal or Local.'],
+    [
+      'a Spark setting that isn’t yes or no',
+      { isSparkChannel: 'yes' },
+      'isSparkChannel',
+      'Say whether it’s a Spark channel.',
+    ],
     ['nothing to change', {}, '', 'Change at least one setting.'],
     ['an empty name', { name: ' ' }, 'name', 'Give the Channel a name.'],
     ['a long name', { name: 'x'.repeat(81) }, 'name', 'Keep the name to 80 characters or fewer.'],

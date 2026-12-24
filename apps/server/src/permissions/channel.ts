@@ -6,7 +6,7 @@ import {
   type ChannelMembers,
   type ChannelView,
   type ChannelVisibility,
-  ONLY_PUBLIC_HAS_KIND_MESSAGE,
+  SPARK_IS_PUBLIC_MESSAGE,
   type UpdateChannelBody,
 } from '@ping/shared';
 import type { Actor } from './actor';
@@ -18,8 +18,18 @@ export type ChannelAccess = { visibility: ChannelVisibility; isMember: boolean }
 /** Joining also needs to know whether the Channel is Archived. */
 type JoinAccess = ChannelAccess & { isArchived: boolean };
 
-/** Anyone can create a Channel, and becomes its Channel admin. */
-export function canCreateChannel(_actor: Actor): Decision {
+/** Why someone who isn't an Admin can't make a Channel a Spark channel, or stop it being one. */
+export const ONLY_ADMINS_CHOOSE_SPARK_MESSAGE =
+  'Only Admins choose which Channels are Spark channels.';
+
+/**
+ * Anyone can create a Channel, and becomes its Channel admin. Only an Admin can create it as a
+ * Spark channel.
+ */
+export function canCreateChannel(actor: Actor, input: { isSparkChannel?: boolean }): Decision {
+  if (input.isSparkChannel === true && actor.role !== 'admin') {
+    return deny({ kind: 'refused', message: ONLY_ADMINS_CHOOSE_SPARK_MESSAGE });
+  }
   return allow();
 }
 
@@ -222,7 +232,7 @@ export type ChannelAdminTarget = {
   otherActiveChannelAdmins: number;
 };
 
-/** A company Admin's powers over a Public channel: its Channel admins, and Communal or Local. */
+/** A company Admin's powers over a Public channel: its Channel admins, and the Spark setting. */
 function actsAsCompanyAdmin(actor: Actor, channel: ChannelAccess): boolean {
   return actor.role === 'admin' && channel.visibility === 'public';
 }
@@ -294,17 +304,20 @@ export function canSetChannelAdmin(
 export const PRIVATE_STAYS_PRIVATE_MESSAGE =
   'A Private channel can’t be made Public. Its members wrote in it expecting privacy. Create a new Public channel instead.';
 
-/** Whether a change is to Communal or Local and nothing else. */
-function changesOnlyPublicKind({ publicKind, ...others }: UpdateChannelBody): boolean {
-  return publicKind !== undefined && Object.values(others).every((value) => value === undefined);
+/** Whether a change is to the Spark setting and nothing else. */
+function changesOnlySparkChannel({ isSparkChannel, ...others }: UpdateChannelBody): boolean {
+  return (
+    isSparkChannel !== undefined && Object.values(others).every((value) => value === undefined)
+  );
 }
 
 /**
  * Only Channel admins change a Channel's name, description, "Who can resolve threads?" and
  * visibility; company Admins get no exception (they make themselves Channel admin first).
- * They do make a Public channel Communal or Local directly, as long as nothing else changes
- * with it (#132). Nothing changes in an Archived channel, nobody makes a Private channel
- * Public, and a Private channel is neither Communal nor Local.
+ * Only company Admins choose whether a Public channel is a Spark channel (#277): Channel
+ * admins who aren't are refused, with whatever else they sent. An Admin who isn't Channel
+ * admin changes that one setting and nothing with it. Nothing changes in an Archived channel,
+ * nobody makes a Private channel Public, and a Private channel is never a Spark channel.
  */
 export function canChangeChannelSettings(
   actor: Actor,
@@ -322,23 +335,15 @@ export function canChangeChannelSettings(
   if (channel.visibility === 'private' && change.visibility === 'public') {
     return deny({ kind: 'refused', message: PRIVATE_STAYS_PRIVATE_MESSAGE });
   }
-  if (channel.visibility === 'private' && change.publicKind !== undefined) {
-    return deny({ kind: 'refused', message: ONLY_PUBLIC_HAS_KIND_MESSAGE });
+  if (channel.visibility === 'private' && change.isSparkChannel !== undefined) {
+    return deny({ kind: 'refused', message: SPARK_IS_PUBLIC_MESSAGE });
+  }
+  if (change.isSparkChannel !== undefined && actor.role !== 'admin') {
+    return deny({ kind: 'refused', message: ONLY_ADMINS_CHOOSE_SPARK_MESSAGE });
   }
   if (channel.isChannelAdmin) return allow();
-  if (!changesOnlyPublicKind(change)) {
-    return deny({
-      kind: 'refused',
-      message: 'Only Channel admins change this Channel’s settings.',
-    });
-  }
-  if (!actsAsCompanyAdmin(actor, channel)) {
-    return deny({
-      kind: 'refused',
-      message: 'Only Channel admins and company Admins can make this Channel Communal or Local.',
-    });
-  }
-  return allow();
+  if (changesOnlySparkChannel(change) && actsAsCompanyAdmin(actor, channel)) return allow();
+  return deny({ kind: 'refused', message: 'Only Channel admins change this Channel’s settings.' });
 }
 
 export function requireCanChangeChannelSettings(
@@ -397,8 +402,8 @@ export function channelActions(actor: Actor, channel: MembershipAccess): Channel
   return {
     archive: canArchiveChannel(actor, channel).allow,
     unarchive: canUnarchiveChannel(actor, channel).allow,
-    // The answer is the same for either kind.
-    setPublicKind: canChangeChannelSettings(actor, channel, { publicKind: 'local' }).allow,
+    // The answer is the same for on and off.
+    setSparkChannel: canChangeChannelSettings(actor, channel, { isSparkChannel: true }).allow,
   };
 }
 
@@ -466,8 +471,8 @@ export function requireCanLeaveChannel(actor: Actor, channel: LeaveAccess): void
   requireAllowed(canLeaveChannel(actor, channel));
 }
 
-export function requireCanCreateChannel(actor: Actor): void {
-  requireAllowed(canCreateChannel(actor));
+export function requireCanCreateChannel(actor: Actor, input: { isSparkChannel?: boolean }): void {
+  requireAllowed(canCreateChannel(actor, input));
 }
 
 export function requireCanListOwnChannels(actor: Actor): void {
