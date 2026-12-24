@@ -1,5 +1,6 @@
 // RLS suite: pending_file_deletion is insert only for ping_app, and only for a file the acting
-// Staff member is removing: with its Attachment, its Thread Response or its Thread. Only ping_system reads, updates and deletes the queue.
+// Staff member removed, with its Attachment or its Thread Response, or on a Thread they may
+// delete. Only ping_system reads, updates and deletes the queue.
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -115,11 +116,11 @@ describe('pending_file_deletion as ping_app', () => {
     });
   });
 
-  it('lets an uploader queue their own pending Attachment’s file', async () => {
+  it('refuses the file of a pending Attachment, its uploader included', async () => {
     const member = await createStaffMember();
     const pending = await insertAttachment({ uploaderId: member.id });
     await asPingApp(member.id, async (query) => {
-      expect((await query(queue, [pending.objectKey])).rowCount).toBe(1);
+      await expect(query(queue, [pending.objectKey])).rejects.toThrow(/row-level security/);
     });
   });
 

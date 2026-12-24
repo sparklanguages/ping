@@ -1,11 +1,11 @@
 -- Queueing and removing files, and Shared Threads when a Deactivation archives a Channel.
 -- Written by hand: the schema doesn't change.
 
--- A file is queued for deletion only as part of what deletes it, by whoever may do that: its
--- Attachment or its Thread Response, marked in this transaction, or its whole Thread, whose
--- files are queued before its rows go. An uploader may also queue a file still pending. The
--- Admin case names the Channels they can read, so being able to see a Thread some other way
--- isn't enough.
+-- Who may queue a file for deletion: whoever removed its Attachment or deleted its Thread
+-- Response in this transaction, or whoever may delete its Thread. A Thread's files are queued
+-- before its rows go, so the policy can't check that the Thread is then deleted: deleteThread
+-- does both in one transaction. Pending files are the sweeper's. The Admin case names the
+-- Channels they can read, so being able to see a Thread some other way isn't enough.
 DROP POLICY pending_file_deletion_insert ON "pending_file_deletion";--> statement-breakpoint
 CREATE POLICY pending_file_deletion_insert ON "pending_file_deletion" FOR INSERT TO ping_app
   WITH CHECK (
@@ -23,8 +23,7 @@ CREATE POLICY pending_file_deletion_insert ON "pending_file_deletion" FOR INSERT
             )
       )
       SELECT a.object_key FROM public.attachment a
-       WHERE (a.channel_id IS NULL AND a.uploader_id = (SELECT public.current_staff_id()))
-          OR (a.removed_at = now() AND a.removed_by = (SELECT public.current_staff_id()))
+       WHERE (a.removed_at = now() AND a.removed_by = (SELECT public.current_staff_id()))
           OR a.thread_id IN (SELECT d.id FROM deletable_thread d)
           OR a.thread_response_id IN (
             SELECT r.id FROM public.thread_response r
