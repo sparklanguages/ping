@@ -60,7 +60,7 @@ A Channel that is closed to new activity but can still be found and read: a Publ
 _Avoid_: Deleted channel
 
 **Channel admin**:
-A member of a Channel who may change its name, description, visibility, settings and members. A Channel always has at least one active Channel admin. Channel admins do not edit or delete other people's Threads or Thread Responses, but they can remove any Attachment in their Channel.
+A member of a Channel who may change its name, description, visibility, settings and members, but not whether it's a Spark channel, which only Admins choose. A Channel always has at least one active Channel admin. Channel admins do not edit or delete other people's Threads or Thread Responses, but they can remove any Attachment in their Channel.
 _Avoid_: Owner, responsable
 
 **Section**:
