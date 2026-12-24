@@ -35,6 +35,7 @@ Checked against `30c4406` before starting. The tasks below already include these
 - On a phone the sidebar is the home screen, not beside the page, so the tests reach it through "‹ Channels".
 - The main area, not the document, is what scrolls, so the width checks measure it too.
 - Playwright counts `sr-only` text as visible, so the tests for a visible description measure its size.
+- The server sorts names by byte, which puts lower-case and accented names last. The page sorts them with `localeCompare`, as the sidebar does, so the groups keep that order and not the server's.
 
 ## Review Focus
 
