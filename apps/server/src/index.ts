@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { serve } from '@hono/node-server';
+import { getRequestListener } from '@hono/node-server';
 import { isPasswordCompromised } from 'better-auth/plugins';
 import { createApp } from './app';
 import { createAuth } from './auth';
@@ -9,6 +10,7 @@ import { createDatabase } from './db';
 import { createMailerFromConfig } from './lib/email';
 import { createHeartbeat } from './lib/monitoring/heartbeat';
 import { createNeonReader } from './lib/monitoring/neon';
+import { limitArrivingBodies } from './lib/request-bodies';
 import { createStorage } from './lib/storage/storage';
 import { captureError, flushSentry, initSentry } from './sentry';
 import { createSystemActions } from './system-actions';
@@ -81,8 +83,9 @@ const sweepers = startDailyJobs(
   (error, job) => captureError(error, { method: 'DAILY_JOB', path: job }),
 );
 
-const server = serve({ fetch: app.fetch, port }, (info) => {
-  console.log(`Ping server listening on http://localhost:${info.port}`);
+const server = createServer(limitArrivingBodies(getRequestListener(app.fetch)));
+server.listen(port, () => {
+  console.log(`Ping server listening on http://localhost:${port}`);
 });
 
 // Fly stops a Machine with SIGINT (then SIGKILL), and Docker with SIGTERM. Node as PID 1

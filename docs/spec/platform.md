@@ -21,7 +21,7 @@ Recorded in [ADR 0001](../adr/0001-portable-low-cost-eu-stack.md):
 
 ### Consequences to respect
 
-- **Run exactly one app instance.** Live updates, the limits on password reset emails, the limit on how many Attachments are taken in at once and the IP limiter on Ping's own routes (`lib/rate-limit.ts`) are in memory, so a second instance would silently miss users. Better Auth's rate limiter keeps its counts in the database (`rate_limit`), so a deploy or restart doesn't reset them.
+- **Run exactly one app instance.** Live updates, the limits on password reset emails, the limit on how many Attachments are taken in at once, the limit on arriving request bodies and the IP limiter on Ping's own routes (`lib/rate-limit.ts`) are in memory, so a second instance would silently miss users. Better Auth's rate limiter keeps its counts in the database (`rate_limit`), so a deploy or restart doesn't reset them.
 - **Keep the stream alive.** A heartbeat every 20–30 seconds, and clients resume with `Last-Event-ID`.
 - **Let Neon sleep.** No permanent `LISTEN` connection, a health check that never touches the database, and no timer that queries it more often than every few hours. Neon suspends a compute after 5 minutes with no queries, so the always-on prod Machine must leave gaps longer than that (#134). On Launch, a database that never sleeps costs about $19 a month instead of $6–7.
 - **Leaving any vendor is mechanical:** a `pg_dump` and restore, an object copy, and redeploying the same Docker image.
@@ -138,6 +138,7 @@ Spark pays for every account. Expected cost is about $11 (€10) a month, with a
 - **Transport:** Fly `force_https` and Fly-managed TLS.
 - **Headers:** Hono `secureHeaders` with a strict same-origin CSP. Scripts connect only to Ping: browser errors reach Sentry through Ping's tunnel (see [Monitoring](#monitoring)). The only third-party origin is object storage, for images, which an Attachment opens through a redirect to a signed link.
 - **Auth:** Better Auth's rate limiter on its own routes (sign-in, password reset, and per IP 60 One-time password sends and 150 guesses each 10 minutes, room for a whole office behind one IP), with its counts in the `rate_limit` table; Ping's in-memory IP limiter on invite accept and other routes of its own; the limits on reset emails, per address and per deployment ([Password reset](product.md#password-reset)), in memory; and 5 wrong tries in 15 minutes per Staff member when Ping asks for a password again, also in memory. Passwords are at least 12 characters and checked against known breaches. Cookies are `Secure` and `SameSite=Lax`.
+- **Request bodies:** a body has 30 seconds to arrive, and one client can have 30 arriving at once (`lib/request-bodies.ts`). Past that, Ping answers 408 or 429 and closes the connection. A client is one IPv4 address, which a whole office can share, or one IPv6 /64. Adding an Attachment has limits of its own.
 - **Dependencies:** Renovate weekly with grouped updates, and `pnpm audit` in CI.
 - **Logs** never contain message bodies or email addresses.
 - **Audit log:** see [product.md](product.md#audit-log).
