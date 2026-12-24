@@ -56,10 +56,10 @@ describe('make_channel_private', () => {
     });
   });
 
-  it('stops a Communal channel being Communal: a Private channel is neither', async () => {
+  it('stops a Spark channel being one: a Private channel is never a Spark channel', async () => {
     const channelAdmin = await createStaffMember();
     const channel = await insertChannel({
-      communal: true,
+      spark: true,
       members: [{ staffId: channelAdmin.id, channelAdmin: true }],
     });
     await asPingApp(channelAdmin.id, async (query) => {

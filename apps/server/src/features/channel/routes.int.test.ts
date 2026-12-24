@@ -241,12 +241,12 @@ describe('Channel routes', () => {
       const tag = randomUUID().slice(0, 8);
       const joined = await insertChannel({
         name: `${tag} Bravo`,
-        communal: true,
+        spark: true,
         members: [{ staffId: other.id, channelAdmin: true }, { staffId: member.id }],
       });
       const open = await insertChannel({
         name: `${tag} Alpha`,
-        communal: true,
+        spark: true,
         members: [{ staffId: other.id, channelAdmin: true }, { staffId: gone.id }],
       });
       await insertChannel({
@@ -256,7 +256,7 @@ describe('Channel routes', () => {
       });
       const plain = await insertChannel({ name: `${tag} Class` });
       await insertChannel({ name: `${tag} Archived`, archived: true });
-      await insertChannel({ name: `${tag} Archived Spark`, archived: true, communal: true });
+      await insertChannel({ name: `${tag} Archived Spark`, archived: true, spark: true });
       const request = await as(member);
       const browse = async (query: string) => {
         const res = await request(`/api/channels/browse${query}`);
@@ -316,7 +316,7 @@ describe('Channel routes', () => {
       const spark = await insertChannel({
         name: `${tag} Board`,
         archived: true,
-        communal: true,
+        spark: true,
         members,
       });
       const plain = await insertChannel({ name: `${tag} Class`, archived: true });

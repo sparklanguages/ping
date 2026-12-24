@@ -1,11 +1,10 @@
 // RLS cases for the set_channel_communal system function (permissions.md › System
-// functions): a Channel admin, or a company Admin, makes a Public channel Communal or Local.
+// functions): an Admin makes a Public channel a Spark channel, or stops it being one.
 // ping_app can't update is_communal itself, so this is the only way.
 //
 // The server decides first, but any ping_app connection can call the function, so it
-// guards itself: an active Channel admin of that Channel, or an active company Admin, in
-// app.staff_id, and a Public channel that isn't Archived. It answers whether it changed
-// anything.
+// guards itself: an active Admin in app.staff_id, and a Public channel that isn't Archived.
+// Being its Channel admin isn't enough. It answers whether it changed anything.
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { asPingApp, createStaffMember, insertChannel, type Query } from '../../db/test-support';
@@ -27,13 +26,11 @@ const isCommunal = async (query: Query, channelId: string) =>
 
 describe('set_channel_communal', () => {
   it.each([
-    ['a Channel admin', 'channelAdmin'],
-    ['a company Admin who isn’t in the Channel', 'admin'],
-  ] as const)('lets %s make a Public channel Communal, then Local again', async (_name, who) => {
-    const actor = await createStaffMember({ role: who === 'admin' ? 'admin' : 'member' });
-    const channel = await insertChannel({
-      members: who === 'channelAdmin' ? [{ staffId: actor.id, channelAdmin: true }] : [],
-    });
+    ['an Admin who is in the Channel', true],
+    ['an Admin who isn’t in the Channel', false],
+  ])('lets %s make a Public channel a Spark channel, then stop', async (_name, isMember) => {
+    const actor = await createStaffMember({ role: 'admin' });
+    const channel = await insertChannel({ members: isMember ? [{ staffId: actor.id }] : [] });
     await asPingApp(actor.id, async (query) => {
       expect(await setCommunal(query, channel.id, true)).toBe(true);
       expect(await isCommunal(query, channel.id)).toBe(true);
@@ -56,11 +53,24 @@ describe('set_channel_communal', () => {
 
   it('answers false when the Channel is already that kind', async () => {
     const admin = await createStaffMember({ role: 'admin' });
-    const local = await insertChannel();
-    const communal = await insertChannel({ communal: true });
+    const plain = await insertChannel();
+    const spark = await insertChannel({ spark: true });
     await asPingApp(admin.id, async (query) => {
-      expect(await setCommunal(query, local.id, false)).toBe(false);
-      expect(await setCommunal(query, communal.id, true)).toBe(false);
+      expect(await setCommunal(query, plain.id, false)).toBe(false);
+      expect(await setCommunal(query, spark.id, true)).toBe(false);
+    });
+  });
+
+  it('does nothing for a Channel admin who isn’t an Admin, either way', async () => {
+    const actor = await createStaffMember();
+    const members = [{ staffId: actor.id, channelAdmin: true }];
+    const plain = await insertChannel({ members });
+    const spark = await insertChannel({ spark: true, members });
+    await asPingApp(actor.id, async (query) => {
+      expect(await setCommunal(query, plain.id, true)).toBe(false);
+      expect(await setCommunal(query, spark.id, false)).toBe(false);
+      expect(await isCommunal(query, plain.id)).toBe(false);
+      expect(await isCommunal(query, spark.id)).toBe(true);
     });
   });
 
@@ -103,9 +113,9 @@ describe('set_channel_communal', () => {
     },
   );
 
-  it('leaves an Archived Communal channel Communal', async () => {
+  it('leaves an Archived Spark channel a Spark channel', async () => {
     const admin = await createStaffMember({ role: 'admin' });
-    const channel = await insertChannel({ archived: true, communal: true });
+    const channel = await insertChannel({ archived: true, spark: true });
     await asPingApp(admin.id, async (query) => {
       expect(await setCommunal(query, channel.id, false)).toBe(false);
       expect(await isCommunal(query, channel.id)).toBe(true);

@@ -323,8 +323,8 @@ export async function insertChannel(
     visibility?: 'public' | 'private';
     name?: string;
     archived?: boolean;
-    /** A Public channel is Local unless this is set. */
-    communal?: boolean;
+    /** Makes a Public channel a Spark channel. */
+    spark?: boolean;
     resolvePolicy?: ResolvePolicy;
     members?: { staffId: string; channelAdmin?: boolean }[];
   } = {},
@@ -346,7 +346,7 @@ export async function insertChannel(
         options.archived ? new Date() : null,
         options.archived ? createdBy : null,
         options.resolvePolicy ?? 'any_member',
-        options.communal ?? false,
+        options.spark ?? false,
       ],
     );
     for (const member of members) {

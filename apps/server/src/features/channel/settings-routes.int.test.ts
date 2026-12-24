@@ -112,7 +112,7 @@ describe('PATCH /api/channels/:channelId', () => {
     async function channelWithAdmin(isSpark = false) {
       const channelAdmin = await createStaffMember();
       const channel = await insertChannel({
-        communal: isSpark,
+        spark: isSpark,
         members: [{ staffId: channelAdmin.id, channelAdmin: true }],
       });
       return { channelAdmin, channel };
