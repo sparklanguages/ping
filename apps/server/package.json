@@ -16,8 +16,12 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@better-auth/cimd": "1.7.31",
+    "@better-auth/mcp": "1.7.31",
+    "@better-auth/oauth-provider": "1.7.31",
     "@hono/node-server": "2.1.13",
     "@hono/zod-validator": "0.9.1",
+    "@modelcontextprotocol/server": "2.3.1",
     "@ping/shared": "workspace:*",
     "@sentry/node": "11.28.0",
     "aws4fetch": "1.0.20",

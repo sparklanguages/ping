@@ -13,7 +13,7 @@
       "project": ["scripts/**/*.ts", ".claude/hooks/**/*.ts"]
     },
     "apps/server": {
-      "entry": ["src/index.ts", "src/db/cli/*.ts"],
+      "entry": ["src/index.ts", "src/db/cli/*.ts", "src/prototype-connect/*.ts"],
       "project": ["src/**/*.ts"]
     },
     "apps/web": {

@@ -16,6 +16,8 @@ import {
   resetEmail,
   resetEmailLimit,
 } from '../lib/password-reset';
+import { connectPlugins } from '../prototype-connect/connect';
+import { oauthSchema } from '../prototype-connect/schema';
 import { CLIENT_IP_HEADERS } from './client-ip';
 import { recordEmailChangeLink, reportEmailChangeSend } from './email-change';
 import {
@@ -138,6 +140,7 @@ export function createAuth(
         verification: schema.verification,
         rateLimit: schema.rateLimit,
         twoFactor: schema.twoFactor,
+        ...oauthSchema, // PROTOTYPE #273
       },
     }),
     emailAndPassword: {
@@ -175,6 +178,7 @@ export function createAuth(
       '/send-verification-email',
       '/verify-password',
       '/change-password',
+      '/token', // PROTOTYPE #273: jwt()'s own route
       ...UNUSED_TWO_FACTOR_PATHS,
     ],
     session: { expiresIn: SEVEN_DAYS },
@@ -201,6 +205,7 @@ export function createAuth(
         ? [oneTimePasswordPlugin(database, { mailer: services.mailer, appUrl: services.appUrl })]
         : []),
       signInAuditPlugin({ database, signInCodes: config.signInCodes }),
+      ...connectPlugins(config.baseUrl), // PROTOTYPE #273: after the One-time password and audit
     ],
     databaseHooks: {
       session: {

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
+    "@better-auth/oauth-provider": "1.7.31",
     "@fontsource-variable/figtree": "5.3.1",
     "@ping/shared": "workspace:*",
     "@sentry/browser": "11.28.0",

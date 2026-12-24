@@ -15,6 +15,11 @@ import {
   RESET_PASSWORD_PATH,
   ResetPasswordPage,
 } from './features/password-reset/ResetPasswordPage';
+import {
+  CONNECT_PATHS,
+  ConnectConfirmPasswordPage,
+  ConnectConsentPage,
+} from './features/prototype-connect/ConnectPages';
 import { AcceptInvitePage } from './features/staff/AcceptInvitePage';
 import { CONFIRM_EMAIL_PATH, ConfirmEmailPage } from './features/staff/ConfirmEmailPage';
 import { ACCEPT_INVITE_PATH } from './features/staff/invite-token';
@@ -52,7 +57,14 @@ function linkPage():
   | { page: 'forgot' }
   | { page: 'reset'; token: string }
   | { page: 'confirm-email'; token: string }
+  | { page: 'connect-sign-in' | 'connect-consent' | 'connect-password' }
   | null {
+  // PROTOTYPE #273
+  if (window.location.pathname === CONNECT_PATHS.signIn) return { page: 'connect-sign-in' };
+  if (window.location.pathname === CONNECT_PATHS.consent) return { page: 'connect-consent' };
+  if (window.location.pathname === CONNECT_PATHS.confirmPassword) {
+    return { page: 'connect-password' };
+  }
   if (window.location.pathname === FORGOT_PASSWORD_PATH) return { page: 'forgot' };
   if (window.location.pathname === RESET_PASSWORD_PATH) {
     return { page: 'reset', token: tokenFromHash(window.location.hash) };
@@ -97,6 +109,12 @@ export function App() {
         <ResetPasswordPage token={linkedPage.token} />
       ) : linkedPage?.page === 'confirm-email' ? (
         <ConfirmEmailPage token={linkedPage.token} />
+      ) : linkedPage?.page === 'connect-sign-in' ? (
+        <SignIn />
+      ) : linkedPage?.page === 'connect-consent' ? (
+        <ConnectConsentPage />
+      ) : linkedPage?.page === 'connect-password' ? (
+        <ConnectConfirmPasswordPage />
       ) : inviteToken !== null ? (
         <AcceptInvitePage
           token={inviteToken}

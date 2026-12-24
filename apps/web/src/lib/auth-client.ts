@@ -1,3 +1,4 @@
+import { oauthProviderClient } from '@better-auth/oauth-provider/client';
 import { twoFactorClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 
@@ -6,4 +7,7 @@ import { createAuthClient } from 'better-auth/react';
 // not part of the Hono RPC AppType. Everything else goes through lib/api.ts.
 // twoFactorClient adds the One-time password step's routes (#129). Ping shows the step
 // itself when sign-in answers twoFactorRedirect, so it sets no redirect page.
-export const authClient = createAuthClient({ basePath: '/api/auth', plugins: [twoFactorClient()] });
+export const authClient = createAuthClient({
+  basePath: '/api/auth',
+  plugins: [twoFactorClient(), oauthProviderClient()],
+});

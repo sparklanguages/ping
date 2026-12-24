@@ -29,6 +29,7 @@ import { bodyWasCutOff } from './lib/request-bodies';
 import { setLiveErrorReporter } from './lib/sse/publish';
 import { liveRoutes } from './lib/sse/routes';
 import type { Storage } from './lib/storage/storage';
+import { connectRoutes, logConnectTraffic } from './prototype-connect/connect';
 import { noStoreOnApi, securityHeaders } from './security-headers';
 import { type ForwardToSentry, sentryTunnelRoutes } from './sentry-tunnel';
 import type { SystemActions } from './system-actions';
@@ -147,7 +148,12 @@ export function createApp(options: AppOptions) {
     .use(
       '/*',
       securityHeaders({ storageOrigin: options.storage?.origin }),
-      csrf({ origin: options.trustedOrigins }),
+      logConnectTraffic, // PROTOTYPE #273
+      // PROTOTYPE #273: AI apps post forms here from their servers, with no Origin.
+      except(
+        ['/api/auth/oauth2/token', '/api/auth/oauth2/revoke'],
+        csrf({ origin: options.trustedOrigins }),
+      ),
       noStoreOnApi,
       requestSizeLimit,
     )
@@ -216,6 +222,9 @@ export function createApp(options: AppOptions) {
       ? c.json({ error: { code: 'not_found', message: 'Not found.' } }, 404)
       : c.text('404 Not Found', 404),
   );
+
+  // PROTOTYPE #273
+  app.route('/', connectRoutes({ ...options, baseUrl: options.invites.appUrl }));
 
   // Better Auth's routes. Registered without chaining: the web app reaches them through
   // Better Auth's own client, not the typed hc client.
