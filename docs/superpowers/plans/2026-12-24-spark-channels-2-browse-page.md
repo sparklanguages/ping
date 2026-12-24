@@ -24,6 +24,18 @@
   - no match: "No Channel matches “{text}”. Private channels aren’t listed here." and a "Clear" button
   - no Spark channels: "No Spark channels yet. An Admin chooses them in a Channel’s settings."
 
+## Corrections after PR 1 merged (24 Dec 2026)
+
+Checked against `30c4406` before starting. The tasks below already include these.
+
+- `features/channel/spark-channel.ts` already holds the board's intro as `SPARK_CHANNEL_CHOSEN_BY`. Reuse it.
+- `JoinChannelButton` takes `tone: 'chrome' | 'panel'`, not a boolean, because `DESIGN.md` rules out boolean props that switch a component's mode. `BrowseChannelName` takes a `className`, since names are semibold on the board and smaller in the A–Z list.
+- Archived rows keep today's look (icon or lock, name, the description on the line under it, "Joined") but lose the member count, because issue #278 says counts leave the page. Their description always shows, so they have no tooltip.
+- `browseChannelsQuery`'s comment says the web app always names a list. That stops being true here, so the comment changes. `router.test.ts` covers `/browse` and gets the filter.
+- On a phone the sidebar is the home screen, not beside the page, so the tests reach it through "‹ Channels".
+- The main area, not the document, is what scrolls, so the width checks measure it too.
+- Playwright counts `sr-only` text as visible, so the tests for a visible description measure its size.
+
 ## Review Focus
 
 - Clicking "Browse channels" in the sidebar while a filter is on clears the box as well as the URL. (Task 2)
@@ -92,7 +104,7 @@ it('groups A to Z, accents with their letter and everything else under #', () =>
 ### Task 2: The page
 
 **Files:**
-- Modify: `packages/shared/src/channel.ts` and its test (`browseRouteSearch`), `apps/web/src/features/channel/{api.ts,BrowseChannelsPage.tsx}`, `apps/web/src/router.tsx` (comment)
+- Modify: `packages/shared/src/channel.ts` and its test (`browseRouteSearch`, and the comment on `browseChannelsQuery`), `apps/web/src/features/channel/{api.ts,BrowseChannelsPage.tsx}`, `apps/web/src/router.tsx` (comment), `apps/web/src/router.test.ts`
 - Create in `apps/web/src/features/channel/`: `SparkBoard.tsx`, `MorePublicChannels.tsx`, `ArchivedChannels.tsx`, `ChannelFilter.tsx`, `BrowseChannelName.tsx`, `JoinChannelButton.tsx`
 - Test: `e2e/channel.spec.ts`, `e2e/channel-settings.spec.ts`
 
@@ -100,7 +112,7 @@ it('groups A to Z, accents with their letter and everything else under #', () =>
 
 ```ts
 // browseRouteSearch: { list?: 'public' | 'archived'; find?: string }. A find that isn't text, or is
-//   blank, becomes undefined.
+//   blank, becomes undefined. It isn't trimmed: a space typed mid-phrase has to survive.
 export function useBrowseChannels(): UseQueryResult<BrowseChannel[]>;   // every open Public channel
 export function useArchivedChannels(): UseQueryResult<BrowseChannel[]>; // mounted only when opened
 
@@ -108,17 +120,17 @@ SparkBoard({ channels, filtering }: { channels: BrowseChannel[]; filtering: bool
 MorePublicChannels({ channels, open, filtering }: { channels: BrowseChannel[]; open: boolean; filtering: boolean })
 ArchivedChannels({ open }: { open: boolean })
 ChannelFilter({ text, onChange }: { text: string; onChange(text: string): void })
-BrowseChannelName({ channel }: { channel: BrowseChannel })
-JoinChannelButton({ channel, onBoard }: { channel: BrowseChannel; onBoard?: boolean })
+BrowseChannelName({ channel, className }: { channel: BrowseChannel; className?: string })
+JoinChannelButton({ channel, tone }: { channel: BrowseChannel; tone: 'chrome' | 'panel' }) // or "Joined"
 ```
 
 Behaviour the names don't settle:
 
 - **URL:** opening or closing a list is a link that adds a history entry, keeps `find`, and doesn't scroll (`resetScroll={false}`). Typing writes `find` with `replace: true`.
-- **Box:** it holds its own text so the cursor never jumps, and takes the URL's value whenever that changes for any reason other than its own typing. Escape and × clear it and keep focus in it.
+- **Box:** it holds its own text so the cursor never jumps, and takes the URL's value whenever that changes for any reason other than its own typing. Fast typing never loses a letter, even when the URL catches up late. Escape and × clear it and keep focus in it; the no-match Clear button moves focus to it.
 - **Filtering:** the board shows only its matches and goes when it has none; the "no Spark channels yet" message is only for an unfiltered empty board. More Public channels opens by itself with its button hidden, and goes when it has no matches. Archived channels is hidden. The no-match message appears only when both are empty.
 - **More Public channels** is left out when there are none. The open list sits in the page under its heading, grouped by `groupByLetter`.
-- **Archived channels:** the same rows as today: lock on Private ones, "Joined" where it applies, never Join. It has its own loading, error and empty states.
+- **Archived channels:** the same rows as today without the member count: lock on Private ones, the description on the line under the name, "Joined" where it applies, never Join. It has its own loading, error and empty states.
 - **Columns:** `@2xl:columns-2 @5xl:columns-3` on both lists, with `break-inside-avoid` on each row or letter.
 - **Names:** link to the Channel. With a description, a tooltip opens on hover or keyboard focus after 200 ms, below the name, in popover colours, since the default dark one disappears on the board. Under 768px, or with `pointer-coarse`, the description is one truncated line under the name instead. Elsewhere it stays in the page for screen readers (`sr-only`), because Base UI's tooltip isn't announced. No description: no tooltip and no empty line.
 - **Join:** the label is `Join {name}`, as today. A failed Join shows its message on its own line under the row; on the board it uses the chrome text colour.
@@ -127,17 +139,17 @@ Behaviour the names don't settle:
 
 - [ ] **Step 1: Write the failing tests**
 
-Shared: `browseRouteSearch` keeps `{ list: 'public', find: 'tour' }`, and drops `find: '  '` and `find: 3`.
+Shared: `browseRouteSearch` keeps `{ list: 'public', find: 'tour' }` and `find: 'tour '`, and drops `find: '  '` and `find: 3`. Router: `/browse?list=public&find=tour` reads both.
 
 In `e2e/channel.spec.ts`, replace the Browse tests. "Front desk" is a seeded Spark channel and "Teaching" is not. Each runs on laptop and phone:
 
 1. "Spark channels show first, and See all opens the rest": the board has Front desk; Teaching isn't on the page; the button opens `/browse?list=public` with Teaching and "Join Teaching"; the board is still there; Back closes the list and the URL is `/browse`.
-2. "typing filters both groups": "teach" gives `?find=teach`, Teaching shown and Front desk gone; "FRONT" shows Front desk; one Back from `/browse?find=…` leaves the page, not one letter.
+2. "typing filters both groups": "teach" gives `?find=teach`, Teaching shown and Front desk gone; "FRONT" shows Front desk; one Back from `/browse?find=…` leaves the page, not one letter. Type with `pressSequentially`, and check the box holds every letter.
 3. "a filter survives opening a Channel": filter, open a Channel, go Back; the box and the results are as they were.
-4. "Escape, Clear and the sidebar link all clear the filter": each leaves an empty box, `/browse` and Front desk visible.
+4. "Escape, Clear and the sidebar link all clear the filter": each leaves an empty box, `/browse` and Front desk visible. Escape and × keep focus in the box. The sidebar link is clicked beside the page on a laptop, and from the home screen on a phone. Look for × inside the search box's own area, since the no-match message has a "Clear" too.
 5. "nothing matches": "zzz" shows the exact message, and its Clear button brings the lists back.
-6. "a description shows on keyboard focus" (laptop) and "under the name" (phone), using Front desk's seeded description. On a laptop, check the tooltip itself (`[data-slot="tooltip-content"]`).
-7. "joining works from both groups": create one Spark channel (as Marta) and one plain Public channel through the API, with names unique to the run; as Pablo, join each; each shows "Joined" and appears in the sidebar's list.
+6. "a description shows on keyboard focus" (laptop) and "under the name" (phone), using Front desk's seeded description. On a laptop, check the tooltip itself (`[data-slot="tooltip-content"]`). "Under the name" means a line of real size, more than 10px tall and wide, and no visible tooltip. A third case: a 1180px-wide context with `isMobile` and `hasTouch` (a touch tablet) shows the line too.
+7. "joining works from both groups": create one Spark channel (as Marta) and one plain Public channel through the API, with names unique to the run; as Pablo, join each; each shows "Joined" and appears in the sidebar's list (on a phone, on the home screen).
 8. "a failed Join on the board says why": answer the join request with a 403 through `page.route`; the message is visible.
 9. The Archived test, with "See Archived channels" as a link at the bottom of the page and the same checks as today.
 
@@ -154,7 +166,7 @@ In `e2e/channel.spec.ts`, replace the Browse tests. "Front desk" is a seeded Spa
 
 - [ ] **Step 1: Write the test with 80 Channels**
 
-Answer `GET /api/channels/browse` through `page.route` with 30 Spark and 50 other Channels, including one 80-character name with no spaces and one 500-character description. On a laptop at 1440×900 all 30 Spark names are in the viewport. On both sizes, with the rest open, `document.documentElement.scrollWidth` is no more than its `clientWidth`, and the long-named Channel's Join is inside the viewport's width.
+Answer `GET /api/channels/browse` through `page.route` with 30 Spark and 50 other Channels, including one 80-character name with no spaces and one 500-character description. On a laptop at 1440×900 all 30 Spark names are in the viewport. On both sizes, with the rest open, `document.documentElement.scrollWidth` is no more than its `clientWidth`, the same holds for the page's nearest scrolling ancestor, and the long-named Channel's Join is inside the viewport's width.
 
 - [ ] **Step 2: Run it.** `pnpm test:e2e e2e/channel.spec.ts -g "80 Channels"`. Expected: PASS. If it fails, fix the page, not the test.
 
