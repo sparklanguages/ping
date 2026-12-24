@@ -3,6 +3,7 @@
 // option, because Better Auth runs that option before every plugin's after hooks. Listed
 // after twoFactor, it sees the plugin's answer: a correct password that still needs a
 // One-time password has no session and isn't an error.
+import { setTimeout } from 'node:timers/promises';
 import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { Database } from '../db';
@@ -124,10 +125,14 @@ export function signInAuditPlugin(options: {
             if (isAPIError(ctx.context.returned)) return;
             const staffId = resetStaffIds.get(ctx.context);
             if (!staffId) return;
-            await database.authDb.transaction(async (tx) => {
-              await deleteTrustedDevices(tx, staffId);
-              await cancelLinksAndSignIns(tx, staffId);
-            });
+            // Better Auth has saved the password and used the link up by now, so a passing
+            // database error is retried here: the person can't send the request again.
+            await withRetries(() =>
+              database.authDb.transaction(async (tx) => {
+                await deleteTrustedDevices(tx, staffId);
+                await cancelLinksAndSignIns(tx, staffId);
+              }),
+            );
             // They know this password, so wrong tries at the old one no longer count.
             passwordTries.clear(staffId);
           }),
@@ -135,6 +140,18 @@ export function signInAuditPlugin(options: {
       ],
     },
   } satisfies BetterAuthPlugin;
+}
+
+/** Runs `work` again after each wait when it fails, then lets the last error through. */
+async function withRetries(work: () => Promise<void>): Promise<void> {
+  for (const waitMs of [100, 500, 2000]) {
+    try {
+      return await work();
+    } catch {
+      await setTimeout(waitMs);
+    }
+  }
+  return work();
 }
 
 /** The code in a refusal's body, when it has one. */
