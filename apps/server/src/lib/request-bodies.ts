@@ -12,9 +12,6 @@ const MAX_ARRIVING_BODIES = 30;
 /** How long a refused client gets to read its answer before the connection closes. */
 const CLOSE_AFTER_MS = 500;
 
-/** Adding an Attachment checks who is asking first, then limits its own body (receive-upload.ts). */
-const ATTACHMENT_PATH = /^\/api\/channels\/[^/?#]+\/attachments(?:[?#]|$)/;
-
 /**
  * Who an address counts as. One IPv6 customer gets at least a /64, so its first four groups
  * count together.
@@ -32,14 +29,30 @@ export function clientKey(ip: string): string {
     .join(':');
 }
 
+/** What Hono's `c.env` holds. Set by @hono/node-server; a request made in-process has none. */
+function incomingOf(env: unknown): IncomingMessage | undefined {
+  return ((env ?? {}) as { incoming?: IncomingMessage }).incoming;
+}
+
+/** How to lift the limits from each request that is under them. */
+const lifts = new WeakMap<IncomingMessage, () => void>();
+
+/**
+ * Takes a request out of these limits, for a route that has checked who is asking and limits
+ * its own body. Takes Hono's `c.env`.
+ */
+export function liftBodyLimits(env: unknown): void {
+  const incoming = incomingOf(env);
+  if (incoming) lifts.get(incoming)?.();
+}
+
 function hasBody({ headers }: IncomingMessage): boolean {
   return headers['transfer-encoding'] !== undefined || Number(headers['content-length'] ?? 0) > 0;
 }
 
 /** Whether a request's connection closed before its whole body arrived. Takes Hono's `c.env`. */
 export function bodyWasCutOff(env: unknown): boolean {
-  // Set by @hono/node-server; a request made in-process has none.
-  const { incoming } = (env ?? {}) as { incoming?: IncomingMessage };
+  const incoming = incomingOf(env);
   return incoming?.destroyed === true && !incoming.complete;
 }
 
@@ -74,7 +87,7 @@ export function limitArrivingBodies(
   const arriving = new Map<string, number>();
 
   return (req, res) => {
-    if (!hasBody(req) || (req.method === 'POST' && ATTACHMENT_PATH.test(req.url ?? ''))) {
+    if (!hasBody(req)) {
       listener(req, res);
       return;
     }
@@ -95,13 +108,18 @@ export function limitArrivingBodies(
       }
       req.socket.destroySoon();
     }, arrivalMs);
-    // Once the body has been read, or the connection has gone.
-    req.once('close', () => {
+    let limited = true;
+    const lift = () => {
+      if (!limited) return;
+      limited = false;
       clearTimeout(timer);
       const left = (arriving.get(key) ?? 1) - 1;
       if (left > 0) arriving.set(key, left);
       else arriving.delete(key);
-    });
+    };
+    lifts.set(req, lift);
+    // Once the body has been read, or the connection has gone.
+    req.once('close', lift);
     listener(req, res);
   };
 }

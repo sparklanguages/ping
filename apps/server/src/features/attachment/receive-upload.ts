@@ -7,6 +7,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import type { SessionEnv } from '../../auth/actor';
 import { ValidationError } from '../../lib/errors';
+import { liftBodyLimits } from '../../lib/request-bodies';
 import { fileIssue } from './prepare-file';
 import type { UploadSlots } from './upload-slots';
 
@@ -87,6 +88,8 @@ async function discardBody(c: Context, stallMs: number): Promise<void> {
 
 export function receiveUpload({ slots, stallMs }: { slots: UploadSlots; stallMs: number }) {
   return createMiddleware<SessionEnv>(async (c, next) => {
+    // Signed in by now, and a file can wait for its turn and arrive slowly.
+    liftBodyLimits(c.env);
     let release: () => void;
     try {
       release = await slots.take(c.var.session.staffId, c.req.raw.signal);
