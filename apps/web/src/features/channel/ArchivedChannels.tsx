@@ -1,6 +1,6 @@
 import type { BrowseChannel } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
-import { HashIcon, LockIcon } from 'lucide-react';
+import { CheckIcon, HashIcon, LockIcon } from 'lucide-react';
 import { buttonVariants } from '#/components/ui/button';
 import {
   LoadingRegion,
@@ -10,7 +10,6 @@ import {
 } from '#/components/ViewSkeletons';
 import { cn } from '#/lib/utils';
 import { useArchivedChannels } from './api';
-import { Joined } from './JoinChannelButton';
 
 /** The link at the bottom of Browse channels that opens the Archived channels under it. */
 export function ArchivedChannels({ open }: { open: boolean }) {
@@ -96,7 +95,12 @@ function ArchivedRow({ channel }: { channel: BrowseChannel }) {
           <span className="truncate text-small text-muted-foreground">{channel.description}</span>
         )}
       </div>
-      {channel.isMember ? <Joined tone="panel" /> : null}
+      {channel.isMember ? (
+        <span className="inline-flex h-8 w-20 shrink-0 items-center justify-center gap-1 text-sm font-medium text-muted-foreground max-md:h-10">
+          <CheckIcon aria-hidden="true" className="size-4" />
+          Joined
+        </span>
+      ) : null}
     </li>
   );
 }

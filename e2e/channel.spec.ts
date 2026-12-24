@@ -402,8 +402,8 @@ test('a description shows on keyboard focus, or under the name on a phone', asyn
   const hiddenLine = await sparkList(page).getByText(FRONT_DESK_DESCRIPTION).boundingBox();
   expect(hiddenLine?.height).toBeLessThanOrEqual(1);
 
-  // From the box, Tab reaches the names one by one, each followed by its Join.
-  await findBox(page).focus();
+  // Filtered first, so Tab gets there in a few steps however many Channels other tests add.
+  await findBox(page).fill('Front desk');
   await expect(async () => {
     await page.keyboard.press('Tab');
     await expect(frontDesk(page)).toBeFocused({ timeout: 50 });

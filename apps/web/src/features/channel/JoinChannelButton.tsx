@@ -25,7 +25,7 @@ const ERROR_CLASS: Record<Tone, string> = {
 };
 
 /** Shown in place of Join on a Channel the Staff member is in. */
-export function Joined({ tone }: { tone: Tone }) {
+function Joined({ tone }: { tone: Tone }) {
   return (
     <span
       className={cn(
