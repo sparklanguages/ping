@@ -55,8 +55,8 @@ Added after the MVP ([#129](https://github.com/sparklanguages/ping/issues/129), 
 
 - After a correct password, Ping emails every Staff member, Admins included, a 6-digit **One-time password** and asks for it. There is no authenticator app, no backup codes and no setup: every Staff member's email is already verified. Nobody is exempt, and nothing turns it off for one person.
 - A One-time password works once, for 10 minutes, and allows 5 wrong guesses. **Send a new one-time password** waits 60 seconds between sends, and allows 3 per sign-in. 10 wrong One-time passwords in a row lock the account for 15 minutes.
-- **Trust this device** is ticked by default. On a **Trusted device** Ping doesn't ask again for 30 days, and each sign-in there renews the 30 days. Changing or resetting the password forgets every Trusted device.
-- Changing or resetting the password also cancels any other sign-in in progress and any unused reset or email-change link.
+- **Trust this device** is ticked by default. On a **Trusted device** Ping doesn't ask again for 30 days, and each sign-in there renews the 30 days. Resetting the password forgets every Trusted device.
+- Resetting the password also cancels any other sign-in in progress and any unused reset or email-change link.
 - A Deactivated Staff member is refused at the password, before any One-time password is sent.
 - Accepting an invite goes through the One-time password step too.
 - Sessions open when it's switched on keep working until they expire (7 days at most).

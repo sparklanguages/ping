@@ -330,6 +330,11 @@ describe('Better Auth’s own profile routes', () => {
     ['POST', '/api/auth/change-email', { newEmail: 'someone@example.test' }],
     ['POST', '/api/auth/update-user', { name: 'Someone' }],
     ['POST', '/api/auth/verify-password', { password: 'anything' }],
+    [
+      'POST',
+      '/api/auth/change-password',
+      { currentPassword: 'anything', newPassword: 'a-new-password-for-ping' },
+    ],
     ['POST', '/api/auth/send-verification-email', { email: 'someone@example.test' }],
     ['GET', '/api/auth/verify-email?token=anything', undefined],
   ])('answers 404 for %s %s, so Ping’s routes are the only way in', async (method, path, body) => {

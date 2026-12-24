@@ -33,7 +33,7 @@ A 6-digit number Ping emails to a Staff member after they enter a correct passwo
 _Avoid_: Code, sign-in code, verification code, 2FA
 
 **Trusted device**:
-A browser where a Staff member ticked "Trust this device" when they entered a One-time password. Ping doesn't ask for one there for 30 days, renewed at each sign-in. Changing or resetting the password forgets every Trusted device.
+A browser where a Staff member ticked "Trust this device" when they entered a One-time password. Ping doesn't ask for one there for 30 days, renewed at each sign-in. Resetting the password forgets every Trusted device.
 _Avoid_: Remembered device
 
 ## Communication

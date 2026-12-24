@@ -14,7 +14,7 @@ Doug asked for more security at sign-in, "like a code received by email". Staff 
   - It has no gap between sends and no limit per challenge, so Ping allows 60 seconds and 3 sends.
   - It accepts send and verify from a signed-in session, so Ping requires a sign-in challenge.
   - Better Auth keeps a Trusted device after a password change or reset, so Ping deletes it.
-  - Ping cancels a Staff member's unused links and sign-in challenges on a password change, an email change or a Deactivation (`cancelLinksAndSignIns`).
+  - Ping cancels a Staff member's unused links and sign-in challenges on a password reset, an email change or a Deactivation (`cancelLinksAndSignIns`).
   - The sign-in audit moves into a Ping plugin listed after `twoFactor`. Better Auth runs the `hooks.after` option before plugin hooks, where a correct password would look like a finished sign-in.
 - **Limits.** A One-time password works for 10 minutes, stored hashed, with 5 guesses. The account lockout stays on (10 failures, 15 minutes), with a `two_factor` row per Staff member so it works. Better Auth's database-backed rate limiter adds per-IP limits on sending and verifying, which survive a restart.
 

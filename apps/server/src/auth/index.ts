@@ -6,7 +6,6 @@ import { PASSWORD_MESSAGES, redactSensitiveText } from '@ping/shared';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { haveIBeenPwned } from 'better-auth/plugins';
 import type { ServerConfig } from '../config';
 import { type Database, schema } from '../db';
 import type { Mailer } from '../lib/email';
@@ -142,7 +141,8 @@ export function createAuth(
     // Reached only through Ping's routes, which call auth.api directly (disabledPaths
     // applies to HTTP only). /update-user would skip Ping's name rules, and
     // /send-verification-email is a public route that setting sendVerificationEmail opens.
-    // Ping asks for a password again through confirmPassword() (auth/confirm-password.ts).
+    // Ping asks for a password again through confirmPassword() (auth/confirm-password.ts),
+    // and changing a password goes through a reset link.
     // The two-factor routes Ping doesn't use are off too, so nobody can turn One-time
     // passwords off for themselves (auth/one-time-password.ts).
     disabledPaths: [
@@ -151,6 +151,7 @@ export function createAuth(
       '/verify-email',
       '/send-verification-email',
       '/verify-password',
+      '/change-password',
       ...UNUSED_TWO_FACTOR_PATHS,
     ],
     session: { expiresIn: SEVEN_DAYS },
@@ -171,11 +172,8 @@ export function createAuth(
         console[level](`[better-auth] ${redactSensitiveText(message)}`);
       },
     },
-    // The breached-password check runs on password change. Sign-in never calls it. Reset
-    // runs Ping's own check in the before hook, as invite accept does, so tests can fake it.
     // The sign-in audit comes after twoFactor, so it sees the One-time password step's answer.
     plugins: [
-      haveIBeenPwned({ paths: ['/change-password'] }),
       ...(config.signInCodes
         ? [oneTimePasswordPlugin(database, { mailer: services.mailer, appUrl: services.appUrl })]
         : []),

@@ -2,7 +2,7 @@
 // or email changes, or they're Deactivated (product.md › Password reset, › Profiles,
 // › Deactivation). Through the real routes, with One-time passwords on.
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { asOwner, createStaffMember, type StaffFixture } from '../db/test-support';
 import { Browser, oneTimePasswordFor } from '../test/browser';
 import {
@@ -125,13 +125,24 @@ describe('a Staff member’s unused links and sign-ins in progress', () => {
     await expectEverythingCancelled(waiting);
   });
 
-  it('stop working when they change their password', async () => {
+  it('stop working after a password reset even when the database fails for a moment', async () => {
     const member = await createStaffMember();
-    const signedIn = await startSignIn(member);
-    await expectSignInWorks(signedIn);
     const waiting = await askForEverything(member);
-    const res = await signedIn.browser.changePassword(member.password, NEW_PASSWORD);
-    expect(res.status).toBe(200);
+    const token = await askForReset(member);
+    // Better Auth's own transaction, which uses the reset link up, goes through. The next
+    // one, cancelling the rest, fails once.
+    const { authDb } = testApp.database;
+    const realTransaction = authDb.transaction.bind(authDb);
+    const transaction = vi
+      .spyOn(authDb, 'transaction')
+      .mockImplementationOnce(realTransaction)
+      .mockRejectedValueOnce(new Error('Connection terminated unexpectedly'));
+    try {
+      expect((await resetPassword(token)).status).toBe(200);
+      expect(transaction).toHaveBeenCalledTimes(3);
+    } finally {
+      transaction.mockRestore();
+    }
     await expectEverythingCancelled(waiting);
   });
 

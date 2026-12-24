@@ -62,7 +62,7 @@ export function acceptInviteRoutes(options: {
         const tokenHash = hashInviteToken(token);
         // Check the token before the slow work, so a dead link answers at once.
         requireLive(await findInvite(systemActions.db, tokenHash));
-        // Better Auth checks breached passwords only on its own routes, so Ping does here.
+        // Ping runs the breached-password check itself, here and on a password reset.
         // When the check can't run, refuse rather than accept an unchecked password.
         const compromised = await options.isPasswordCompromised(password).catch(() => {
           throw new ServiceUnavailableError(
