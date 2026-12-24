@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asOwner, createStaffMember, type StaffFixture } from '../db/test-support';
+import { Browser, oneTimePasswordFor } from '../test/browser';
 import {
   BREACHED_PASSWORD,
   createTestApp,
@@ -24,8 +25,8 @@ afterAll(async () => {
   await testApp.close();
 });
 
-function requestReset(email: string) {
-  return testApp.app.request('/api/auth/request-password-reset', {
+function requestReset(email: string, on: TestApp = testApp) {
+  return on.app.request('/api/auth/request-password-reset', {
     method: 'POST',
     headers: jsonHeaders(),
     body: JSON.stringify({ email }),
@@ -47,6 +48,11 @@ async function signInStatus(email: string, password: string): Promise<number> {
     body: JSON.stringify({ email, password }),
   });
   return res.status;
+}
+
+/** Everything the person asking can see. */
+async function answerTo(res: Response) {
+  return { status: res.status, headers: [...res.headers.keys()], body: await res.json() };
 }
 
 function emailsTo(address: string) {
@@ -128,6 +134,18 @@ describe('asking for a reset link', () => {
     expect(String(reported[0])).not.toContain(member.email);
   });
 
+  it('counts an email that failed, since it may have gone out', async () => {
+    const member = await createStaffMember();
+    testApp.mailbox.failing = true;
+    try {
+      for (let i = 0; i < 3; i += 1) await requestReset(member.email);
+    } finally {
+      testApp.mailbox.failing = false;
+    }
+    await requestReset(member.email);
+    expect(emailsTo(member.email)).toEqual([]);
+  });
+
   it('is rate limited per IP by Better Auth', async () => {
     const headers = jsonHeaders();
     const statuses = [];
@@ -140,6 +158,69 @@ describe('asking for a reset link', () => {
       statuses.push(res.status);
     }
     expect(statuses).toEqual([200, 200, 200, 429]);
+  });
+});
+
+describe('the daily total of reset emails', () => {
+  // Its own apps, so reaching the total here leaves the other tests’ emails alone.
+  const apps: TestApp[] = [];
+  function openApp(options: Parameters<typeof createTestApp>[0]) {
+    const app = createTestApp(options);
+    apps.push(app);
+    return app;
+  }
+  afterAll(async () => {
+    await Promise.all(apps.map((app) => app.close()));
+  });
+
+  const resetEmails = (app: TestApp) =>
+    app.mailbox.sent.filter((mail) => mail.subject.endsWith('Reset your Ping password'));
+
+  it('stops at 30, with the same answer, while One-time passwords still send', async () => {
+    const app = openApp({ signInCodes: true });
+    const late = await createStaffMember();
+    const members = await Promise.all(Array.from({ length: 11 }, () => createStaffMember()));
+
+    // Requests that send nothing use nothing.
+    const deactivated = await createStaffMember({ deactivated: true });
+    const unknown = `nobody-${randomUUID()}@example.test`;
+    await Promise.all([deactivated.email, unknown].map((email) => requestReset(email, app)));
+
+    // 33 at once: 3 for each of 11 Staff members.
+    const answers = await Promise.all(
+      members.flatMap((member) =>
+        [1, 2, 3].map(async () => answerTo(await requestReset(member.email, app))),
+      ),
+    );
+    expect(resetEmails(app)).toHaveLength(30);
+
+    const refused = await answerTo(await requestReset(late.email, app));
+    expect(refused.status).toBe(200);
+    for (const answer of answers) expect(answer).toEqual(refused);
+    expect(await answerTo(await requestReset(unknown, app))).toEqual(refused);
+    expect(resetEmails(app)).toHaveLength(30);
+
+    expect(app.reported).toHaveLength(1);
+    expect(String(app.reported[0])).toContain('30 password reset emails');
+    expect(String(app.reported[0])).not.toContain('@');
+
+    const browser = new Browser(app.app);
+    await browser.signIn(late);
+    expect((await browser.sendOtp()).status).toBe(200);
+    expect((await browser.verifyOtp(oneTimePasswordFor(app.mailbox, late.email))).status).toBe(200);
+  });
+
+  it('doesn’t count an email staging held back', async () => {
+    const allowed = await createStaffMember();
+    const app = openApp({ mail: { environment: 'staging', allowlist: [allowed.email] } });
+    const held = await Promise.all(Array.from({ length: 11 }, () => createStaffMember()));
+    for (const member of held) {
+      for (let i = 0; i < 3; i += 1) await requestReset(member.email, app);
+    }
+    expect(resetEmails(app)).toHaveLength(0);
+    await requestReset(allowed.email, app);
+    expect(resetEmails(app)).toHaveLength(1);
+    expect(app.reported).toEqual([]);
   });
 });
 
