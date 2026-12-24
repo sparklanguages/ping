@@ -16,7 +16,7 @@ const JOINED_CLASS: Record<Tone, string> = {
 // The panel's focus ring and red error text don't show up on navy.
 const JOIN_CLASS: Record<Tone, string> = {
   chrome:
-    'border-chrome-foreground/35 text-chrome-foreground focus-visible:border-sidebar-ring focus-visible:ring-sidebar-ring',
+    'border-chrome-foreground/40 text-chrome-foreground focus-visible:border-sidebar-ring focus-visible:ring-sidebar-ring',
   panel: '',
 };
 const ERROR_CLASS: Record<Tone, string> = {
