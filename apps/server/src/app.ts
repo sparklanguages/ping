@@ -25,6 +25,7 @@ import { threadRoutes } from './features/thread/routes';
 import { threadResponseRoutes } from './features/thread-response/routes';
 import type { Mailer } from './lib/email';
 import { errorResponse, PayloadTooLargeError } from './lib/errors';
+import { bodyWasCutOff } from './lib/request-bodies';
 import { setLiveErrorReporter } from './lib/sse/publish';
 import { liveRoutes } from './lib/sse/routes';
 import type { Storage } from './lib/storage/storage';
@@ -201,6 +202,8 @@ export function createApp(options: AppOptions) {
   app.onError((error, c) => {
     const known = errorResponse(error);
     if (known) return c.json(known.body, known.status);
+    // The connection closed before the whole body came, so there's nobody to answer.
+    if (bodyWasCutOff(c.env)) return c.body(null, 400);
     const route: ErrorRoute = { method: c.req.method, path: c.req.routePath };
     options.captureError?.(error, route);
     console.error(`Unhandled ${error.name} on ${route.method} ${route.path}`);

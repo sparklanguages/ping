@@ -148,13 +148,14 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - sinks: DOM rendering, navigation, browser storage
 
 ### S8 Public server edge and monitoring
-- paths: `apps/server/src/app.ts`, `apps/server/src/index.ts`, `apps/server/src/config.ts`, `apps/server/src/sentry.ts`, `apps/server/src/sentry-tunnel.ts`, `apps/server/src/lib/errors.ts`, `apps/server/src/lib/monitoring/**`, `packages/shared/src/sentry-scrub.ts`
+- paths: `apps/server/src/app.ts`, `apps/server/src/index.ts`, `apps/server/src/config.ts`, `apps/server/src/sentry.ts`, `apps/server/src/sentry-tunnel.ts`, `apps/server/src/lib/errors.ts`, `apps/server/src/lib/request-bodies.ts`, `apps/server/src/lib/monitoring/**`, `packages/shared/src/sentry-scrub.ts`
 - reached by: P1, P2
 - input: any request, Sentry envelopes, environment settings
 - invariants:
   - I31 A form-style request from another origin is refused, and API answers aren't cached. Enforced: `apps/server/src/app.ts` `csrf`, `apps/server/src/security-headers.ts` `noStoreOnApi`.
   - I32 The Sentry tunnel forwards only to Ping's own project, at a URL built from the server's settings. Enforced: `apps/server/src/sentry-tunnel.ts` `sameProject`, `envelopeUrl`.
   - I33 Bodies, cookies and email addresses are removed before anything goes to Sentry. Enforced: `packages/shared/src/sentry-scrub.ts` `scrubSentryEvent`, `redactSensitiveText`.
+  - I40 A request body has 30 seconds to arrive, and one client, counted by the IP that Fly sets, can have 30 arriving at once. Adding an Attachment is left out: it checks the session first and limits its own body. Enforced: `apps/server/src/lib/request-bodies.ts` `limitArrivingBodies`.
   - I34 Production refuses to start on local default credentials. Enforced: `apps/server/src/config.ts` `readConfig`.
 - sinks: outbound requests, logs, static files
 
