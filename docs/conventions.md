@@ -98,7 +98,7 @@ Every route in `features/<name>/routes.ts` follows the same steps, in this order
 | Chain routes, and mount each feature with `.route()` in the chain in `createApp`, so Hono RPC infers `AppType` | `tsc` (the web app stops compiling when inference breaks) |
 | Every route has permission-matrix rows: at least one allow, plus a deny for every standard actor who shouldn't pass | the route-coverage guard |
 | Every `/api` response sends `Cache-Control: no-store`, and `csrf()` refuses form-style requests from untrusted origins. Both are set once, in `createApp` | `app.test.ts` |
-| A request body is at most 1 MiB, set once in `createApp`. A route that needs another limit is left out there and sets its own `bodyLimit`. Bodies also have 30 seconds to arrive (`lib/request-bodies.ts`); a route that needs longer checks who is asking before it reads, as adding an Attachment does. A list in a body uses `limitedList()` from `packages/shared`, which checks the length before the entries | `app.test.ts` for the limit; review for lists |
+| A request body is at most 1 MiB, set once in `createApp`. A route that needs another limit is left out there and sets its own `bodyLimit`. Bodies also have 30 seconds to arrive (`lib/request-bodies.ts`); a route that needs longer calls `liftBodyLimits()` once it has checked who is asking, and limits its own body, as adding an Attachment does. A list in a body uses `limitedList()` from `packages/shared`, which checks the length before the entries | `app.test.ts` for the limit; review for lists |
 
 ## The permissions module
 

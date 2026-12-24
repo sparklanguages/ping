@@ -5,7 +5,8 @@ import { createServer, type Server } from 'node:http';
 import { type AddressInfo, connect, type Socket } from 'node:net';
 import { getRequestListener } from '@hono/node-server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createTestApp, type TestApp } from '../test/test-app';
+import { createStaffMember } from '../db/test-support';
+import { createTestApp, jsonHeaders, startSession, type TestApp } from '../test/test-app';
 import { limitArrivingBodies } from './request-bodies';
 
 const ARRIVAL_MS = 400;
@@ -39,6 +40,7 @@ function send(options: {
   ip: string;
   body?: string;
   chunked?: boolean;
+  host?: string;
 }) {
   const { method = 'POST', path = '/api/auth/sign-in/email', ip, body = '{' } = options;
   const socket = connect((server.address() as AddressInfo).port, '127.0.0.1');
@@ -53,7 +55,7 @@ function send(options: {
     socket.on('close', () => resolve({ received, afterMs: Date.now() - started }));
   });
   socket.write(
-    `${method} ${path} HTTP/1.1\r\nHost: localhost\r\nFly-Client-IP: ${ip}\r\n` +
+    `${method} ${path} HTTP/1.1\r\nHost: ${options.host ?? 'localhost'}\r\nFly-Client-IP: ${ip}\r\n` +
       `Content-Type: application/json\r\n` +
       (options.chunked
         ? `Transfer-Encoding: chunked\r\n\r\n1\r\n{\r\n`
@@ -65,18 +67,24 @@ function send(options: {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('a body that is still arriving', () => {
-  it.each(['/healthz', '/api/channels/a#/attachments', '/api/channels/a?/attachments'])(
-    'is cut off, and reported to nobody, when it comes in chunks to %s',
-    async (path) => {
-      const reported = testApp.reported.length;
-      const { socket, closed } = send({ path, ip: '192.0.2.7', chunked: true });
-      const { afterMs } = await closed;
-      expect(socket.destroyed).toBe(true);
-      expect(afterMs).toBeLessThan(ARRIVAL_MS + 1000);
-      await wait(50);
-      expect(testApp.reported.slice(reported)).toEqual([]);
-    },
-  );
+  it.each([
+    '/healthz',
+    '/api/channels/a#/attachments',
+    '/api/channels/a?/attachments',
+    '/api/channels/../attachments',
+    '/api/channels/./attachments',
+    '/api/channels/%2e%2e/attachments',
+    '/api/channels/a\\b/attachments',
+    '/api/channels/a/attachments',
+  ])('is cut off, and reported to nobody, when it comes in chunks to %s', async (path) => {
+    const reported = testApp.reported.length;
+    const { socket, closed } = send({ path, ip: '192.0.2.7', chunked: true });
+    const { afterMs } = await closed;
+    expect(socket.destroyed).toBe(true);
+    expect(afterMs).toBeLessThan(ARRIVAL_MS + 1000);
+    await wait(50);
+    expect(testApp.reported.slice(reported)).toEqual([]);
+  });
 
   it.each([
     ['a public route', 'POST', '/api/auth/sign-in/email'],
@@ -94,6 +102,12 @@ describe('a body that is still arriving', () => {
     expect(testApp.reported).toHaveLength(reported);
   });
 
+  it('is cut off when the address is an Attachment’s and the Host header is not valid', async () => {
+    const path = `/api/channels/${randomUUID()}/attachments`;
+    const { closed } = send({ path, ip: '192.0.2.8', host: 'not a host', chunked: true });
+    expect((await closed).afterMs).toBeLessThan(ARRIVAL_MS + 1000);
+  });
+
   it('is cut off even while bytes keep coming', async () => {
     const { socket, closed } = send({ ip: '192.0.2.2' });
     const drip = setInterval(() => socket.write(' '), 50);
@@ -108,6 +122,39 @@ describe('a body that is still arriving', () => {
     const { received, afterMs } = await send({ path, ip: '192.0.2.3' }).closed;
     expect(received).toContain('401 Unauthorized');
     expect(afterMs).toBeLessThan(2000);
+  });
+
+  it('has longer when a signed-in Staff member adds an Attachment, and doesn’t count', async () => {
+    const cookie = await startSession(testApp, (await createStaffMember()).id);
+    const form = '--x\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\n';
+    const end = 'hello\r\n--x--\r\n';
+    const headers = jsonHeaders({
+      cookie,
+      'fly-client-ip': '192.0.2.9',
+      'content-type': 'multipart/form-data; boundary=x',
+      'content-length': String(form.length + end.length),
+    });
+    const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`);
+    // One more than a client may have arriving at once.
+    const uploads: { socket: Socket; answer: Promise<string> }[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const socket = connect((server.address() as AddressInfo).port, '127.0.0.1');
+      sockets.push(socket);
+      const answer = new Promise<string>((resolve) => {
+        socket.once('data', (data) => resolve(data.toString()));
+        socket.once('close', () => resolve('closed'));
+      });
+      socket.write(
+        `POST /api/channels/${randomUUID()}/attachments HTTP/1.1\r\nHost: localhost\r\n` +
+          `${lines.join('')}\r\n${form}`,
+      );
+      uploads.push({ socket, answer });
+      await wait(100);
+    }
+    await wait(ARRIVAL_MS * 2);
+    for (const { socket } of uploads) socket.write(end);
+    // The whole file arrived, and then there was no such Channel.
+    for (const { answer } of uploads) expect(await answer).toContain('404 Not Found');
   });
 
   it('is refused past the limit for one client, and nobody else is', async () => {
