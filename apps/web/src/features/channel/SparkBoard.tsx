@@ -7,7 +7,7 @@ import { BrowseChannelName } from './BrowseChannelName';
 import { JoinChannelButton } from './JoinChannelButton';
 import { SPARK_CHANNEL_CHOSEN_BY } from './spark-channel';
 
-const COLUMNS = 'mt-3 gap-x-8 @2xl:columns-2 @5xl:columns-3';
+const COLUMNS = 'mt-3 gap-x-8 @2xl:columns-2';
 const ROW =
   'flex break-inside-avoid flex-wrap items-center gap-x-2 gap-y-1 border-b border-chrome-foreground/15 py-[0.3125rem]';
 

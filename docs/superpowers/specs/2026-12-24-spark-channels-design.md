@@ -90,7 +90,7 @@ For a class, trip, team or task. Anyone can create one.
 See Archived channels
 ```
 
-- **Board:** every Spark channel by name, in three columns on a laptop, two when the page is narrower and one on a phone. Each has its name and Join, or "Joined".
+- **Board:** every Spark channel by name, in two columns on a laptop and one on a phone. (It was three at first; Patrick chose two after seeing real names cut short on staging.) Each has its name and Join, or "Joined".
 - **Descriptions:** a tooltip on hovering over the name or reaching it with the keyboard, in both lists. A phone or a touch tablet has no hover, so there the description is one line under the name. No description, no tooltip.
 - **More Public channels:** closed at first. The button opens them on the same page, grouped by first letter, with Join.
 - **Archived channels:** a link that opens the same list as today, with no Join and a lock on Private ones. Who sees what doesn't change.

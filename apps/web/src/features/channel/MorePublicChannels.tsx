@@ -48,7 +48,7 @@ export function MorePublicChannels({
         )}
       </div>
       {open || filtering ? (
-        <div className="gap-x-8 @2xl:columns-2 @5xl:columns-3">
+        <div className="gap-x-8 @2xl:columns-2">
           {groupByLetter(channels).map(({ letter, channels: grouped }) => (
             <div key={letter} className="break-inside-avoid pb-4">
               <h3 id={`${id}-${letter}`} className="border-b pb-1 text-sm font-bold">
