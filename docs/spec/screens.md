@@ -38,7 +38,7 @@ Rules:
 
 `/browse`, opened from the sidebar. A new Staff member lands here after accepting an invite.
 
-- **The board:** every **Spark channel** by name, first, on a navy board headed "Spark channels" and "Chosen by Spark’s Admins for all staff." Three columns when the page (the main area, beside the sidebar) is at least 1024px wide, two from 672px, and one below that, as on a phone. Each has its name and **Join**, or "Joined".
+- **The board:** every **Spark channel** by name, first, on a navy board headed "Spark channels" and "Chosen by Spark’s Admins for all staff." Two columns when the page (the main area, beside the sidebar) is at least 672px wide, and one below that, as on a phone. Each has its name and **Join**, or "Joined".
 - **More Public channels:** every other Public channel, under the board, with "For a class, trip, team or task. Anyone can create one." It's closed at first. **See all {n}, A to Z** opens it on the same page, grouped by first letter, each Channel with **Join** or "Joined". A name that doesn't start with a letter from A to Z is under "#", which comes first. **Hide them** closes it.
 - Clicking a name opens the Channel. Joining leaves the Staff member on the page, and a Join that fails says why under its row. No member counts show on this page.
 - **Descriptions:** a tooltip on hovering over the name or reaching it with the keyboard, in both groups. A phone or a touch tablet has no hover, so there the description is one line under the name. No description, no tooltip.

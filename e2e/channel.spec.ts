@@ -689,6 +689,11 @@ test('80 Channels, long names and descriptions included, fit the page', async ({
   if (!isPhone()) {
     for (const name of await names.all()) await expect(name).toBeInViewport({ ratio: 1 });
   }
+  // Two columns on a laptop: a third leaves too little room for the names.
+  const lefts = await names.evaluateAll((links) =>
+    links.map((link) => Math.round(link.getBoundingClientRect().left)),
+  );
+  expect(new Set(lefts).size).toBe(isPhone() ? 1 : 2);
 
   await page.getByRole('link', { name: 'See all 50, A to Z' }).click();
   await expect(morePublic(page).getByRole('button', { name: `Join ${LONG_NAME}` })).toBeVisible();
