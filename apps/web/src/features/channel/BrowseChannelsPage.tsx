@@ -19,7 +19,7 @@ import { SparkBoard, SparkBoardSkeleton } from './SparkBoard';
  */
 export function BrowseChannelsPage() {
   const { list } = useSearch({ from: '/browse' });
-  const [text, changeText] = useChannelFilterText();
+  const [text, changeText, writeTextNow] = useChannelFilterText();
   const boxRef = useRef<HTMLInputElement>(null);
   const channels = useBrowseChannels();
 
@@ -50,7 +50,12 @@ export function BrowseChannelsPage() {
             </Link>
             <h1 className="min-w-0 truncate text-lg font-bold">Browse channels</h1>
           </div>
-          <ChannelFilter text={text} onChange={changeText} inputRef={boxRef} />
+          <ChannelFilter
+            text={text}
+            onChange={changeText}
+            onBlur={writeTextNow}
+            inputRef={boxRef}
+          />
           {/* Always here, because screen readers often skip a status that arrives with its text. */}
           <div className="sr-only" role="status">
             {filtering && channels.isSuccess ? found : ''}

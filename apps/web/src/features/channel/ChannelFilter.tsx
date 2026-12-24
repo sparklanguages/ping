@@ -7,10 +7,12 @@ import { Input } from '#/components/ui/input';
 export function ChannelFilter({
   text,
   onChange,
+  onBlur,
   inputRef,
 }: {
   text: string;
   onChange(text: string): void;
+  onBlur(): void;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
   return (
@@ -26,6 +28,7 @@ export function ChannelFilter({
         autoComplete="off"
         value={text}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && text !== '') onChange('');
         }}

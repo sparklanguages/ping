@@ -297,6 +297,30 @@ test('typing filters both groups', async ({ page }) => {
   await expect(page).toHaveURL('/');
 });
 
+// Safari refuses history writes after about 100 in 30 seconds, which stops the router's URL.
+test('typing fast writes the URL once it pauses, not on every key', async ({ page }) => {
+  await signIn(page, 'pablo.serra@example.com');
+  // From the sidebar, so Back stays in the app and a late write could still act.
+  await page
+    .getByRole('navigation', { name: 'Channels' })
+    .getByRole('link', { name: 'Browse channels' })
+    .click();
+  await expect(frontDesk(page)).toBeVisible();
+  const urls: string[] = [];
+  page.on('framenavigated', (frame) => urls.push(frame.url()));
+  const text = 'z'.repeat(120);
+  await findBox(page).pressSequentially(text);
+  await expect(page).toHaveURL(`/browse?find=${text}`);
+  expect(urls.length).toBeLessThan(20);
+
+  // Leaving before the pause ends doesn't bring the page back.
+  await findBox(page).fill('front');
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await page.waitForTimeout(600);
+  await expect(page).toHaveURL('/');
+});
+
 test('a filter survives opening a Channel', async ({ page }) => {
   await signIn(page, 'pablo.serra@example.com');
   await page.goto('/browse');
