@@ -136,8 +136,9 @@ function ChannelMembersRoute() {
   return <ChannelPage key={channelId} channelId={channelId} tab="members" />;
 }
 
-// Browse channels: the Spark, other Public or Archived channels, Spark first. The list on show
-// lives in the URL, so Back returns to the one before. Accepting an invite lands here.
+// Browse channels: the Spark channels, with the other Public or the Archived ones opened under
+// them. The open list and the filter live in the URL, so Back closes the list, and coming back
+// from a Channel returns to the same results. Accepting an invite lands here.
 const browseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/browse',

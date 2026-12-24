@@ -76,14 +76,15 @@ export const updateChannelBody = z
   });
 export type UpdateChannelBody = z.input<typeof updateChannelBody>;
 
-/** The lists on Browse channels, each shown on its own. */
+/** The lists that GET /api/channels/browse can answer. */
 const BROWSE_LISTS = ['spark', 'public', 'archived'] as const;
 export type BrowseList = (typeof BROWSE_LISTS)[number];
 
 /**
- * GET /api/channels/browse. No list answers every open Public channel: the web app always names one,
- * but tabs opened before the lists were split don't. Tabs left open across the release that brought
- * Spark channels send the two names used before it, which are read as the new ones.
+ * GET /api/channels/browse. No list answers every open Public channel, which is what Browse
+ * channels asks for; it names a list only for the Archived ones. Tabs left open across the releases
+ * that changed the page still ask for one list at a time, some by the two names used before Spark
+ * channels, which are read as the new ones.
  */
 export const browseChannelsQuery = z.object({
   list: z
@@ -98,9 +99,14 @@ export const browseChannelsQuery = z.object({
     .optional(),
 });
 
-/** The SPA's /browse route. No list, or any other value, shows the Spark channels. */
+/**
+ * The SPA's /browse route: the list opened under the Spark channels, and the text that filters the
+ * page. No list, or any other value, opens none. The text isn't trimmed, so a space typed
+ * mid-phrase stays; blank text is no filter.
+ */
 export const browseRouteSearch = z.object({
   list: z.enum(['public', 'archived']).optional().catch(undefined),
+  find: z.string().regex(/\S/).optional().catch(undefined),
 });
 
 /** Routes under /api/channels/:channelId, and the SPA's Channel route. */

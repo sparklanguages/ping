@@ -1,4 +1,11 @@
-import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  type Browser,
+  type BrowserContextOptions,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from '@playwright/test';
 import { linkFor } from './outbox';
 
 // Seeded by apps/server/src/db/seed.ts.
@@ -43,12 +50,18 @@ export async function signInHere(page: Page, email: string): Promise<void> {
  * the 10.1 and 10.2 ranges live-updates.spec.ts and staff-email.spec.ts pick. The counter
  * runs across every project, repeat and spec file in the worker, and a retry gets a new
  * worker index, so no two contexts share Better Auth's sign-in rate-limit bucket.
+ * `device` changes the browser context, for a screen neither project has.
  */
 let nextOtherStaffIp = 0;
-export async function signedInAs(browser: Browser, email: string): Promise<Page> {
+export async function signedInAs(
+  browser: Browser,
+  email: string,
+  device: Pick<BrowserContextOptions, 'viewport' | 'isMobile' | 'hasTouch'> = {},
+): Promise<Page> {
   const block = test.info().workerIndex % 250;
   const octet = (nextOtherStaffIp++ % 250) + 1;
   const context = await browser.newContext({
+    ...device,
     extraHTTPHeaders: { 'fly-client-ip': `10.3.${block}.${octet}` },
   });
   const page = await context.newPage();
