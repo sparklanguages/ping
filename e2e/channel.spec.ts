@@ -639,17 +639,22 @@ test('80 Channels, long names and descriptions included, fit the page', async ({
   }
 
   await page.getByRole('link', { name: 'See all 50, A to Z' }).click();
-  const join = morePublic(page).getByRole('button', { name: `Join ${LONG_NAME}` });
-  await expect(join).toBeVisible();
+  await expect(morePublic(page).getByRole('button', { name: `Join ${LONG_NAME}` })).toBeVisible();
   expect(await overflowAround(sparkList(page))).toEqual({ document: 0, scroller: 0 });
-  // Join stays on screen, and beside the name rather than pushed onto a line of its own.
-  const link = morePublic(page).getByRole('link', { name: LONG_NAME });
-  const [joinBox, nameBox] = await Promise.all([join.boundingBox(), link.boundingBox()]);
-  if (!joinBox || !nameBox) throw new Error('The long-named row isn’t laid out.');
-  expect(joinBox.x + joinBox.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
-  expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(joinBox.x);
-  expect(nameBox.y).toBeLessThan(joinBox.y + joinBox.height);
-  expect(joinBox.y).toBeLessThan(nameBox.y + nameBox.height);
+  // Neither the long name nor the long description pushes Join off screen, or off the name's line.
+  for (const name of [LONG_NAME, 'Museum club']) {
+    const [joinBox, nameBox] = await Promise.all([
+      morePublic(page)
+        .getByRole('button', { name: `Join ${name}`, exact: true })
+        .boundingBox(),
+      morePublic(page).getByRole('link', { name, exact: true }).boundingBox(),
+    ]);
+    if (!joinBox || !nameBox) throw new Error(`The row for ${name} isn’t laid out.`);
+    expect(joinBox.x + joinBox.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(joinBox.x);
+    expect(nameBox.y).toBeLessThan(joinBox.y + joinBox.height);
+    expect(joinBox.y).toBeLessThan(nameBox.y + nameBox.height);
+  }
 });
 
 // Archived channels (#222), which leave the sidebar and the page's other two groups.
