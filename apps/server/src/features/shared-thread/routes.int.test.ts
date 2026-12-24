@@ -954,6 +954,8 @@ describe('Shared Threads', () => {
       const { channel, asGuest } = await privateRoom();
       for (const path of [
         '/api/channels',
+        '/api/channels/browse?list=spark',
+        '/api/channels/browse?list=public',
         '/api/channels/browse?list=communal',
         '/api/channels/browse?list=local',
       ]) {

@@ -39,7 +39,8 @@ import { ChannelListSkeleton } from './ShellSkeleton';
 
 export function AppShell() {
   const { data: session } = authClient.useSession();
-  // Only to hide the Admin screens' link; the server decides who may use them.
+  // Only to hide what Admins alone may use (their screens' link, the Spark channel tick box);
+  // the server decides who may.
   const me = useCurrentStaffMember();
   const navigate = useNavigate();
   const isHome = useRouterState({ select: (state) => state.location.pathname === '/' });
@@ -76,6 +77,7 @@ export function AppShell() {
 
       {creating ? (
         <CreateChannelDialog
+          canChooseSpark={me.data?.role === 'admin'}
           onClose={() => setCreating(false)}
           onCreated={(channel) => {
             setCreating(false);

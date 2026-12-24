@@ -43,7 +43,7 @@ import {
   cleanUpLostAccess,
   createChannel,
   makeChannelPrivate,
-  setPublicKind,
+  setSparkChannel,
   unarchiveChannel,
 } from '../../system-actions';
 import {
@@ -60,7 +60,7 @@ import {
   listMemberChannels,
   recordChannelMadePrivate,
   recordMembershipChange,
-  recordPublicKindChange,
+  recordSparkChannelChange,
   removeChannelMember,
   setChannelAdminRole,
   updateChannelSettings,
@@ -80,11 +80,12 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(channels);
       })
 
-      // Create a Channel. Its creator becomes its first Channel admin.
+      // Create a Channel. Its creator becomes its first Channel admin. Only an Admin may create
+      // it as a Spark channel.
       .post('/', signedIn(auth), validate('json', createChannelBody), async (c) => {
         const input = c.req.valid('json');
         const created = await withActorTx(c, async (ctx) => {
-          requireCanCreateChannel(ctx.actor);
+          requireCanCreateChannel(ctx.actor, input);
           const id = await createChannel(ctx.tx, input);
           return findChannel(ctx, id);
         });
@@ -94,7 +95,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(created, 201);
       })
 
-      // Browse channels: the Communal channels, the Local ones, or both when no list is named;
+      // Browse channels: the Spark channels, the other Public ones, or both when no list is named;
       // or the Archived ones, with the actor's own Private channels among them. Registered before
       // /:channelId, which would refuse "browse" as a Channel ID.
       .get('/browse', signedIn(auth), validate('query', browseChannelsQuery), async (c) => {
@@ -122,9 +123,10 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(channel);
       })
 
-      // Change a Channel's settings: Channel admins only, outside an Archived channel. A
-      // company Admin may also make a Public channel Communal or Local, and nothing else; that
-      // change goes in the audit log, starts no System thread and Pings nobody.
+      // Change a Channel's settings: Channel admins only, outside an Archived channel. Whether
+      // a Public channel is a Spark channel is different: only company Admins choose it, and
+      // one who isn't Channel admin changes nothing else. That change goes in the audit log,
+      // starts no System thread and Pings nobody.
       // Turning a Public channel Private also starts its System thread and, in the same
       // transaction, drops every non-member's Pings and Saved Threads. Nobody makes a
       // Private channel Public.
@@ -136,7 +138,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         async (c) => {
           const { channelId } = c.req.valid('param');
           const change = c.req.valid('json');
-          const { visibility, publicKind, ...settings } = change;
+          const { visibility, isSparkChannel, ...settings } = change;
           const result = await withActorTx(c, async (ctx) => {
             // Turning Private changes who may be in it, so it takes the membership lock:
             // a join or add racing it waits, then finds the Channel Private.
@@ -145,8 +147,11 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
             if (!found) throw new NotFoundError();
             requireCanChangeChannelSettings(ctx.actor, found, change);
             await updateChannelSettings(ctx, channelId, settings);
-            if (publicKind && (await setPublicKind(ctx.tx, channelId, publicKind))) {
-              await recordPublicKindChange(ctx, channelId, publicKind);
+            if (
+              isSparkChannel !== undefined &&
+              (await setSparkChannel(ctx.tx, channelId, isSparkChannel))
+            ) {
+              await recordSparkChannelChange(ctx, channelId, isSparkChannel);
             }
             // Visibility first: the clean-up works from the Channel being Private.
             const systemThreadId =

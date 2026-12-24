@@ -278,7 +278,7 @@ describe('PUT and DELETE /api/channels/:channelId/archived', () => {
     expect(((await res.json()) as ChannelView).can).toEqual({
       archive: false,
       unarchive: true,
-      setPublicKind: false,
+      setSparkChannel: false,
     });
   });
 

@@ -19,25 +19,25 @@ const LISTS: Record<
   BrowseList,
   { name: string; intro: string; empty: string; see: string; canJoin: boolean }
 > = {
-  communal: {
-    name: 'Communal channels',
-    intro: 'Communal channels are for most Staff members. Join one to see it in your sidebar.',
-    empty: 'No Communal channels yet. Press See local channels for the other Public channels.',
-    see: 'See communal channels',
+  spark: {
+    name: 'Spark channels',
+    intro: 'Chosen by Spark’s Admins for all staff. Join one to see it in your sidebar.',
+    empty: 'No Spark channels yet. An Admin chooses them in a Channel’s settings.',
+    see: 'See Spark channels',
     canJoin: true,
   },
-  local: {
-    name: 'Local channels',
-    intro: 'Local channels are for one class, team or task. Join one to see it in your sidebar.',
-    empty: 'No Local channels yet. Create one from the sidebar.',
-    see: 'See local channels',
+  public: {
+    name: 'More Public channels',
+    intro: 'For a class, trip, team or task. Join one to see it in your sidebar.',
+    empty: 'No other Public channels yet. Create one from the sidebar.',
+    see: 'See more Public channels',
     canJoin: true,
   },
   archived: {
     name: 'Archived channels',
     intro: 'Archived channels are closed to new activity, but you can still read them.',
     empty: 'No Archived channels.',
-    see: 'See archived channels',
+    see: 'See Archived channels',
     canJoin: false,
   },
 };
@@ -46,13 +46,13 @@ const LISTS: Record<
 const LIST_ORDER = Object.keys(LISTS) as BrowseList[];
 
 /**
- * Browse channels (screens.md › Browse channels): the Communal channels, or the Local or
+ * Browse channels (screens.md › Browse channels): the Spark channels, or the other Public or
  * Archived ones one step further, each with its member count and a Join button, or "Joined".
  * Nobody can join an Archived channel, so those have no Join. The sidebar lists only open
  * Channels you're in, so this is how the rest are found. Accepting an invite lands here.
  */
 export function BrowseChannelsPage() {
-  const { list = 'communal' } = useSearch({ from: '/browse' });
+  const { list = 'spark' } = useSearch({ from: '/browse' });
   const { name, intro, empty, canJoin } = LISTS[list];
   const channels = useBrowseChannels(list);
   return (
@@ -80,8 +80,8 @@ export function BrowseChannelsPage() {
                 key={other}
                 className={cn(buttonVariants({ variant: 'outline' }))}
                 to="/browse"
-                // No list in the URL is the Communal one.
-                search={{ list: other === 'communal' ? undefined : other }}
+                // No list in the URL is the Spark one.
+                search={{ list: other === 'spark' ? undefined : other }}
               >
                 {LISTS[other].see}
               </Link>
