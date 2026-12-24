@@ -59,7 +59,7 @@ export function useChannelFilterText(): [text: string, change: (text: string) =>
     setBox((current) => typeInBox(current, text, write));
     void navigate({
       search: (prev) => ({ ...prev, find: text.trim() === '' ? undefined : text }),
-      // One Back leaves the page, however much was typed.
+      // Typing adds no Back step.
       replace: true,
       resetScroll: false,
       state: { channelFilterWrite: write },
