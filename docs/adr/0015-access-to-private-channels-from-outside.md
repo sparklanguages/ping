@@ -65,7 +65,7 @@ Being able to read a row no longer means it belongs in a list. Each of these say
 | List | Private channels it includes |
 | --- | --- |
 | Sidebar | Ones you're a member of (already explicit) |
-| Browse channels | None in the Communal and Local lists (already explicit). In the Archived list, Archived ones you're a member of (#222). "See Private channels" is separate |
+| Browse channels | None in the Spark channels and More Public channels lists (already explicit). In the Archived list, Archived ones you're a member of (#222). "See Private channels" is separate |
 | Search, Channels | Ones you're a member of |
 | Search, Threads | Ones you're a member of, and Threads shared with you |
 | Shared Threads | Threads shared with you. Its query says "Public" today |

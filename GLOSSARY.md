@@ -12,7 +12,7 @@ A person employed by Spark who can sign in. Includes owners, teachers, administr
 _Avoid_: Employee, account, personal
 
 **Admin**:
-A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, can make any Public channel Communal or Local, and can edit or delete any Thread or Thread Response in the Channels they can see. Admins see only the Private channels they are members of, and Threads in others that are shared with them. Spark always has at least one active Admin.
+A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, can make any Public channel a Spark channel or stop it being one, and can edit or delete any Thread or Thread Response in the Channels they can see. Admins see only the Private channels they are members of, and Threads in others that are shared with them. Spark always has at least one active Admin.
 _Avoid_: Coordinator, COORD, superuser
 
 **Member**:
@@ -43,18 +43,14 @@ A long-lived space for one topic: a 1:1 line with a manager, a task, a project o
 _Avoid_: Observation, obs, group, room
 
 **Public channel**:
-A Channel that any Staff member can find and view. It is either Communal or Local.
+A Channel that any Staff member can find, view and join. Admins can make it a Spark channel.
 
-**Communal channel**:
-A Public channel relevant to most Staff members, listed on Browse channels. A Channel admin or an Admin chooses it.
-_Avoid_: Main channel, general channel, global channel
-
-**Local channel**:
-A Public channel for something narrower, such as one class, which Browse channels lists one step further away. Any Staff member can still find, view and join it. New Public channels are Local.
-_Avoid_: Class channel, hidden channel
+**Spark channel**:
+A Public channel that Admins have chosen for all staff. Browse channels shows Spark channels first. Any Staff member can find, view and join it, like any Public channel.
+_Avoid_: Communal channel, official channel, main channel, global channel
 
 **Private channel**:
-A Channel that only its members can find and view, apart from a Shared Thread, which also shows its person the Channel's name, description and members. It is neither Communal nor Local.
+A Channel that only its members can find and view, apart from a Shared Thread, which also shows its person the Channel's name, description and members. It is never a Spark channel.
 
 **Channel member**:
 A Staff member who belongs to a Channel. Anyone can join a Public channel and add others to it. Only Channel admins add Staff members to a Private channel. Anyone can leave a Channel, except its last active Channel admin.

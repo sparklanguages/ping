@@ -99,7 +99,7 @@ describe('set_channel_communal', () => {
     ['a Private channel', { visibility: 'private' }],
     ['an Archived channel', { archived: true }],
   ] as const)(
-    'does nothing in %s, even for a company Admin who is its Channel admin',
+    'does nothing in %s, even for an Admin who is its Channel admin',
     async (_name, kind) => {
       const actor = await createStaffMember({ role: 'admin' });
       const channel = await insertChannel({
@@ -122,7 +122,7 @@ describe('set_channel_communal', () => {
     });
   });
 
-  it('does nothing for a Deactivated Channel admin or company Admin', async () => {
+  it('does nothing for a Deactivated Channel admin or Admin', async () => {
     const channelAdmin = await createStaffMember({ deactivated: true });
     const admin = await createStaffMember({ role: 'admin', deactivated: true });
     const channel = await insertChannel({
