@@ -32,6 +32,7 @@ import { Button } from '#/components/ui/button';
 import { Checkbox } from '#/components/ui/checkbox';
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
@@ -151,21 +152,43 @@ function TextareaField({ label, ...props }: TextareaControlProps & { label: Reac
 }
 
 /** One checkbox with its label beside it, such as "Trust this device". */
-function CheckboxField({ label }: { label: ReactNode }) {
+function CheckboxField({
+  label,
+  hint,
+}: {
+  label: ReactNode;
+  /** A line under the label. Read out with the box. */
+  hint?: ReactNode;
+}) {
   const { field, id, fieldProps, controlProps, errorNode, change } = useFieldWiring<boolean>();
+  const hintId = `${id}-description`;
+  const describedBy =
+    [controlProps['aria-describedby'], hint ? hintId : undefined].filter(Boolean).join(' ') ||
+    undefined;
+  const labelNode = (
+    <FieldLabel id={`${id}-label`} htmlFor={id} className="font-normal">
+      {label}
+    </FieldLabel>
+  );
   return (
     <Field orientation="horizontal" {...fieldProps}>
       <Checkbox
         {...controlProps}
+        aria-describedby={describedBy}
         // Base UI's checkbox is a span, which a <label for> doesn't name.
         aria-labelledby={`${id}-label`}
         name={field.name}
         checked={field.state.value}
         onCheckedChange={(checked) => change(checked)}
       />
-      <FieldLabel id={`${id}-label`} htmlFor={id} className="font-normal">
-        {label}
-      </FieldLabel>
+      {hint ? (
+        <FieldContent>
+          {labelNode}
+          <FieldDescription id={hintId}>{hint}</FieldDescription>
+        </FieldContent>
+      ) : (
+        labelNode
+      )}
       {errorNode}
     </Field>
   );

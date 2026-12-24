@@ -187,35 +187,39 @@ test('a mistake the server finds is shown on its field, and clears when fixed', 
   ).toBeVisible();
 });
 
-// Communal and Local channels (#132). "Teaching" is seeded Local and "Front desk" Communal.
-test('Browse channels lists the Communal channels, and See local channels swaps to the Local ones', async ({
+// Spark channels (#277). "Front desk" is seeded as one and "Teaching" isn't.
+test('Browse channels lists the Spark channels, and See more Public channels swaps to the others', async ({
   page,
 }) => {
   await signIn(page, 'pablo.serra@example.com');
   await page.goto('/browse');
-  const communal = page.getByRole('list', { name: 'Communal channels' });
-  const local = page.getByRole('list', { name: 'Local channels' });
-  await expect(communal.getByRole('link', { name: 'Front desk' })).toBeVisible();
+  const spark = page.getByRole('list', { name: 'Spark channels' });
+  const others = page.getByRole('list', { name: 'More Public channels' });
+  await expect(spark.getByRole('link', { name: 'Front desk' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Teaching', exact: true })).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'See local channels' }).click();
-  await expect(page).toHaveURL('/browse?list=local');
-  await expect(local.getByRole('link', { name: 'Teaching', exact: true })).toBeVisible();
-  await expect(local.getByRole('button', { name: 'Join Teaching' })).toBeVisible();
-  await expect(communal).toHaveCount(0);
+  await page.getByRole('link', { name: 'See more Public channels' }).click();
+  await expect(page).toHaveURL('/browse?list=public');
+  await expect(others.getByRole('link', { name: 'Teaching', exact: true })).toBeVisible();
+  await expect(others.getByRole('button', { name: 'Join Teaching' })).toBeVisible();
+  await expect(spark).toHaveCount(0);
 
   await page.goBack();
   await expect(page).toHaveURL('/browse');
-  await expect(communal.getByRole('link', { name: 'Front desk' })).toBeVisible();
+  await expect(spark.getByRole('link', { name: 'Front desk' })).toBeVisible();
 
   // Opened straight from a link there's no Back, so the list has its own way across.
+  await page.goto('/browse?list=public');
+  await page.getByRole('link', { name: 'See Spark channels' }).click();
+  await expect(spark.getByRole('link', { name: 'Front desk' })).toBeVisible();
+
+  // A bookmark from before Spark channels opens the default list.
   await page.goto('/browse?list=local');
-  await page.getByRole('link', { name: 'See communal channels' }).click();
-  await expect(communal.getByRole('link', { name: 'Front desk' })).toBeVisible();
+  await expect(spark.getByRole('link', { name: 'Front desk' })).toBeVisible();
 });
 
 // Archived channels (#222), which leave the sidebar and the other two lists.
-test('See archived channels lists an Archived channel, with no Join, and opens it read-only', async ({
+test('See Archived channels lists an Archived channel, with no Join, and opens it read-only', async ({
   page,
   browser,
 }) => {
@@ -233,7 +237,7 @@ test('See archived channels lists an Archived channel, with no Join, and opens i
   // Pablo isn't in it.
   const pablo = await signedInAs(browser, 'pablo.serra@example.com');
   await pablo.goto('/browse');
-  await pablo.getByRole('link', { name: 'See archived channels' }).click();
+  await pablo.getByRole('link', { name: 'See Archived channels' }).click();
   await expect(pablo).toHaveURL('/browse?list=archived');
   const archived = pablo.getByRole('list', { name: 'Archived channels' });
   const row = archived.getByRole('listitem').filter({ hasText: name });
@@ -248,5 +252,5 @@ test('See archived channels lists an Archived channel, with no Join, and opens i
   await pablo.goBack();
   await expect(row).toBeVisible();
   await pablo.goBack();
-  await expect(pablo.getByRole('list', { name: 'Communal channels' })).toBeVisible();
+  await expect(pablo.getByRole('list', { name: 'Spark channels' })).toBeVisible();
 });

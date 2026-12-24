@@ -188,8 +188,8 @@ export const channel = pgTable(
     description: text('description').notNull().default(''),
     visibility: channelVisibility('visibility').notNull(),
     resolvePolicy: resolvePolicy('resolve_policy').notNull().default('any_member'),
-    // A Public channel is Communal (listed on Browse channels) or Local. False for a Private
-    // channel, which is neither. ping_app can't write it: system functions do (0032).
+    // Whether a Public channel is a Spark channel (the column keeps its old name). False for a
+    // Private channel, which is never one. ping_app can't write it: system functions do (0032).
     isCommunal: boolean('is_communal').notNull().default(false),
     createdAt: createdAt(),
     createdBy: uuid('created_by')
@@ -669,8 +669,12 @@ export type AuditEventKind =
   | 'channel_admin_removed'
   // A Channel admin turned a Public channel Private. No target: channel_id is the Channel.
   | 'channel_made_private'
-  // A Channel admin or a company Admin switched a Public channel between Communal and Local.
-  // No target: channel_id is the Channel.
+  // A company Admin made a Public channel a Spark channel, or stopped it being one. No target:
+  // channel_id is the Channel.
+  | 'channel_made_spark'
+  | 'channel_unmade_spark'
+  // Written only before Spark channels replaced Communal and Local (#277). Existing rows keep
+  // them.
   | 'channel_made_communal'
   | 'channel_made_local'
   // Someone added a Staff member to a Private channel's Thread, or removed one, themself

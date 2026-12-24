@@ -1,3 +1,4 @@
+import { SPARK_IS_PUBLIC_MESSAGE } from '@ping/shared';
 import { describe, expect, it } from 'vitest';
 import { ForbiddenError, NotFoundError } from '../lib/errors';
 import type { Actor } from './actor';
@@ -21,6 +22,7 @@ import {
   isAdminInChannel,
   LAST_CHANNEL_ADMIN_MESSAGE,
   needsCompanyAdminPower,
+  ONLY_ADMINS_CHOOSE_SPARK_MESSAGE,
   ONLY_MEMBER_ARCHIVED_MESSAGE,
   ONLY_MEMBER_MESSAGE,
   PRIVATE_STAYS_PRIVATE_MESSAGE,
@@ -38,10 +40,18 @@ const privateAsMember = { visibility: 'private' as const, isMember: true, isArch
 
 describe('canCreateChannel', () => {
   it.each([
-    ['a Member', member],
-    ['a company Admin', admin],
-  ])('allows %s', (_name, actor) => {
-    expect(canCreateChannel(actor)).toEqual(allow());
+    ['a Member', member, {}],
+    ['a Member saying it isn’t a Spark channel', member, { isSparkChannel: false }],
+    ['a company Admin', admin, {}],
+    ['a company Admin choosing a Spark channel', admin, { isSparkChannel: true }],
+  ])('allows %s', (_name, actor, input) => {
+    expect(canCreateChannel(actor, input)).toEqual(allow());
+  });
+
+  it('refuses a Member a Spark channel', () => {
+    expect(canCreateChannel(member, { isSparkChannel: true })).toEqual(
+      deny({ kind: 'refused', message: ONLY_ADMINS_CHOOSE_SPARK_MESSAGE }),
+    );
   });
 });
 
@@ -508,7 +518,7 @@ describe('channelMemberActions', () => {
 
 describe('the require helpers', () => {
   it('return quietly on allow', () => {
-    expect(() => requireCanCreateChannel(member)).not.toThrow();
+    expect(() => requireCanCreateChannel(member, {})).not.toThrow();
     expect(() =>
       requireCanSeeChannel(member, { ...publicChannel, hasSharedThread: false }),
     ).not.toThrow();
@@ -596,8 +606,8 @@ describe('canChangeChannelSettings', () => {
   });
 });
 
-// Communal and Local channels (#132): the one setting a company Admin changes directly.
-describe('canChangeChannelSettings, for Communal or Local', () => {
+// Spark channels (#277): the one setting Admins choose, and only Admins.
+describe('canChangeChannelSettings, for Spark channels', () => {
   const outsider = {
     visibility: 'public' as const,
     isMember: false,
@@ -607,24 +617,27 @@ describe('canChangeChannelSettings, for Communal or Local', () => {
   const channelAdmin = { ...outsider, isMember: true, isChannelAdmin: true };
 
   it.each([
-    ['a Channel admin', member, channelAdmin],
     ['a company Admin who isn’t in the Channel', admin, outsider],
     ['a company Admin who is a plain member', admin, { ...outsider, isMember: true }],
-  ])('allows %s', (_name, actor, channel) => {
-    expect(canChangeChannelSettings(actor, channel, { publicKind: 'communal' })).toEqual(allow());
-    expect(canChangeChannelSettings(actor, channel, { publicKind: 'local' })).toEqual(allow());
+    ['a company Admin who is its Channel admin', admin, channelAdmin],
+  ])('allows %s, both ways', (_name, actor, channel) => {
+    for (const isSparkChannel of [true, false])
+      expect(canChangeChannelSettings(actor, channel, { isSparkChannel })).toEqual(allow());
   });
 
   it.each([
     ['a non-member', outsider],
     ['a plain member', { ...outsider, isMember: true }],
-  ])('refuses %s, saying who can', (_name, channel) => {
-    expect(canChangeChannelSettings(member, channel, { publicKind: 'communal' })).toEqual(
-      deny({
-        kind: 'refused',
-        message: 'Only Channel admins and company Admins can make this Channel Communal or Local.',
-      }),
-    );
+    ['its Channel admin', channelAdmin],
+  ])('refuses %s who isn’t an Admin', (_name, channel) => {
+    for (const change of [
+      { isSparkChannel: true },
+      { isSparkChannel: false },
+      { isSparkChannel: true, name: 'Ops' },
+    ])
+      expect(canChangeChannelSettings(member, channel, change)).toEqual(
+        deny({ kind: 'refused', message: ONLY_ADMINS_CHOOSE_SPARK_MESSAGE }),
+      );
   });
 
   it.each([
@@ -633,39 +646,43 @@ describe('canChangeChannelSettings, for Communal or Local', () => {
     ['resolve setting', { resolvePolicy: 'any_member' as const }],
     ['visibility', { visibility: 'public' as const }],
   ])('refuses a company Admin who changes the %s with it', (_name, other) => {
-    expect(canChangeChannelSettings(admin, outsider, { publicKind: 'communal', ...other })).toEqual(
+    expect(canChangeChannelSettings(admin, outsider, { isSparkChannel: true, ...other })).toEqual(
       deny({ kind: 'refused', message: 'Only Channel admins change this Channel’s settings.' }),
     );
   });
 
-  it('refuses it in a Private channel, even from its Channel admin', () => {
-    expect(
-      canChangeChannelSettings(
-        member,
-        { ...channelAdmin, visibility: 'private' },
-        { publicKind: 'local' },
-      ),
-    ).toEqual(
-      deny({ kind: 'refused', message: 'Only a Public channel can be Communal or Local.' }),
+  it('refuses an empty change from someone who isn’t its Channel admin', () => {
+    expect(canChangeChannelSettings(admin, outsider, {})).toEqual(
+      deny({ kind: 'refused', message: 'Only Channel admins change this Channel’s settings.' }),
     );
   });
 
-  it('hides a Private channel from a company Admin who isn’t in it', () => {
+  it('refuses it in a Private channel, even from an Admin who is in it', () => {
+    expect(
+      canChangeChannelSettings(
+        admin,
+        { ...channelAdmin, visibility: 'private' },
+        { isSparkChannel: false },
+      ),
+    ).toEqual(deny({ kind: 'refused', message: SPARK_IS_PUBLIC_MESSAGE }));
+  });
+
+  it('keeps a Private channel the Admin isn’t in hidden', () => {
     expect(
       canChangeChannelSettings(
         admin,
         { ...outsider, visibility: 'private' },
-        { publicKind: 'communal' },
+        { isSparkChannel: true },
       ),
     ).toEqual(deny({ kind: 'hidden' }));
   });
 
   it.each([
-    ['a Channel admin', member, channelAdmin],
-    ['a company Admin', admin, outsider],
-  ])('refuses %s in an Archived channel', (_name, actor, channel) => {
+    ['an Admin who is its Channel admin', channelAdmin],
+    ['an Admin who isn’t in it', outsider],
+  ])('refuses %s in an Archived channel', (_name, channel) => {
     expect(
-      canChangeChannelSettings(actor, { ...channel, isArchived: true }, { publicKind: 'communal' }),
+      canChangeChannelSettings(admin, { ...channel, isArchived: true }, { isSparkChannel: true }),
     ).toMatchObject({ allow: false, reason: { kind: 'refused' } });
   });
 });
@@ -753,7 +770,7 @@ describe('channelActions', () => {
     expect(channelActions(member, { ...access, isArchived: false })).toEqual({
       archive: true,
       unarchive: true,
-      setPublicKind: true,
+      setSparkChannel: false,
     });
   });
 
@@ -761,20 +778,21 @@ describe('channelActions', () => {
     expect(channelActions(member, { ...access, isArchived: true })).toEqual({
       archive: false,
       unarchive: true,
-      setPublicKind: false,
+      setSparkChannel: false,
     });
   });
 
   it('offers neither to a plain member', () => {
     expect(channelActions(member, { ...access, isChannelAdmin: false, isArchived: false })).toEqual(
-      { archive: false, unarchive: false, setPublicKind: false },
+      { archive: false, unarchive: false, setSparkChannel: false },
     );
   });
 
-  it('offers Communal or Local to a company Admin on a Public channel, and never on a Private one', () => {
+  it('offers the Spark setting to a company Admin on an open Public channel only', () => {
     const outsider = { ...access, isMember: false, isChannelAdmin: false, isArchived: false };
-    expect(channelActions(admin, outsider).setPublicKind).toBe(true);
+    expect(channelActions(admin, outsider).setSparkChannel).toBe(true);
+    expect(channelActions(admin, { ...outsider, isArchived: true }).setSparkChannel).toBe(false);
     const privateChannelAdmin = { ...access, visibility: 'private' as const, isArchived: false };
-    expect(channelActions(admin, privateChannelAdmin).setPublicKind).toBe(false);
+    expect(channelActions(admin, privateChannelAdmin).setSparkChannel).toBe(false);
   });
 });

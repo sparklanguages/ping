@@ -38,12 +38,12 @@ Rules:
 
 `/browse`, opened from the sidebar. A new Staff member lands here after accepting an invite.
 
-- It lists the **Communal channels** by name, each with its member count, its description and a **Join** button, or "Joined". Clicking the name opens the Channel. A line under the title says what the list is.
-- **See local channels** swaps the list for the **Local channels**, rather than adding one below. The choice is in the URL (`/browse?list=local`), so Back returns to the list before.
-- **See archived channels** swaps it for the **Archived channels** (`/browse?list=archived`): every Archived Public channel, Communal and Local together, plus the Archived Private channels the Staff member is a member of, each with a lock. Nobody else gets those, company Admins and people with a [Shared Thread](product.md#shared-threads) in one included. Nobody can join an Archived channel, so there's no **Join**, only "Joined" on the ones they're in. Clicking the name opens the Channel, read-only.
-- Each list has a button for each of the others, so **See communal channels** is there for someone who opened another list from a link.
-- The Communal and Local lists never hold Archived or Private channels.
-- With no Communal channels, it says so and points to See local channels. With no Local channels, it says so and points to Create channel. With no Archived channels, it says so.
+- It lists the **Spark channels** by name, each with its member count, its description and a **Join** button, or "Joined". Clicking the name opens the Channel. A line under the title says what the list is.
+- **See more Public channels** swaps the list for **More Public channels**, every other Public channel, rather than adding one below. The choice is in the URL (`/browse?list=public`), so Back returns to the list before. An old bookmark with `?list=local` shows the Spark channels.
+- **See Archived channels** swaps it for the **Archived channels** (`/browse?list=archived`): every Archived Public channel, Spark channels included, plus the Archived Private channels the Staff member is a member of, each with a lock. Nobody else gets those, company Admins and people with a [Shared Thread](product.md#shared-threads) in one included. Nobody can join an Archived channel, so there's no **Join**, only "Joined" on the ones they're in. Clicking the name opens the Channel, read-only.
+- Each list has a button for each of the others, so **See Spark channels** is there for someone who opened another list from a link.
+- The Spark channels and More Public channels lists never hold Archived or Private channels.
+- With no Spark channels, it says so and that an Admin chooses them in a Channel's settings. With no other Public channels, it says so and points to Create channel. With no Archived channels, it says so.
 
 ### Channel view
 
@@ -57,7 +57,7 @@ The Channel bar has:
 
 A Staff member viewing a Public channel they haven't joined sees **+ New Thread** and then a secondary **Join** button, before Settings. On a phone the three have a row of their own, which + New Thread fills. Join goes once they've joined.
 
-**Settings** opens the Channel settings dialog for everyone who can read the Channel. Clicking the Channel's name opens the same dialog, as a shortcut: the name looks the same at rest and underlines on hover and focus. The Channel name in the Thread header doesn't open it. The dialog shows the name, the description, "Who can resolve threads?", the visibility and, for a Public channel, "Communal or Local?". Channel admins change them there. A company Admin who isn't a Channel admin of a Public channel changes only Communal or Local, and reads the rest. Everyone else, and everyone in an Archived channel, reads them only. A bottom section holds Archive or Unarchive, for whoever may, and Leave, for members. Archive and Leave ask first; Unarchive happens at once. Channel admins manage members from the Members tab.
+**Settings** opens the Channel settings dialog for everyone who can read the Channel. Clicking the Channel's name opens the same dialog, as a shortcut: the name looks the same at rest and underlines on hover and focus. The Channel name in the Thread header doesn't open it. The dialog shows the name, the description, "Who can resolve threads?", the visibility and, for a Public channel, whether it's a **Spark channel**. Channel admins change the first four there. Only company Admins get the **Spark channel** tick box ("Shown first on Browse channels, for all staff."), and one who isn't a Channel admin of the Public channel changes only that, and reads the rest. Everyone else, and everyone in an Archived channel, reads them only. Whoever gets no tick box, a Channel admin included, sees a "Spark channel" line ("Chosen by Spark’s Admins for all staff.") only when it is one. A bottom section holds Archive or Unarchive, for whoever may, and Leave, for members. Archive and Leave ask first; Unarchive happens at once. Channel admins manage members from the Members tab.
 
 Each **Thread row** is a white card (flat on the feed once Resolved) showing:
 
@@ -200,7 +200,7 @@ Source: the [plan review](README.md#changes-from-the-plan-review).
 - **Sign-in**, **forgot password** and **set password** (from an invite or reset link) pages.
 - **One-time password step** ([#129](https://github.com/sparklanguages/ping/issues/129)), after a correct password when `SIGN_IN_CODES` is on, and after setting a password from an invite: "Check your email", one input (`autocomplete="one-time-code"`, numeric keyboard, pasted spaces stripped) that submits itself once 6 digits are in, **Trust this device for 30 days** (ticked), **Send a new one-time password** with its countdown, and **Use a different account** back to the password. It never shows the email address. A wrong, expired or used-up One-time password and a locked account each say what to do; an expired sign-in, or the last send for it, goes back to the password and says why. From an invite, that means the sign-in page, which shows the same message once (the invite page passes a fixed key, `?restart=timed-out` or `?restart=send-limit`, and the sign-in page removes it).
 - **Accepting an invite** lands the new Staff member on **Browse channels**.
-- **Create channel:** name, description, visibility and, for a Public channel, Communal or Local, starting at Local.
+- **Create channel:** name, description, visibility and, for an Admin while Public is chosen, a **Spark channel** tick box, unticked.
 - **Changing your email** sends a link to the new address, and the change takes effect when you open it. A link an Admin asked for opens the same page.
 - **Leaving as the last active Channel admin** is stopped with an explanation (see [product.md](product.md#members-and-channel-admins)).
 - **Deleting a Thread that has other people's Thread Responses** asks for confirmation and says how many Thread Responses will be deleted.

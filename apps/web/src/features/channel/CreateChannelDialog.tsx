@@ -21,22 +21,27 @@ import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
 import { useCreateChannel } from './api';
 import { ChoiceCard } from './ChoiceCard';
-import { PUBLIC_KIND_LEGEND, PublicKindChoices } from './PublicKindChoices';
+import { SPARK_CHANNEL_HINT, SPARK_CHANNEL_LABEL } from './spark-channel';
 
-type Props = { onClose(): void; onCreated(channel: ChannelView): void };
+type Props = {
+  /** Whether to offer the Spark channel tick box: to Admins. The server decides. */
+  canChooseSpark: boolean;
+  onClose(): void;
+  onCreated(channel: ChannelView): void;
+};
 
 const defaultValues: CreateChannelBody = {
   name: '',
   description: '',
   visibility: 'public',
-  publicKind: 'local',
+  isSparkChannel: false,
 };
 
 /**
- * Create channel: name, description, visibility and, for a Public channel, Communal or Local
- * (screens.md › Other flows).
+ * Create channel: name, description, visibility and, for an Admin creating a Public channel,
+ * whether it's a Spark channel (screens.md › Other flows).
  */
-export function CreateChannelDialog({ onClose, onCreated }: Props) {
+export function CreateChannelDialog({ canChooseSpark, onClose, onCreated }: Props) {
   const create = useCreateChannel();
   // A failure no field explains: the network, or a refusal.
   const [formError, setFormError] = useState<string | null>(null);
@@ -51,8 +56,11 @@ export function CreateChannelDialog({ onClose, onCreated }: Props) {
     onSubmit: async ({ value, formApi }) => {
       setFormError(null);
       try {
-        // value is the form's input; the schema's output is what gets sent (trimmed).
-        onCreated(await create.mutateAsync(createChannelBody.parse(value)));
+        // value is the form's input; the schema's output is what gets sent (trimmed). The
+        // Spark setting is left out for anyone who isn't offered it.
+        const { isSparkChannel, ...others } = value;
+        const input = canChooseSpark ? value : others;
+        onCreated(await create.mutateAsync(createChannelBody.parse(input)));
       } catch (error) {
         // call() turns every failure into an ApiError; anything else is a bug, for Sentry.
         if (!(error instanceof ApiError)) throw error;
@@ -92,9 +100,10 @@ export function CreateChannelDialog({ onClose, onCreated }: Props) {
             <form.AppField
               name="visibility"
               listeners={{
-                // A Private channel is neither, so the choice goes, and starts again at Local.
-                onChange: ({ value }) =>
-                  form.setFieldValue('publicKind', value === 'public' ? 'local' : undefined),
+                // A Private channel is never a Spark channel, so the box is unticked.
+                onChange: ({ value }) => {
+                  if (value === 'private') form.setFieldValue('isSparkChannel', false);
+                },
               }}
             >
               {(field) => (
@@ -112,19 +121,22 @@ export function CreateChannelDialog({ onClose, onCreated }: Props) {
                 </field.RadioGroupField>
               )}
             </form.AppField>
-            <form.Subscribe selector={(state) => state.values.visibility}>
-              {(visibility) =>
-                visibility === 'public' ? (
-                  <form.AppField name="publicKind">
-                    {(field) => (
-                      <field.RadioGroupField legend={PUBLIC_KIND_LEGEND}>
-                        <PublicKindChoices />
-                      </field.RadioGroupField>
-                    )}
-                  </form.AppField>
-                ) : null
-              }
-            </form.Subscribe>
+            {canChooseSpark ? (
+              <form.Subscribe selector={(state) => state.values.visibility}>
+                {(visibility) =>
+                  visibility === 'public' ? (
+                    <form.AppField name="isSparkChannel">
+                      {(field) => (
+                        <field.CheckboxField
+                          label={SPARK_CHANNEL_LABEL}
+                          hint={SPARK_CHANNEL_HINT}
+                        />
+                      )}
+                    </form.AppField>
+                  ) : null
+                }
+              </form.Subscribe>
+            ) : null}
             {formError ? <FormError>{formError}</FormError> : null}
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>

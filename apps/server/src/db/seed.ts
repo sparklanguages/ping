@@ -64,8 +64,8 @@ type SeedChannel = {
   name: string;
   description: string;
   visibility: 'public' | 'private';
-  /** A Public channel is Local unless this is set. */
-  communal?: boolean;
+  /** Makes a Public channel a Spark channel. */
+  spark?: boolean;
   /** The first member is the Channel's creator and its Channel admin. */
   members: readonly { email: string }[];
 };
@@ -76,7 +76,7 @@ export const SEED_CHANNELS: readonly SeedChannel[] = [
     name: 'Front desk',
     description: 'Reception, visitors and the day’s arrivals.',
     visibility: 'public',
-    communal: true,
+    spark: true,
     members: [
       { email: 'marta.ruiz@example.com' },
       { email: 'jordi.puig@example.com' },
@@ -152,7 +152,7 @@ export async function seed(ownerUrl: string): Promise<void> {
           channel.name,
           channel.description,
           channel.visibility,
-          channel.communal ?? false,
+          channel.spark ?? false,
           creator,
         ],
       );

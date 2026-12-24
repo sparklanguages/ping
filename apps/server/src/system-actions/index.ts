@@ -25,7 +25,7 @@ export { deactivateStaffMember } from './deactivate-staff-member';
 export { fanOutPings } from './fan-out-pings';
 export { makeChannelPrivate } from './make-channel-private';
 export { pingNewlyShared } from './ping-newly-shared';
-export { setPublicKind } from './set-public-kind';
+export { setSparkChannel } from './set-spark-channel';
 
 export type SystemActions = {
   /** The ping_system handle. Jobs in this module only. */

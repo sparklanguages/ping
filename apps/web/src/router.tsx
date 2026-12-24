@@ -136,7 +136,7 @@ function ChannelMembersRoute() {
   return <ChannelPage key={channelId} channelId={channelId} tab="members" />;
 }
 
-// Browse channels: the Communal, Local or Archived channels, Communal first. The list on show
+// Browse channels: the Spark, other Public or Archived channels, Spark first. The list on show
 // lives in the URL, so Back returns to the one before. Accepting an invite lands here.
 const browseRoute = createRoute({
   getParentRoute: () => rootRoute,
