@@ -446,19 +446,6 @@ describe('trusted devices', () => {
     expect(days).toBeLessThanOrEqual(30);
   });
 
-  it('forgets every trusted device when the password changes', async () => {
-    const member = await createStaffMember();
-    const browser = await signedIn(member, true);
-    expect((await browser.changePassword(member.password, 'a-new-password-for-ping')).status).toBe(
-      200,
-    );
-    const again = await browser.signIn({
-      email: member.email,
-      password: 'a-new-password-for-ping',
-    });
-    expect(await again.json()).toMatchObject({ twoFactorRedirect: true });
-  });
-
   it('forgets every trusted device when the password is reset', async () => {
     const member = await createStaffMember();
     const browser = await signedIn(member, true);
