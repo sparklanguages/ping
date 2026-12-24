@@ -8,7 +8,7 @@ SDK behaviour marked **tested** was run on a laptop against a fake local vendor 
 
 **Use ConfigCat on its free plan. PostHog is the runner-up.**
 
-- **ConfigCat is the only one of the four that covers the [first use](https://github.com/sparklanguages/ping/issues/271) without an upgrade.** Its free plan has separate prod and staging environments, an EU-only setting, and a signed webhook that says who changed which flag. Its SDK sends no user data and gives different error codes for "flags not loaded" and "flag unknown".
+- **ConfigCat is the only one of the four that covers the [first use](https://github.com/sparklanguages/ping/issues/271) without an upgrade.** Its free plan has separate prod and staging environments and a signed webhook that says who changed which flag. It also has an EU-only setting. ConfigCat says free has the same features as paid, and no page limits that setting, but this wasn't confirmed in a dashboard. Its SDK sends no user data and gives different error codes for "flags not loaded" and "flag unknown".
 - **Its weak point is 10 flags.** Connected apps needs about four (a main flag and one for each AI app), which leaves about six for features in progress. The next plan is $110 a month, over the [€50 cap for all of Ping](../spec/platform.md#cost).
 - **PostHog is also free, with no flag limit found.** But its change log and its webhook for flag changes start at $250 a month, staging and prod share one project unless a card is added, and two SDK defaults send Staff member IDs.
 - **LaunchDarkly misses the EU requirement at a small price.** Its EU version takes only new Enterprise customers and trials.
@@ -16,9 +16,12 @@ SDK behaviour marked **tested** was run on a laptop against a fake local vendor 
 - **All four can tell "off" from "not loaded"**, but only if Ping asks the right way. The simple yes/no call returns `false` for both. See [the rule for ending connections](#the-rule-for-ending-connections).
 - **The browser should get its flags from Ping's own API**, whichever tool is chosen.
 
-**Before real Staff member IDs go in:** get ConfigCat's data processing agreement (DPA) signed. ConfigCat says it signs them, but doesn't say whether that includes the free plan.
+**Before real Staff member IDs go in**, do both of these:
 
-**What would change the answer:** needing more than about six other flags at once, or ConfigCat refusing a DPA on the free plan. Either one points to PostHog.
+1. Get ConfigCat's data processing agreement (DPA) signed. ConfigCat says it signs them, but doesn't say whether that includes the free plan.
+2. Switch on EU Only, in the dashboard and in the SDK. IDs in targeting rules are part of the files that ConfigCat's delivery servers hold, and those servers are worldwide by default.
+
+**What would change the answer:** needing more than about six other flags at once, or the free plan turning out not to include a DPA or EU Only. Any of these points to PostHog.
 
 ## Comparison
 
@@ -28,7 +31,7 @@ SDK behaviour marked **tested** was run on a laptop against a fake local vendor 
 | - | - | - | - | - |
 | Suitable plan | Free | Free, or pay-as-you-go with a card | Enterprise, for the EU | Pay-as-you-go |
 | Price for Ping | $0 | $0 within the free allowance | Custom quote. The US version is $0 | $75 a month for one seat |
-| EU hosting | Yes. EU-only is a setting | Yes, Frankfurt | Yes, Frankfurt, **Enterprise only** | Yes, Frankfurt |
+| EU hosting | Yes, with the EU Only setting. **Free plan not confirmed** | Yes, Frankfurt | Yes, Frankfurt, **Enterprise only** | Yes, Frankfurt |
 | DPA | Offered. **Free plan not confirmed** | Yes, free plan included | Yes, part of the contract | Yes, part of the terms |
 | Seats | Unlimited | Unlimited | Unlimited | Billed per seat |
 | Flags | **10 per product**, 2 products | No limit found | Unlimited | Unlimited |
@@ -175,7 +178,7 @@ These are conclusions from the sources above, not vendor statements.
 
 **Previews for Doug.** The steps are the same in every tool: ship the feature switched off, add Doug's Staff member ID to the flag in prod, and Doug sees it when he next loads Ping. He needs no vendor account. Dashboards will show an ID rather than a name, so keep the list of who is who outside the vendor.
 
-**How fast a switch-off arrives.** Up to about 30 seconds with 30-second polling, or a few seconds with ConfigCat's webhook. An open screen changes only when the browser asks Ping again, unless Ping sends the change over its live-update stream.
+**How fast a switch-off arrives.** Up to about 30 seconds with 30-second polling, or sooner if ConfigCat's webhook triggers a refresh, which wasn't measured. An open screen changes only when the browser asks Ping again, unless Ping sends the change over its live-update stream.
 
 **Audit log.** The webhook names the vendor account, not the Staff member. Ping would map that account to Patrick before writing to `audit_event`. A vendor's own log is too short to be the record.
 
@@ -196,7 +199,7 @@ These are conclusions from the sources above, not vendor statements.
 
 | Tool | Requirement |
 | - | - |
-| ConfigCat | None found, if the DPA covers the free plan |
+| ConfigCat | None found, if the free plan includes both the DPA and EU Only |
 | PostHog | Flag changes with who made them, unless Ping pays $250 a month or uses the untested way round |
 | LaunchDarkly | EU hosting without an Enterprise contract |
 | Unleash | The cost cap |
