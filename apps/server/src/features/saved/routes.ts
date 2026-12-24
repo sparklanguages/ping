@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
+import { lockThread } from '../../db/lock-thread';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
@@ -61,10 +62,12 @@ export function saveRoutes({ auth, database }: Options) {
 
   return (
     new Hono()
-      // Save: anyone who can read the Thread. Saving Acknowledges its Ping.
+      // Save: anyone who can read the Thread. Saving Acknowledges its Ping. The Thread's lock
+      // comes first, so it isn't Saved by someone being unshared, whose Saved row goes.
       .put('/', signedIn(auth), validate('param', threadParams), async (c) => {
         const { channelId, threadId } = c.req.valid('param');
         const staffId = await withActorTx(c, async (ctx) => {
+          await lockThread(ctx.tx, threadId);
           const access = await findSavedChannel(ctx, channelId, threadId);
           if (!access) throw new NotFoundError();
           requireCanSaveThread(ctx.actor, access);

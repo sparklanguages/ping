@@ -128,7 +128,8 @@ export function shareRoutes({ auth, database }: Options) {
       })
 
       // Add someone else, which Pings them once. It changes nothing, and Pings nobody, when
-      // they're a member or it's shared with them already.
+      // they're a member or it's shared with them already, as it is with a non-member who adds
+      // themself in a Private channel.
       .put('/:staffId', signedIn(auth), validate('param', threadShareParams), async (c) => {
         const { staffId, ...where } = c.req.valid('param');
         const added = await withActorTx(c, async (ctx) => {
@@ -136,6 +137,7 @@ export function shareRoutes({ auth, database }: Options) {
           const target = await findPersonToAdd(ctx, where.channelId, staffId);
           requireCanAddToThread(ctx.actor, access, access, target);
           if (target.isMember) return false;
+          if (staffId === ctx.actor.staffId && access.isShared) return false;
           const { visibility } = access;
           const shared = await addShares(ctx.tx, ctx.actor.staffId, { ...where, visibility }, [
             staffId,

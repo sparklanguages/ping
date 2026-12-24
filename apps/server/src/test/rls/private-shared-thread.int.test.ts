@@ -568,14 +568,30 @@ describe('writing through a share in a Private channel', () => {
     },
   );
 
-  it('queues no file of another Thread for deletion', async () => {
-    const { sharee, other } = await privateChannel();
-    await asPingApp(sharee.id, (query) =>
-      expect(
-        query('insert into pending_file_deletion (object_key) values ($1)', [other.file.objectKey]),
-      ).rejects.toMatchObject(RLS),
-    );
-  });
+  it.each(['member', 'admin'] as const)(
+    'lets a %s queue only a file they’re removing for deletion',
+    async (shareeRole) => {
+      const { sharee, channel, shared, other } = await privateChannel({ shareeRole });
+      const queue = 'insert into pending_file_deletion (object_key) values ($1)';
+      for (const file of [shared.file, shared.responseFile, other.file]) {
+        await asPingApp(sharee.id, (query) =>
+          expect(query(queue, [file.objectKey])).rejects.toMatchObject(RLS),
+        );
+      }
+      const own = await insertAttachment({
+        channelId: channel.id,
+        threadId: shared.thread.id,
+        uploaderId: sharee.id,
+      });
+      await asPingApp(sharee.id, async (query) => {
+        await query('update attachment set removed_at = now(), removed_by = $2 where id = $1', [
+          own.id,
+          sharee.id,
+        ]);
+        expect((await query(queue, [own.objectKey])).rowCount).toBe(1);
+      });
+    },
+  );
 
   it('Saves the Thread and Acknowledges its Ping, and no other’s', async () => {
     const { sharee, member, channel, shared, other } = await privateChannel();
