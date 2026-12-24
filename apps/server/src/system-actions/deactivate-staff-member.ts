@@ -1,11 +1,15 @@
 import { sql } from 'drizzle-orm';
 import type { Tx } from '../db';
 
-/** A Channel the Deactivation changed: who was promoted to Channel admin, and archiving. */
+/**
+ * A Channel the Deactivation changed: who was promoted to Channel admin, and archiving, with
+ * who a Private channel it archived had Threads shared with, outside it.
+ */
 export type DeactivationChange = {
   channelId: string;
   promotedStaffId: string | null;
   archived: boolean;
+  sharedWith: string[];
 };
 
 /**
@@ -23,12 +27,14 @@ export async function deactivateStaffMember(
     channel_id: string;
     promoted_staff_id: string | null;
     archived: boolean;
+    shared_with: string[];
   }>(
-    sql`select channel_id, promoted_staff_id, archived from public.deactivate_staff_member(${staffId})`,
+    sql`select channel_id, promoted_staff_id, archived, shared_with from public.deactivate_staff_member(${staffId})`,
   );
   return result.rows.map((row) => ({
     channelId: row.channel_id,
     promotedStaffId: row.promoted_staff_id,
     archived: row.archived,
+    sharedWith: row.shared_with,
   }));
 }

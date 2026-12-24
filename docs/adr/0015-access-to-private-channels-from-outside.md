@@ -48,7 +48,7 @@ Someone who is both an Admin and has the Thread shared with them uses the share 
 - **`open_private_channel`** is a new system function. For an active Admin who isn't a member, it records the opening in `audit_event` and sets `app.opened_channel_id` for that transaction only.
 - **The helper returns that Channel's ID** only if the acting Staff member is an active Admin and has a record of opening that Channel in the last 24 hours. So a stray `set_config` opens nothing for a Member, and nothing unrecorded for an Admin.
 - **The policies are `FOR SELECT` only,** on `channel`, `channel_member`, `thread`, `thread_response`, `reaction`, `mention`, `thread_share` and attached `attachment` rows. `ping` and `saved_thread` get none.
-- **`pending_file_deletion_insert` must be narrowed in the same migration.** It accepts any file whose Attachment the Staff member can see, so a read-only exception on `attachment` would let an Admin queue a Private channel's files for deletion.
+- **`pending_file_deletion_insert` must stay narrower than reading.** It accepts only a file the Staff member is deleting, and for a company Admin's Threads it names the Channels they can read as a member or because they're Public. A read-only exception on `attachment` must not widen it.
 - **The "See Private channels" list is its own system function,** returning each Private channel's name and members to an active Admin. It opens nothing, so the policies never need an "all Private channels" case.
 - **`admin_set_channel_admin`** is extended to Private channels.
 

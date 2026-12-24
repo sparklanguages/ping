@@ -800,6 +800,60 @@ describe('Shared Threads', () => {
       expect(await pingsOf(shared.id)).toEqual({});
     });
 
+    it('leaves no Saved row behind when they Save it while being unshared', async () => {
+      const { guest, shared, thread, asMember, asGuest } = await privateRoom();
+      const [saved, unshared] = await asOwner(async (query) => {
+        // Holds the Thread, so both requests are under way at once.
+        await query('begin');
+        await query('select 1 from thread where id = $1 for no key update', [shared.id]);
+        let done = false;
+        const saving = Promise.resolve(asGuest(`${thread}/saved`, { method: 'PUT' })).finally(
+          () => {
+            done = true;
+          },
+        );
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(done).toBe(false);
+        const unsharing = Promise.resolve(
+          asMember(`${thread}/share/${guest.id}`, { method: 'DELETE' }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await query('commit');
+        return Promise.all([saving, unsharing]);
+      });
+      expect([204, 404]).toContain(saved.status);
+      expect(unshared.status).toBe(204);
+      const left = await asOwner((query) =>
+        query('select 1 from saved_thread where thread_id = $1', [shared.id]),
+      );
+      expect(left.rowCount).toBe(0);
+    });
+
+    it('changes nothing when they add themself by ID', async () => {
+      const { guest, shared, thread, asGuest } = await privateRoom();
+      const events = await watching(async () => {
+        const res = await asGuest(`${thread}/share/${guest.id}`, { method: 'PUT' });
+        expect(res.status).toBe(204);
+        return res;
+      });
+      expect(events).toEqual([]);
+      expect(await sharesOf(shared.id)).toEqual([guest.id]);
+      expect(await pingsOf(shared.id)).toEqual({ [guest.id]: 1 });
+    });
+
+    it('tells them by name when Deactivating its last active member archives the Channel', async () => {
+      const { admin, member, guest, base, thread, asAdmin, asGuest } = await privateRoom();
+      await asAdmin(`${base}/members/${member.id}`, { method: 'DELETE' });
+      const asBoss = await as(await createStaffMember({ role: 'admin' }));
+      const events = await watching(async () => {
+        const res = await asBoss(`/api/staff/${admin.id}/deactivate`, { method: 'POST' });
+        expect(res.status).toBe(200);
+        return res;
+      });
+      expect(events).toContainEqual({ kind: 'share.changed', staffId: guest.id });
+      expect((await asGuest(thread)).status).toBe(404);
+    });
+
     it('lets them remove themself, and not come back', async () => {
       const { shared, thread, asGuest } = await privateRoom();
       expect((await asGuest(`${thread}/share`, { method: 'DELETE' })).status).toBe(204);

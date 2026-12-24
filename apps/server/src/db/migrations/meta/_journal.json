@@ -239,6 +239,13 @@
       "when": 1798051334766,
       "tag": "0033_former_admin_email",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798107489919,
+      "tag": "0034_file_deletion_and_sharing",
+      "breakpoints": true
     }
   ]
 }

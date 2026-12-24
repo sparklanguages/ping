@@ -13,6 +13,8 @@ import {
   asPingApp,
   createStaffMember,
   insertChannel,
+  insertThread,
+  insertThreadShare,
   type Query,
 } from '../../db/test-support';
 
@@ -258,6 +260,35 @@ describe('deactivate_staff_member: archiving', () => {
       expect(await deactivate(query, admin.id, leaver.id)).toEqual([
         { channel_id: channel.id, promoted_staff_id: null, archived: true },
       ]);
+    });
+  });
+
+  it('names who a Private channel it archives had Threads shared with, outside it', async () => {
+    const [admin, leaver, gone, outsider] = await Promise.all([
+      createStaffMember({ role: 'admin' }),
+      createStaffMember(),
+      createStaffMember({ deactivated: true }),
+      createStaffMember(),
+    ]);
+    const channel = await insertChannel({
+      visibility: 'private',
+      members: [{ staffId: leaver.id, channelAdmin: true }, { staffId: gone.id }],
+    });
+    for (const staffId of [outsider.id, outsider.id, gone.id]) {
+      const thread = await insertThread({ channelId: channel.id, authorId: leaver.id });
+      await insertThreadShare({ thread, staffId, sharedBy: leaver.id });
+    }
+
+    await asPingApp(admin.id, async (query) => {
+      await query(
+        'update staff_member set deactivated_at = now(), deactivated_by = $2 where id = $1',
+        [leaver.id, admin.id],
+      );
+      const { rows } = await query(
+        'select archived, shared_with from public.deactivate_staff_member($1)',
+        [leaver.id],
+      );
+      expect(rows).toEqual([{ archived: true, shared_with: [outsider.id] }]);
     });
   });
 });

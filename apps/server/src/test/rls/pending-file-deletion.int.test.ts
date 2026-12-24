@@ -1,5 +1,5 @@
-// RLS suite: pending_file_deletion is insert only for ping_app, and only for the key of an
-// Attachment it can see. Only ping_system reads, updates and deletes the queue.
+// RLS suite: pending_file_deletion is insert only for ping_app, and only for a file the acting
+// Staff member is removing: with its Attachment, its Thread Response or its Thread. Only ping_system reads, updates and deletes the queue.
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -10,6 +10,7 @@ import {
   insertAttachment,
   insertChannel,
   insertThread,
+  insertThreadResponse,
 } from '../../db/test-support';
 
 const queue = `insert into pending_file_deletion (object_key) values ($1)`;
@@ -27,14 +28,90 @@ async function attachedFile(visibility: 'public' | 'private') {
     channelId: channel.id,
     threadId: thread.id,
   });
-  return { member, file };
+  return { member, channel, thread, file };
 }
 
 describe('pending_file_deletion as ping_app', () => {
-  it('lets a Staff member queue the file of an Attachment they can see', async () => {
+  it('lets a Staff member queue the file of an Attachment they just removed, once it’s removed', async () => {
     const { member, file } = await attachedFile('private');
+    const author = await createStaffMember();
+    await asOwner((query) =>
+      query(
+        'update thread set author_id = $2 where id = (select thread_id from attachment where id = $1)',
+        [file.id, author.id],
+      ),
+    );
     await asPingApp(member.id, async (query) => {
+      await query('savepoint before');
+      await expect(query(queue, [file.objectKey])).rejects.toThrow(/row-level security/);
+      await query('rollback to before');
+      await query('update attachment set removed_at = now(), removed_by = $2 where id = $1', [
+        file.id,
+        member.id,
+      ]);
       expect((await query(queue, [file.objectKey])).rowCount).toBe(1);
+    });
+  });
+
+  it('lets a Thread’s author queue its files, those on its Thread Responses included', async () => {
+    const { member, channel, thread, file } = await attachedFile('private');
+    const other = await createStaffMember();
+    const response = await insertThreadResponse({
+      threadId: thread.id,
+      channelId: channel.id,
+      authorId: other.id,
+    });
+    const responseFile = await insertAttachment({
+      uploaderId: other.id,
+      channelId: channel.id,
+      threadResponseId: response.id,
+    });
+    await asPingApp(member.id, async (query) => {
+      for (const key of [file.objectKey, responseFile.objectKey]) {
+        expect((await query(queue, [key])).rowCount).toBe(1);
+      }
+    });
+  });
+
+  it('lets the author of a Thread Response queue its files once they delete it', async () => {
+    const { channel, thread } = await attachedFile('public');
+    const author = await createStaffMember();
+    const response = await insertThreadResponse({
+      threadId: thread.id,
+      channelId: channel.id,
+      authorId: author.id,
+    });
+    const file = await insertAttachment({
+      uploaderId: author.id,
+      channelId: channel.id,
+      threadResponseId: response.id,
+    });
+    await asPingApp(author.id, async (query) => {
+      await query('savepoint before');
+      await expect(query(queue, [file.objectKey])).rejects.toThrow(/row-level security/);
+      await query('rollback to before');
+      await query(
+        `update thread_response
+            set body = null, body_text = null, deleted_at = now(), deleted_by = $2 where id = $1`,
+        [response.id, author.id],
+      );
+      expect((await query(queue, [file.objectKey])).rowCount).toBe(1);
+    });
+  });
+
+  it('lets a company Admin queue any file in a Channel they can read', async () => {
+    const { file } = await attachedFile('public');
+    const admin = await createStaffMember({ role: 'admin' });
+    await asPingApp(admin.id, async (query) => {
+      expect((await query(queue, [file.objectKey])).rowCount).toBe(1);
+    });
+  });
+
+  it('refuses the file of an Attachment they can see and aren’t removing', async () => {
+    const { file } = await attachedFile('public');
+    const reader = await createStaffMember();
+    await asPingApp(reader.id, async (query) => {
+      await expect(query(queue, [file.objectKey])).rejects.toThrow(/row-level security/);
     });
   });
 

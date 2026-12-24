@@ -294,6 +294,26 @@ describe('attachment UPDATE (attaching)', () => {
     });
   });
 
+  it.each(['public', 'private'] as const)(
+    'refuses marking a pending Attachment removed as it’s attached, in a %s Channel',
+    async (visibility) => {
+      const uploader = await createStaffMember();
+      const { channel, thread } = await channelWithPosts(visibility);
+      const pending = await insertAttachment({ uploaderId: uploader.id });
+      const change = `update attachment
+          set channel_id = $1, thread_id = $2, removed_at = now(), removed_by = $3`;
+      const values = [channel.id, thread.id, uploader.id];
+      await asPingApp(uploader.id, async (query) => {
+        await expect(query(change, values)).rejects.toThrow(/removed only once it's attached/);
+      });
+      await asPingApp(uploader.id, async (query) => {
+        await expect(query(`${change} where id = $4`, [...values, pending.id])).rejects.toThrow(
+          /removed only once it's attached/,
+        );
+      });
+    },
+  );
+
   it('refuses changing an attached Attachment: moving it or rewriting its file', async () => {
     const { author, onThread } = await channelWithAttachments('public');
     const elsewhere = await channelWithPosts('public');
@@ -408,8 +428,10 @@ describe('attachment UPDATE (removing)', () => {
     );
     await asPingApp(author.id, async (query) => {
       expect((await remove(query, onThread, author.id)).rowCount).toBe(0);
-      // A pending one matches only the attaching policy, whose check needs a post.
-      await expect(remove(query, pending.id, author.id)).rejects.toThrow(/row-level security/);
+      // A pending one matches only the attaching policy, but the trigger refuses it first.
+      await expect(remove(query, pending.id, author.id)).rejects.toThrow(
+        /removed only once it's attached/,
+      );
     });
   });
 

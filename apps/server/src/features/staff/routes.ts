@@ -287,8 +287,13 @@ export function staffRoutes(options: {
           };
         });
         publish({ kind: 'staff.changed', staffId });
-        for (const change of changes)
+        for (const change of changes) {
           publish({ kind: 'channel.changed', channelId: change.channelId });
+          // They can't see it now, so channel.changed misses them.
+          for (const sharee of change.sharedWith) {
+            publish({ kind: 'share.changed', staffId: sharee });
+          }
+        }
         return c.json(person);
       })
 
