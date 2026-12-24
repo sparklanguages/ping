@@ -125,16 +125,6 @@ describe('a Staff member’s unused links and sign-ins in progress', () => {
     await expectEverythingCancelled(waiting);
   });
 
-  it('stop working when they change their password', async () => {
-    const member = await createStaffMember();
-    const signedIn = await startSignIn(member);
-    await expectSignInWorks(signedIn);
-    const waiting = await askForEverything(member);
-    const res = await signedIn.browser.changePassword(member.password, NEW_PASSWORD);
-    expect(res.status).toBe(200);
-    await expectEverythingCancelled(waiting);
-  });
-
   it('stop working when they change their own email', async () => {
     const member = await createStaffMember();
     const reset = await askForReset(member);

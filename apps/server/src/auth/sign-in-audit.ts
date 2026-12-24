@@ -18,7 +18,6 @@ import {
 import { recordSignInFailure, signInFailureReason } from './sign-in-failure';
 
 const AUDITED_PATHS = new Set(['/sign-in/email', '/two-factor/verify-otp']);
-const PASSWORD_PATHS = new Set(['/change-password', '/reset-password']);
 
 /** Whose reset a /reset-password request is, read by the before hook while the token exists. */
 const resetStaffIds = new WeakMap<object, string>();
@@ -120,13 +119,10 @@ export function signInAuditPlugin(options: {
           // A new password forgets every trusted device: the next sign-in asks for a
           // One-time password. It also cancels their unused links and sign-ins in progress.
           // Ping deletes the rows behind them, because Better Auth leaves that to the app.
-          matcher: (ctx) => PASSWORD_PATHS.has(ctx.path ?? ''),
+          matcher: (ctx) => ctx.path === '/reset-password',
           handler: createAuthMiddleware(async (ctx) => {
             if (isAPIError(ctx.context.returned)) return;
-            const staffId =
-              ctx.path === '/reset-password'
-                ? resetStaffIds.get(ctx.context)
-                : ctx.context.session?.user.id;
+            const staffId = resetStaffIds.get(ctx.context);
             if (!staffId) return;
             await database.authDb.transaction(async (tx) => {
               await deleteTrustedDevices(tx, staffId);

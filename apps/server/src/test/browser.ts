@@ -1,7 +1,6 @@
 // A browser signing in with One-time passwords on (SIGN_IN_CODES=on), through Better
 // Auth's real routes: it keeps its cookies between requests and has its own client IP.
 import { randomUUID } from 'node:crypto';
-import { vi } from 'vitest';
 import { jsonHeaders, type Mailbox, type TestApp } from './test-app';
 
 /** The cookies one browser holds: each response's Set-Cookie updates them. */
@@ -54,26 +53,6 @@ export class Browser {
 
   verifyOtp(code: string, trustDevice = false) {
     return this.post('/two-factor/verify-otp', { code, trustDevice });
-  }
-
-  /**
-   * Changes the signed-in Staff member's password. Better Auth's breached-password check on
-   * /change-password asks Have I Been Pwned, which answers here that nothing is breached.
-   */
-  async changePassword(currentPassword: string, newPassword: string): Promise<Response> {
-    const realFetch = globalThis.fetch;
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation((input, init) =>
-        String(input).includes('pwnedpasswords.com')
-          ? Promise.resolve(new Response(''))
-          : realFetch(input, init),
-      );
-    try {
-      return await this.post('/change-password', { currentPassword, newPassword });
-    } finally {
-      fetchSpy.mockRestore();
-    }
   }
 }
 
