@@ -82,7 +82,8 @@ Added after the MVP ([#129](https://github.com/sparklanguages/ping/issues/129), 
 ### Password reset
 
 - Self-service from the sign-in page. The reset link lasts 1 hour and works once.
-- Rate limits: 3 requests per email per hour, plus Better Auth's per-IP limiter.
+- Rate limits: at most 3 reset emails an hour and 5 in 24 hours for each address, and 30 in 24 hours for the whole deployment ([why](platform.md#email)), plus Better Auth's per-IP limiter. Only emails Ping sends, or tries to send, count: a request for an unknown, Invited or Deactivated email uses nothing.
+- Past one of the limits on reset emails, the person still sees the generic reply and no email is sent. Someone who gets no reset email tells a Ping Admin.
 - A completed reset signs the person out of every other session, and cancels their other unused links (reset and email change) and any sign-in in progress.
 - Unknown, Invited and Deactivated emails all get the same reply ("If that account exists, we've sent a link") and no email is sent.
 

@@ -8,9 +8,14 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { ServerConfig } from '../config';
 import { type Database, schema } from '../db';
-import type { Mailer } from '../lib/email';
+import type { Mailer, SendResult } from '../lib/email';
 import { EMAIL_CHANGE_LIFETIME_SECONDS, emailChangeEmail } from '../lib/email-change';
-import { perEmailLimit, RESET_LIFETIME_SECONDS, resetEmail } from '../lib/password-reset';
+import {
+  MAX_RESET_EMAILS_PER_DAY,
+  RESET_LIFETIME_SECONDS,
+  resetEmail,
+  resetEmailLimit,
+} from '../lib/password-reset';
 import { CLIENT_IP_HEADERS } from './client-ip';
 import { recordEmailChangeLink, reportEmailChangeSend } from './email-change';
 import {
@@ -35,7 +40,10 @@ export type AuthEmailServices = {
   appUrl: string;
   /** The breached-password check (Have I Been Pwned). Tests pass a fake. */
   isPasswordCompromised(password: string): Promise<boolean>;
-  /** Sentry, for a reset or email-change email that couldn't be sent. */
+  /**
+   * Sentry, for a reset or email-change email that couldn't be sent, and for reaching the
+   * daily total of reset emails.
+   */
   reportError(error: unknown): void;
 };
 
@@ -49,23 +57,38 @@ export function createAuth(
   config: ServerConfig['auth'],
   services: AuthEmailServices,
 ) {
-  // product.md › Password reset: 3 links per email per hour, on top of Better Auth's
-  // per-IP limiter (3 a minute on /request-password-reset).
-  const resetLimit = perEmailLimit({ max: 3, windowMs: RESET_LIFETIME_SECONDS * 1000 });
+  // product.md › Password reset: limits per address and per deployment, on top of Better
+  // Auth's per-IP limiter (3 a minute on /request-password-reset).
+  const resetLimit = resetEmailLimit({
+    onDailyTotal: () =>
+      services.reportError(
+        new Error(
+          `Ping sent or tried to send ${MAX_RESET_EMAILS_PER_DAY} password reset emails in 24 hours, its daily limit. It sends more only as those pass 24 hours.`,
+        ),
+      ),
+  });
 
   /**
    * Emails a reset link, called by Better Auth only for an email it found. Sends nothing
-   * to an Invited or Deactivated person, or past the per-email limit. A failed send is
-   * reported, never thrown: the person always gets the same answer.
+   * to an Invited or Deactivated person, or past a limit. A failed send is reported,
+   * never thrown: the person always gets the same answer. It still counts towards the limits,
+   * because an email that timed out may have gone out.
    */
   async function sendResetLink(user: { id: string; email: string; name: string }, token: string) {
     try {
       const active = await database.withStaffTx(user.id, (tx) => isActiveStaff(tx, user.id));
-      if (!active || !resetLimit.take(user.email)) return;
-      // `held` (staging, not on the allowlist) is working as configured: not reported.
-      await services.mailer.send(
-        resetEmail({ to: user.email, name: user.name, appUrl: services.appUrl, token }),
-      );
+      if (!active) return;
+      const slot = resetLimit.take(user.email);
+      if (!slot) return;
+      let result: SendResult = 'sent';
+      try {
+        // `held` (staging, not on the allowlist) is working as configured: not reported.
+        result = await services.mailer.send(
+          resetEmail({ to: user.email, name: user.name, appUrl: services.appUrl, token }),
+        );
+      } finally {
+        slot.settle(result);
+      }
     } catch (error) {
       services.reportError(error);
       console.error(
