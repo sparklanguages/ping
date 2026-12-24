@@ -776,8 +776,8 @@ export const MATRIX: MatrixRow[] = [
 
   // Make a Public channel a Spark channel: company Admins only, in the Channel or not, outside
   // an Archived channel. Channel admins who aren't Admins are refused. A Private channel is
-  // never one, so its members are refused and nobody else can see it. From "Spark channels and
-  // the Browse channels page" (#277).
+  // never one, so its members are refused and nobody else can see it. From "Call them Spark
+  // channels, and let only Admins choose them" (#277).
   ...(['public', 'private', 'archived', 'archivedPrivate'] as const).flatMap((channel) =>
     rowsFor(
       {

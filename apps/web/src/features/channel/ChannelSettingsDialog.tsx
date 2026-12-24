@@ -227,7 +227,11 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
                   It’s Archived, so its settings can’t change until it’s unarchived.
                 </DialogDescription>
               ) : (
-                <DialogDescription>Only its Channel admins can change these.</DialogDescription>
+                <DialogDescription>
+                  {channel.isSparkChannel
+                    ? 'Only its Channel admins can change these, and only Admins choose Spark channels.'
+                    : 'Only its Channel admins can change these.'}
+                </DialogDescription>
               )}
             </DialogHeader>
             <ReadOnlySettings channel={channel}>

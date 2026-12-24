@@ -51,7 +51,7 @@ describe('set_channel_communal', () => {
     });
   });
 
-  it('answers false when the Channel is already that kind', async () => {
+  it('answers false when the Channel already has that setting', async () => {
     const admin = await createStaffMember({ role: 'admin' });
     const plain = await insertChannel();
     const spark = await insertChannel({ spark: true });

@@ -79,6 +79,23 @@ test('a Staff member reading a Public channel they haven’t joined reads its se
   await expect(dialog.getByRole('region', { name: 'Channel actions' })).toHaveCount(0);
 });
 
+// "Front desk" is seeded as a Spark channel, with Pablo a plain member. Other tests share it, so
+// this one only reads it.
+test('a plain member of a Spark channel reads that only Admins choose them', async ({ page }) => {
+  await signIn(page, 'pablo.serra@example.com');
+  await page.goto(`/channels/${SEED.frontDesk}`);
+
+  const dialog = await openSettings(page);
+  await expectReadOnly(dialog, 'Reception, visitors and the day’s arrivals.');
+  await expect(dialog.getByText('Chosen by Spark’s Admins for all staff.')).toBeVisible();
+  await expect(sparkBox(dialog)).toHaveCount(0);
+  await expect(
+    dialog.getByText(
+      'Only its Channel admins can change these, and only Admins choose Spark channels.',
+    ),
+  ).toBeVisible();
+});
+
 test('a Channel admin edits the settings, and archives (leaving the sidebar), unarchives and tries to leave from them', async ({
   page,
 }) => {
