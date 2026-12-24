@@ -25,6 +25,13 @@ export function BrowseChannelsPage() {
 
   const filtering = text.trim() !== '';
   const matching = filterChannels(channels.data ?? [], text);
+  const noMatch = `No Channel matches “${text.trim()}”. Private channels aren’t listed here.`;
+  const found =
+    matching.length === 0
+      ? noMatch
+      : matching.length === 1
+        ? '1 Channel matches.'
+        : `${matching.length} Channels match.`;
   return (
     <TooltipProvider delay={200}>
       <div className="@container min-h-full">
@@ -44,6 +51,10 @@ export function BrowseChannelsPage() {
             <h1 className="min-w-0 truncate text-lg font-bold">Browse channels</h1>
           </div>
           <ChannelFilter text={text} onChange={changeText} inputRef={boxRef} />
+          {/* Always here, because screen readers often skip a status that arrives with its text. */}
+          <div className="sr-only" role="status">
+            {filtering && channels.isSuccess ? found : ''}
+          </div>
         </section>
         <div className="grid grid-cols-1 gap-6 px-4 pt-5 pb-20 md:px-5">
           {channels.isPending ? (
@@ -54,9 +65,7 @@ export function BrowseChannelsPage() {
             </p>
           ) : filtering && matching.length === 0 ? (
             <div className="grid justify-items-center gap-3 py-12 text-center">
-              <p className="max-w-full wrap-anywhere text-muted-foreground" role="status">
-                No Channel matches “{text.trim()}”. Private channels aren’t listed here.
-              </p>
+              <p className="max-w-full wrap-anywhere text-muted-foreground">{noMatch}</p>
               <Button
                 variant="outline"
                 onClick={() => {

@@ -198,6 +198,9 @@ const frontDesk = (page: Page) => sparkList(page).getByRole('link', { name: 'Fro
 const teaching = (page: Page) =>
   morePublic(page).getByRole('link', { name: 'Teaching', exact: true });
 const findBox = (page: Page) => page.getByRole('textbox', { name: 'Find a Channel' });
+/** What a screen reader hears about the filter. It's in the bar at the top, with the box. */
+const filterStatus = (page: Page) =>
+  page.getByRole('region', { name: 'Browse channels' }).getByRole('status');
 
 /** The sidebar: beside the page on a laptop, and one step back, on Home, on a phone. */
 async function openSidebar(page: Page): Promise<Locator> {
@@ -360,10 +363,11 @@ test('nothing matches', async ({ page }) => {
   await signIn(page, 'pablo.serra@example.com');
   await page.goto('/browse');
   await findBox(page).pressSequentially('zzz');
-  const message = page.getByText('No Channel matches “zzz”. Private channels aren’t listed here.', {
-    exact: true,
-  });
+  const text = 'No Channel matches “zzz”. Private channels aren’t listed here.';
+  // The announcement says the same, so this is the paragraph on show.
+  const message = page.getByRole('paragraph').filter({ hasText: text });
   await expect(message).toBeVisible();
+  await expect(filterStatus(page)).toHaveText(text);
   await expect(sparkList(page)).toHaveCount(0);
   await expect(morePublic(page)).toHaveCount(0);
 
@@ -488,19 +492,23 @@ test('a failed Join on the board says why', async ({ page, browser }) => {
   expect(whyBox?.y).toBeGreaterThanOrEqual((joinBox?.y ?? 0) + (joinBox?.height ?? 0));
 });
 
+/** 80 characters with no spaces or hyphens, so nothing gives the line a place to break. */
+const LONG_SPARK_NAME = 'Coordinacion'.repeat(7).slice(0, 80);
+const LONG_NAME = 'Intercambio'.repeat(8).slice(0, 80);
+/** In the order the board shows them, with a lower-case and an accented name among them. */
 const SPARK_NAMES = [
   'Academy teaching',
   'Admissions',
   'Announcements',
-  'Child protection',
   'Classroom supplies',
+  LONG_SPARK_NAME,
   'Curriculum',
+  'Événements',
   'Exam dates',
-  'Families',
   'Finance questions',
   'First aid',
   'Holiday cover',
-  'IT help',
+  'iPad help',
   'Lost property',
   'Maintenance requests',
   'Marketing and social media',
@@ -570,24 +578,25 @@ const OTHER_NAMES = [
   'Walking tour',
   'World Book Day',
 ];
-/** 80 characters with no spaces, so nothing gives the line a place to break. */
-const LONG_NAME = 'Intercambio-'.repeat(7).slice(0, 80);
 const LONG_DESCRIPTION = 'Everything about the exchange with our partner school. '
   .repeat(10)
   .slice(0, 500);
+const LONG_DESCRIPTION_NAMES = ['Payroll', 'Museum club'];
 
-/** 30 Spark channels and 50 others, as Browse channels is answered. */
+/**
+ * 30 Spark channels and 50 others, as Browse channels is answered: in the database's byte
+ * order, which puts capitals before lower case and accents last.
+ */
 const MANY_CHANNELS = [
-  ...SPARK_NAMES.map((name) => ({ name, description: `About ${name}.`, isSparkChannel: true })),
-  ...[...OTHER_NAMES, 'Museum club', LONG_NAME].map((name) => ({
-    name,
-    description: name === 'Museum club' ? LONG_DESCRIPTION : `About ${name}.`,
-    isSparkChannel: false,
-  })),
+  ...SPARK_NAMES.map((name) => ({ name, isSparkChannel: true })),
+  ...[...OTHER_NAMES, 'Museum club', LONG_NAME].map((name) => ({ name, isSparkChannel: false })),
 ]
-  .sort((a, b) => a.name.localeCompare(b.name))
+  .sort((a, b) => (a.name < b.name ? -1 : 1))
   .map((row, index) => ({
     ...row,
+    description: LONG_DESCRIPTION_NAMES.includes(row.name)
+      ? LONG_DESCRIPTION
+      : `About ${row.name}.`,
     id: `00000000-0000-4000-9000-${String(index).padStart(12, '0')}`,
     visibility: 'public' as const,
     memberCount: 3,
@@ -620,20 +629,39 @@ async function overflowAround(inside: Locator): Promise<{ document: number; scro
   });
 }
 
-test('80 Channels, long names and descriptions included, fit the page', async ({ page }) => {
-  expect(MANY_CHANNELS).toHaveLength(80);
-  expect(LONG_NAME).toHaveLength(80);
-  expect(LONG_DESCRIPTION).toHaveLength(500);
-  if (!isPhone()) await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page, 'pablo.serra@example.com');
-  // The page asks for every Public channel by naming no list.
+/** Answers Browse channels with MANY_CHANNELS. The page asks for them by naming no list. */
+async function answerManyChannels(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname === '/api/channels/browse' && !url.searchParams.has('list'),
     (route) => route.fulfill({ json: MANY_CHANNELS }),
   );
+}
+
+/** Join is on the name's line, after it, and inside the screen's width. */
+async function expectJoinBesideName(page: Page, group: Locator, name: string): Promise<void> {
+  const [joinBox, nameBox] = await Promise.all([
+    group.getByRole('button', { name: `Join ${name}`, exact: true }).boundingBox(),
+    group.getByRole('link', { name, exact: true }).boundingBox(),
+  ]);
+  if (!joinBox || !nameBox) throw new Error(`The row for ${name} isn’t laid out.`);
+  expect(joinBox.x + joinBox.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(joinBox.x);
+  expect(nameBox.y).toBeLessThan(joinBox.y + joinBox.height);
+  expect(joinBox.y).toBeLessThan(nameBox.y + nameBox.height);
+}
+
+test('80 Channels, long names and descriptions included, fit the page', async ({ page }) => {
+  expect(MANY_CHANNELS).toHaveLength(80);
+  expect(LONG_NAME).toHaveLength(80);
+  expect(LONG_SPARK_NAME).toHaveLength(80);
+  expect(LONG_DESCRIPTION).toHaveLength(500);
+  if (!isPhone()) await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'pablo.serra@example.com');
+  await answerManyChannels(page);
   await page.goto('/browse');
   const names = sparkList(page).getByRole('link');
   await expect(names).toHaveCount(30);
+  await expect(names).toHaveText(SPARK_NAMES);
   if (!isPhone()) {
     for (const name of await names.all()) await expect(name).toBeInViewport({ ratio: 1 });
   }
@@ -641,20 +669,38 @@ test('80 Channels, long names and descriptions included, fit the page', async ({
   await page.getByRole('link', { name: 'See all 50, A to Z' }).click();
   await expect(morePublic(page).getByRole('button', { name: `Join ${LONG_NAME}` })).toBeVisible();
   expect(await overflowAround(sparkList(page))).toEqual({ document: 0, scroller: 0 });
-  // Neither the long name nor the long description pushes Join off screen, or off the name's line.
-  for (const name of [LONG_NAME, 'Museum club']) {
-    const [joinBox, nameBox] = await Promise.all([
-      morePublic(page)
-        .getByRole('button', { name: `Join ${name}`, exact: true })
-        .boundingBox(),
-      morePublic(page).getByRole('link', { name, exact: true }).boundingBox(),
-    ]);
-    if (!joinBox || !nameBox) throw new Error(`The row for ${name} isn’t laid out.`);
-    expect(joinBox.x + joinBox.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
-    expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(joinBox.x);
-    expect(nameBox.y).toBeLessThan(joinBox.y + joinBox.height);
-    expect(joinBox.y).toBeLessThan(nameBox.y + nameBox.height);
+  // Neither a long name nor a long description pushes Join off screen, or off the name's line.
+  for (const name of [LONG_SPARK_NAME, 'Payroll']) {
+    await expectJoinBesideName(page, sparkList(page), name);
   }
+  for (const name of [LONG_NAME, 'Museum club']) {
+    await expectJoinBesideName(page, morePublic(page), name);
+  }
+});
+
+test('what the filter finds is announced', async ({ page }) => {
+  await signIn(page, 'pablo.serra@example.com');
+  await answerManyChannels(page);
+  await page.goto('/browse');
+  await expect(sparkList(page)).toBeVisible();
+  // There before anything is typed: screen readers often skip a status that arrives with its text.
+  await expect(filterStatus(page)).toHaveText('');
+
+  await findBox(page).fill('payroll');
+  await expect(filterStatus(page)).toHaveText('1 Channel matches.');
+  // One on the board and one under it.
+  await findBox(page).fill('trip');
+  await expect(filterStatus(page)).toHaveText('2 Channels match.');
+
+  const nothing = 'z'.repeat(200);
+  await findBox(page).fill(nothing);
+  await expect(filterStatus(page)).toHaveText(
+    `No Channel matches “${nothing}”. Private channels aren’t listed here.`,
+  );
+  expect(await overflowAround(filterStatus(page))).toEqual({ document: 0, scroller: 0 });
+
+  await findBox(page).fill('');
+  await expect(filterStatus(page)).toHaveText('');
 });
 
 // Archived channels (#222), which leave the sidebar and the page's other two groups.

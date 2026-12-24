@@ -1,6 +1,15 @@
-// What Browse channels shows: the Channels matching what's been typed, and their A to Z groups.
+// What Browse channels shows: the Channels by name, those matching what's been typed, and
+// their A to Z groups.
 import type { BrowseChannel } from '@ping/shared';
 import { foldText } from '#/lib/fold-text';
+
+/**
+ * The Channels by name, as a reader would sort them. The database sorts by byte, which puts
+ * lower-case and accented names after all the others.
+ */
+export function sortByName(channels: readonly BrowseChannel[]): BrowseChannel[] {
+  return [...channels].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 /** Channels whose name or description contains the text. Empty text keeps them all. */
 export function filterChannels(channels: readonly BrowseChannel[], text: string): BrowseChannel[] {

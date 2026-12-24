@@ -1,6 +1,6 @@
 import type { BrowseChannel } from '@ping/shared';
 import { describe, expect, it } from 'vitest';
-import { filterChannels, groupByLetter } from './browse-directory';
+import { filterChannels, groupByLetter, sortByName } from './browse-directory';
 
 const channel = (name: string, description = ''): BrowseChannel => ({
   id: name,
@@ -14,6 +14,22 @@ const channel = (name: string, description = ''): BrowseChannel => ({
 const names = (channels: BrowseChannel[]) => channels.map((c) => c.name);
 const grouped = (channels: BrowseChannel[]) =>
   groupByLetter(channels).map((group) => [group.letter, names(group.channels)]);
+
+describe('sortByName', () => {
+  it('sorts as a reader would, whatever the capitals and accents, and leaves its input alone', () => {
+    const served = ['C1 Advanced M+W', 'C1 Advanced evening', 'Zumba', 'bus', 'Àlgebra', 'Art'];
+    const all = served.map((n) => channel(n));
+    expect(names(sortByName(all))).toEqual([
+      'Àlgebra',
+      'Art',
+      'bus',
+      'C1 Advanced evening',
+      'C1 Advanced M+W',
+      'Zumba',
+    ]);
+    expect(names(all)).toEqual(served);
+  });
+});
 
 describe('filterChannels', () => {
   it('finds a name or description, ignoring accents and capitals', () => {

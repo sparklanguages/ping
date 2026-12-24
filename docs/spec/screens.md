@@ -38,7 +38,7 @@ Rules:
 
 `/browse`, opened from the sidebar. A new Staff member lands here after accepting an invite.
 
-- **The board:** every **Spark channel** by name, first, on a navy board headed "Spark channels" and "Chosen by Spark’s Admins for all staff." Three columns on a laptop, two when the page is narrower and one on a phone. Each has its name and **Join**, or "Joined".
+- **The board:** every **Spark channel** by name, first, on a navy board headed "Spark channels" and "Chosen by Spark’s Admins for all staff." Three columns when the page (the main area, beside the sidebar) is at least 1024px wide, two when it's narrower and one on a phone. Each has its name and **Join**, or "Joined".
 - **More Public channels:** every other Public channel, under the board, with "For a class, trip, team or task. Anyone can create one." It's closed at first. **See all {n}, A to Z** opens it on the same page, grouped by first letter, each Channel with **Join** or "Joined". A name that doesn't start with a letter from A to Z is under "#", which comes first. **Hide them** closes it.
 - Clicking a name opens the Channel. Joining leaves the Staff member on the page, and a Join that fails says why under its row. No member counts show on this page.
 - **Descriptions:** a tooltip on hovering over the name or reaching it with the keyboard, in both groups. A phone or a touch tablet has no hover, so there the description is one line under the name. No description, no tooltip.
@@ -46,7 +46,7 @@ Rules:
 - Escape or the box's × (labelled "Clear") clears the filter, and so does **Browse channels** in the sidebar. With no match: "No Channel matches “{text}”. Private channels aren’t listed here." and a **Clear** button.
 - **Archived channels:** **See Archived channels**, at the bottom, opens them under the link, and **Hide Archived channels** closes them. They are every Archived Public channel, Spark channels included, plus the Archived Private channels the Staff member is a member of, each with a lock. Nobody else gets those, company Admins and people with a [Shared Thread](product.md#shared-threads) in one included. Each row shows its description under its name. Nobody can join an Archived channel, so there's no **Join**, only "Joined" on the ones they're in. Clicking the name opens the Channel, read-only.
 - The board and More Public channels never hold Archived or Private channels.
-- **The URL** holds the open list (`/browse?list=public` or `?list=archived`), so Back closes it, and one is open at a time. It also holds the filter (`?find=`). Typing adds no Back step, so one Back leaves the page, and coming back from a Channel shows the same results. An old bookmark, such as `?list=local` or `?list=spark`, opens the page with both lists closed.
+- **The URL** holds the open list (`/browse?list=public` or `?list=archived`), so Back closes it, and one is open at a time. It also holds the filter (`?find=`). Typing adds no Back step. Coming back from a Channel shows the same results. An old bookmark, such as `?list=local` or `?list=spark`, opens the page with both lists closed.
 - With no Spark channels, the board says "No Spark channels yet. An Admin chooses them in a Channel’s settings." With no other Public channels, More Public channels is left out. With no Archived channels, opening them says so.
 - While the Channels load, a skeleton of the board shows. If they fail to load, the message shows in its place.
 

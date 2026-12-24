@@ -217,7 +217,7 @@ The shell is a two-row grid: a 44px top bar across the full width, then the side
 Flat by default. Chrome, panel and feed separate by tone alone: the navy frame, the white panel and the misted feed. Only things that float above the page cast a shadow.
 
 ### Shadow Vocabulary
-- **Float** (`shadow-lg`, Tailwind's two-layer large shadow, plus a 1px ring at 5% foreground): dropdown menus and popovers.
+- **Float** (`shadow-lg`, Tailwind's two-layer large shadow, plus a 1px ring at 5% foreground): dropdown menus and popovers. The light tooltip has the same shadow, with a Hairline border instead of the ring.
 - **Modal** (`shadow-xl` with the same ring, over a 50% black backdrop with no blur): dialogs and the expanded Thread.
 - **Card on chrome** (`shadow-lg`): the sign-in card, the only card that sits directly on the navy.
 
@@ -269,7 +269,7 @@ The one place the chrome comes inside the work surface, and only on Browse chann
 
 ### Tooltips
 - **Default** (`components/ui/tooltip.tsx`): dark on light, light on dark, with an arrow, 12px text.
-- **Light:** the popover colours with a Hairline border, `shadow-lg`, 13px text and no arrow. For text that opens over the chrome, where the default would be lost: a Channel's description on Browse channels, on the board and in the list under it.
+- **Light:** the popover colours with a Hairline border, `shadow-lg`, 13px text and no arrow. For text that opens over the chrome, where the default would be lost: a Channel's description on the Spark board. The list under the board uses it too, so both groups on Browse channels match.
 - **Without hover:** on a phone or a touch tablet the light tooltip is hidden, and the description is one truncated line under the name, at 75% opacity. Elsewhere that line is for screen readers only.
 
 ### Inputs / Fields

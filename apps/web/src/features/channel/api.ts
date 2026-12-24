@@ -12,6 +12,7 @@ import type {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { call, callNoContent } from '../../lib/api-client';
+import { sortByName } from './browse-directory';
 
 const channels = api.api.channels;
 
@@ -54,20 +55,25 @@ export function useCreateChannel() {
   });
 }
 
-/** Every open Public channel, Spark channels included, and whether the Staff member is in each. */
+/**
+ * Every open Public channel by name, Spark channels included, and whether the Staff member is in
+ * each.
+ */
 export function useBrowseChannels() {
   return useQuery({
     queryKey: channelKeys.browsePublic(),
     queryFn: (): Promise<BrowseChannel[]> => call(() => channels.browse.$get({ query: {} })),
+    select: sortByName,
   });
 }
 
-/** The Archived channels the Staff member can read. */
+/** The Archived channels the Staff member can read, by name. */
 export function useArchivedChannels() {
   return useQuery({
     queryKey: channelKeys.browseArchived(),
     queryFn: (): Promise<BrowseChannel[]> =>
       call(() => channels.browse.$get({ query: { list: 'archived' } })),
+    select: sortByName,
   });
 }
 
