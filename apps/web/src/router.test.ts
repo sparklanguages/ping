@@ -95,11 +95,16 @@ describe('routes', () => {
     });
   });
 
-  it('reads Browse channels with the list to show, and ignores a garbled one', () => {
+  it('reads Browse channels with the open list and the filter, and ignores garbled ones', () => {
     expect(searchOf('/browse?list=public')).toEqual({
       routeId: '/browse',
       search: { list: 'public' },
     });
+    expect(searchOf('/browse?list=public&find=tour').search).toEqual({
+      list: 'public',
+      find: 'tour',
+    });
+    expect(searchOf('/browse?find=3').search).toEqual({ find: undefined });
     expect(searchOf('/browse?list=local').search).toEqual({ list: undefined });
     expect(searchOf('/browse?list=archived').search).toEqual({ list: 'archived' });
     expect(searchOf('/browse?list=x').search).toEqual({ list: undefined });

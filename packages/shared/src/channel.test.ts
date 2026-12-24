@@ -261,4 +261,16 @@ describe('browseRouteSearch', () => {
   it.each(['local', 'communal', 'nonsense'])('opens the default page for ?list=%s', (list) => {
     expect(browseRouteSearch.parse({ list })).toEqual({ list: undefined });
   });
+
+  it('reads the filter beside the list, keeping a space typed mid-phrase', () => {
+    expect(browseRouteSearch.parse({ list: 'public', find: 'tour' })).toEqual({
+      list: 'public',
+      find: 'tour',
+    });
+    expect(browseRouteSearch.parse({ find: 'tour ' })).toEqual({ find: 'tour ' });
+  });
+
+  it.each(['  ', '', 3])('drops the filter %j', (find) => {
+    expect(browseRouteSearch.parse({ find })).toEqual({ find: undefined });
+  });
 });

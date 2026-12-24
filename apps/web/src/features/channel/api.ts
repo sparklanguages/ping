@@ -3,7 +3,6 @@
 // so every screen showing that data refetches; live updates do the same.
 import type {
   BrowseChannel,
-  BrowseList,
   ChannelMembers,
   ChannelView,
   CreateChannelBody,
@@ -13,6 +12,7 @@ import type {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { call, callNoContent } from '../../lib/api-client';
+import { sortByName } from './browse-directory';
 
 const channels = api.api.channels;
 
@@ -24,7 +24,8 @@ export const channelKeys = {
   all: ['channels'] as const,
   mine: () => [...channelKeys.all, 'mine'] as const,
   browse: () => [...channelKeys.all, 'browse'] as const,
-  browseList: (list: BrowseList) => [...channelKeys.browse(), list] as const,
+  browsePublic: () => [...channelKeys.browse(), 'public'] as const,
+  browseArchived: () => [...channelKeys.browse(), 'archived'] as const,
   detail: (channelId: string) => [...channelKeys.all, 'detail', channelId] as const,
   members: (channelId: string) => [...channelKeys.detail(channelId), 'members'] as const,
   candidates: (channelId: string) => [...channelKeys.detail(channelId), 'candidates'] as const,
@@ -54,11 +55,25 @@ export function useCreateChannel() {
   });
 }
 
-/** One of Browse channels' lists, and whether the Staff member is in each Channel. */
-export function useBrowseChannels(list: BrowseList) {
+/**
+ * Every open Public channel by name, Spark channels included, and whether the Staff member is in
+ * each.
+ */
+export function useBrowseChannels() {
   return useQuery({
-    queryKey: channelKeys.browseList(list),
-    queryFn: (): Promise<BrowseChannel[]> => call(() => channels.browse.$get({ query: { list } })),
+    queryKey: channelKeys.browsePublic(),
+    queryFn: (): Promise<BrowseChannel[]> => call(() => channels.browse.$get({ query: {} })),
+    select: sortByName,
+  });
+}
+
+/** The Archived channels the Staff member can read, by name. */
+export function useArchivedChannels() {
+  return useQuery({
+    queryKey: channelKeys.browseArchived(),
+    queryFn: (): Promise<BrowseChannel[]> =>
+      call(() => channels.browse.$get({ query: { list: 'archived' } })),
+    select: sortByName,
   });
 }
 
