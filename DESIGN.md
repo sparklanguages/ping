@@ -163,7 +163,7 @@ A cool, low-chroma navy family carries the whole frame, so the four signal colou
 - **Alarm Red** (danger-red, on danger-surface; night-danger in dark): destructive buttons, field errors and form errors. Deliberately deeper and more orange than Ping Pink, so "needs you" never reads as "something broke".
 
 ### Neutral
-- **Ink Navy Chrome** (ink-navy-chrome): the top bar and the page behind the inset panel.
+- **Ink Navy Chrome** (ink-navy-chrome): the top bar, the page behind the inset panel and the Spark board on Browse channels.
 - **Ink Navy Sidebar** (ink-navy-sidebar): the sidebar, one step lighter than the top bar. Its rows use Sidebar Text (10.4:1), Section labels use Sidebar Text too, hover uses Sidebar Hover, and the current Channel uses Sidebar Active with white text (6.0:1).
 - **Panel White** (panel-white; night-panel in dark): the Channel bar, cards, dialogs and menus.
 - **Feed Mist** (feed-mist; night-feed in dark): the feed behind Thread rows and empty states.
@@ -190,8 +190,8 @@ A cool, low-chroma navy family carries the whole frame, so the four signal colou
 **Character:** a warm, open geometric sans that stays readable across a full day of reading and writing. One family does everything; hierarchy comes from size and weight.
 
 ### Hierarchy
-- **Page title** (700, 22px, 28px line-height): sign-in and not-found headings, dialog-level page titles.
-- **Channel title** (700, 18px, 24px): the Channel name in the Channel bar, dialog titles, Thread titles later.
+- **Page title** (700, 22px, 28px line-height): sign-in and not-found headings, dialog-level page titles, the Spark board's heading.
+- **Channel title** (700, 18px, 24px): the Channel name in the Channel bar, dialog titles, Thread titles later, "More Public channels" on Browse channels.
 - **Body** (400, 15px, 1.45): Thread and Thread Response text, descriptions, empty states. The Tailwind `text-base` step.
 - **Control** (500, 14px, 20px): sidebar rows, buttons, inputs, menu items. `text-sm`.
 - **Small** (500, 13px, 18px): tabs, section labels, member counts, the name and email in the avatar menu. `text-small`.
@@ -241,9 +241,9 @@ Soft, compact and plain.
 - **Primary:** Ink Indigo with white text. At most one per view: the main action of a form or dialog.
 - **Outline:** white with a Hairline border. Cancel, "Back to your Channels", secondary actions.
 - **Ghost:** no fill until hover.
-- **Chrome:** the ghost button for the dark top bar (sidebar toggle, phone search): chrome text at 80%, with a 10% tint of the chrome text colour on hover.
+- **Chrome:** the ghost button for the dark top bar (sidebar toggle, phone search): chrome text at 80%, with a 10% tint of the chrome text colour on hover. On the Spark board it is Join, with full chrome text and a 40% chrome-text border (at least 3:1 on the navy).
 - **Destructive:** a pale red wash with red text, never solid red.
-- **Hover / Focus:** hover dims the fill slightly. Focus shows a 3px ring at 30% of the ring colour. A pending button reads "Creating…" or "Signing in…" and is disabled.
+- **Hover / Focus:** hover dims the fill slightly. Focus shows a 3px ring at 30% of the ring colour. On the Spark board, where that is too faint, the ring is the sidebar's ring colour at full strength. A pending button reads "Creating…" or "Signing in…" and is disabled.
 
 ### Chips and tags
 - **Tag** (Badge, `variant="tag"`): a pill with a Hairline border and Slate Muted 12px text, such as "Private" with a lock icon in the Channel bar. Later: "Archived", "Deactivated".
@@ -258,6 +258,19 @@ Soft, compact and plain.
 - **Resolved strip:** under the Thread panel's header on a Resolved thread, a muted tone-step bar with a check icon, "**Resolved** by <name> · <time>" and an outline Reopen at the right.
 - **Choice card:** a radio option in a dialog (Create channel's Public and Private) is a bordered card that tints when checked. Clicking anywhere on the card selects it.
 - **Dialog:** Panel White, 14px corners, 24px padding, an 18px bold title, actions bottom-right with Cancel before the primary action.
+
+### Spark board
+The one place the chrome comes inside the work surface, and only on Browse channels: it sets the Spark channels, which Spark's Admins choose for all staff, apart from the rest.
+- **Surface:** Ink Navy Chrome (Night Chrome in dark) with chrome text, 10px corners, no shadow. In dark it takes a Hairline border, because it is close to Night Panel.
+- **Muted text:** the line under the heading and "Joined" are chrome text at 75%. Slate Muted isn't used on the board.
+- **Rows:** in columns, divided by a line of chrome text at 15%. Join is the Chrome button. A failed Join's message is chrome text on a 10% chrome-text wash, not the red box.
+- **Loading:** Skeleton blocks in `bg-sidebar-accent`.
+- **No Spark Orange and no bolt** (The Logo-Only Rule).
+
+### Tooltips
+- **Default** (`components/ui/tooltip.tsx`): dark on light, light on dark, with an arrow, 12px text.
+- **Light:** the popover colours with a Hairline border, `shadow-lg`, 13px text and no arrow. For text that opens over the chrome, where the default would be lost: a Channel's description on Browse channels, on the board and in the list under it.
+- **Without hover:** on a phone or a touch tablet the light tooltip is hidden, and the description is one truncated line under the name, at 75% opacity. Elsewhere that line is for screen readers only.
 
 ### Inputs / Fields
 - **Style:** white with a Field Edge border and a faint shadow, 10px corners, 32px tall. The label sits above in 14px medium.
