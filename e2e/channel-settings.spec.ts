@@ -180,7 +180,7 @@ test('an Admin makes a Channel they aren’t in a Spark channel', async ({ page,
   }
   await marta.goto('/browse');
   await expect(
-    marta.getByRole('list', { name: 'Communal channels' }).getByRole('link', { name }),
+    marta.getByRole('list', { name: 'Spark channels' }).getByRole('link', { name }),
   ).toBeVisible();
 
   // Its Channel admin reads it, changes the other settings, and it stays a Spark channel.

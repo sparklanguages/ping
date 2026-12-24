@@ -144,8 +144,8 @@ const CHANNEL_KIND_NAME: Record<ChannelKind, string> = {
 };
 
 const BROWSE_LIST_NAME: Record<BrowseList, string> = {
-  communal: 'Communal',
-  local: 'Local',
+  spark: 'Spark',
+  public: 'Public',
   archived: 'Archived',
 };
 

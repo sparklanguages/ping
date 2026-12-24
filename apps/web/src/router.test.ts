@@ -96,10 +96,11 @@ describe('routes', () => {
   });
 
   it('reads Browse channels with the list to show, and ignores a garbled one', () => {
-    expect(searchOf('/browse?list=local')).toEqual({
+    expect(searchOf('/browse?list=public')).toEqual({
       routeId: '/browse',
-      search: { list: 'local' },
+      search: { list: 'public' },
     });
+    expect(searchOf('/browse?list=local').search).toEqual({ list: undefined });
     expect(searchOf('/browse?list=archived').search).toEqual({ list: 'archived' });
     expect(searchOf('/browse?list=x').search).toEqual({ list: undefined });
     expect(searchOf('/browse').search).toEqual({});

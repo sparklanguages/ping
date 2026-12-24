@@ -231,22 +231,34 @@ describe('updateChannelBody', () => {
 describe('browseChannelsQuery', () => {
   it('takes a list, or none for every Public channel', () => {
     expect(browseChannelsQuery.parse({})).toEqual({});
-    expect(browseChannelsQuery.parse({ list: 'communal' })).toEqual({ list: 'communal' });
-    expect(browseChannelsQuery.parse({ list: 'local' })).toEqual({ list: 'local' });
     expect(browseChannelsQuery.parse({ list: 'archived' })).toEqual({ list: 'archived' });
+  });
+
+  // Tabs left open across the release still send the old two names.
+  it.each([
+    ['communal', 'spark'],
+    ['local', 'public'],
+    ['spark', 'spark'],
+    ['public', 'public'],
+  ])('reads the list %s as %s', (sent, list) => {
+    expect(browseChannelsQuery.parse({ list: sent })).toEqual({ list });
   });
 
   it('refuses any other list, saying why', () => {
     expect(browseChannelsQuery.safeParse({ list: 'secret' }).error?.issues[0]?.message).toBe(
-      'Choose Communal, Local or Archived channels.',
+      'Choose Spark, Public or Archived channels.',
     );
   });
 });
 
 describe('browseRouteSearch', () => {
-  it('reads the list in the URL, and ignores a garbled one', () => {
-    expect(browseRouteSearch.parse({ list: 'local' })).toEqual({ list: 'local' });
-    expect(browseRouteSearch.parse({ list: 'secret' })).toEqual({ list: undefined });
+  it('reads the list in the URL', () => {
+    expect(browseRouteSearch.parse({ list: 'public' })).toEqual({ list: 'public' });
+    expect(browseRouteSearch.parse({ list: 'archived' })).toEqual({ list: 'archived' });
     expect(browseRouteSearch.parse({})).toEqual({});
+  });
+
+  it.each(['local', 'communal', 'nonsense'])('opens the default page for ?list=%s', (list) => {
+    expect(browseRouteSearch.parse({ list })).toEqual({ list: undefined });
   });
 });

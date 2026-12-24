@@ -233,7 +233,7 @@ describe('Channel routes', () => {
     });
 
   describe('GET /api/channels/browse', () => {
-    it('lists the Communal channels by name, with member counts and whether the actor is in it, and the Local ones when asked', async () => {
+    it('lists the Spark channels by name, with member counts and whether the actor is in it, and the other Public ones when asked', async () => {
       const member = await createStaffMember();
       const other = await createStaffMember();
       const gone = await createStaffMember({ deactivated: true });
@@ -254,9 +254,9 @@ describe('Channel routes', () => {
         visibility: 'private',
         members: [{ staffId: member.id, channelAdmin: true }],
       });
-      const local = await insertChannel({ name: `${tag} Class` });
+      const plain = await insertChannel({ name: `${tag} Class` });
       await insertChannel({ name: `${tag} Archived`, archived: true });
-      await insertChannel({ name: `${tag} Archived Communal`, archived: true, communal: true });
+      await insertChannel({ name: `${tag} Archived Spark`, archived: true, communal: true });
       const request = await as(member);
       const browse = async (query: string) => {
         const res = await request(`/api/channels/browse${query}`);
@@ -265,10 +265,11 @@ describe('Channel routes', () => {
       };
 
       // Tabs opened before the lists were split name none, and get every Public channel.
-      expect((await browse('')).map((c) => c.id)).toEqual([open.id, joined.id, local.id]);
-      expect(await browse('?list=local')).toEqual([
+      expect((await browse('')).map((c) => c.id)).toEqual([open.id, joined.id, plain.id]);
+      const others = await browse('?list=public');
+      expect(others).toEqual([
         {
-          id: local.id,
+          id: plain.id,
           name: `${tag} Class`,
           description: '',
           visibility: 'public',
@@ -277,7 +278,8 @@ describe('Channel routes', () => {
           isMember: false,
         },
       ]);
-      expect(await browse('?list=communal')).toEqual([
+      const spark = await browse('?list=spark');
+      expect(spark).toEqual([
         {
           id: open.id,
           name: `${tag} Alpha`,
@@ -297,6 +299,9 @@ describe('Channel routes', () => {
           isMember: true,
         },
       ]);
+      // Tabs left open across the release still ask by the old names.
+      expect(await browse('?list=communal')).toEqual(spark);
+      expect(await browse('?list=local')).toEqual(others);
     });
 
     it('lists every Archived Public channel, and the Archived Private ones only to their own members', async () => {
@@ -308,13 +313,13 @@ describe('Channel routes', () => {
       ]);
       const tag = randomUUID().slice(0, 8);
       const members = [{ staffId: other.id, channelAdmin: true }, { staffId: member.id }];
-      const communal = await insertChannel({
-        name: `${tag} Communal`,
+      const spark = await insertChannel({
+        name: `${tag} Board`,
         archived: true,
         communal: true,
         members,
       });
-      const local = await insertChannel({ name: `${tag} Local`, archived: true });
+      const plain = await insertChannel({ name: `${tag} Class`, archived: true });
       const mine = await insertChannel({
         name: `${tag} Private`,
         visibility: 'private',
@@ -332,8 +337,8 @@ describe('Channel routes', () => {
 
       expect(await archivedFor(member)).toEqual([
         {
-          id: communal.id,
-          name: `${tag} Communal`,
+          id: spark.id,
+          name: `${tag} Board`,
           description: '',
           visibility: 'public',
           isSparkChannel: true,
@@ -341,8 +346,8 @@ describe('Channel routes', () => {
           isMember: true,
         },
         {
-          id: local.id,
-          name: `${tag} Local`,
+          id: plain.id,
+          name: `${tag} Class`,
           description: '',
           visibility: 'public',
           isSparkChannel: false,
@@ -361,7 +366,7 @@ describe('Channel routes', () => {
       ]);
       // Nobody outside the Private channel gets it, a company Admin included.
       for (const staff of [outsider, admin]) {
-        expect((await archivedFor(staff)).map((c) => c.id)).toEqual([communal.id, local.id]);
+        expect((await archivedFor(staff)).map((c) => c.id)).toEqual([spark.id, plain.id]);
       }
     });
   });

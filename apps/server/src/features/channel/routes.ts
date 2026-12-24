@@ -95,7 +95,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(created, 201);
       })
 
-      // Browse channels: the Communal channels, the Local ones, or both when no list is named;
+      // Browse channels: the Spark channels, the other Public ones, or both when no list is named;
       // or the Archived ones, with the actor's own Private channels among them. Registered before
       // /:channelId, which would refuse "browse" as a Channel ID.
       .get('/browse', signedIn(auth), validate('query', browseChannelsQuery), async (c) => {

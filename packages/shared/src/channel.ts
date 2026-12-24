@@ -77,19 +77,31 @@ export const updateChannelBody = z
 export type UpdateChannelBody = z.input<typeof updateChannelBody>;
 
 /** The lists on Browse channels, each shown on its own. */
-const browseList = z.enum(['communal', 'local', 'archived'], {
-  error: 'Choose Communal, Local or Archived channels.',
-});
-export type BrowseList = z.infer<typeof browseList>;
+const BROWSE_LISTS = ['spark', 'public', 'archived'] as const;
+export type BrowseList = (typeof BROWSE_LISTS)[number];
 
 /**
  * GET /api/channels/browse. No list answers every open Public channel: the web app always names one,
- * but tabs opened before Communal and Local existed don't.
+ * but tabs opened before the lists were split don't. Tabs left open across the release that brought
+ * Spark channels send the two names used before it, which are read as the new ones.
  */
-export const browseChannelsQuery = z.object({ list: browseList.optional() });
+export const browseChannelsQuery = z.object({
+  list: z
+    .union(
+      [
+        z.enum(BROWSE_LISTS),
+        z.literal('communal').transform(() => 'spark' as const),
+        z.literal('local').transform(() => 'public' as const),
+      ],
+      { error: 'Choose Spark, Public or Archived channels.' },
+    )
+    .optional(),
+});
 
-/** The SPA's /browse route. No list, or a garbled one, shows the Communal channels. */
-export const browseRouteSearch = z.object({ list: browseList.optional().catch(undefined) });
+/** The SPA's /browse route. No list, or any other value, shows the Spark channels. */
+export const browseRouteSearch = z.object({
+  list: z.enum(['public', 'archived']).optional().catch(undefined),
+});
 
 /** Routes under /api/channels/:channelId, and the SPA's Channel route. */
 export const channelParams = z.object({
