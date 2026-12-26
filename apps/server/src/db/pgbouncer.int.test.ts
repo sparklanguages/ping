@@ -60,4 +60,14 @@ describe('withStaffTx through PgBouncer (transaction mode, pool size 1)', () => 
     }
     expect(new Set(seen.map((s) => s.first?.pid)).size).toBe(1);
   });
+
+  // Compiling a search took far longer than running it (#292). The setting is the role's
+  // own, so it has to reach a backend the pooler opened.
+  it('runs without JIT compilation', async () => {
+    const member = await createStaffMember();
+    const shown = await db.withStaffTx(member.id, (tx) =>
+      tx.execute<{ jit: string }>(sql`show jit`),
+    );
+    expect(shown.rows).toEqual([{ jit: 'off' }]);
+  });
 });
