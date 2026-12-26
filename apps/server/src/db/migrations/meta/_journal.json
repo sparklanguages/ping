@@ -253,6 +253,13 @@
       "when": 1798108347074,
       "tag": "0035_file_deletion_and_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798279748924,
+      "tag": "0036_app_role_without_jit",
+      "breakpoints": true
     }
   ]
 }
