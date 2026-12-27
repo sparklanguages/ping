@@ -52,6 +52,9 @@ _Avoid_: Communal channel, official channel, main channel, global channel
 **Private channel**:
 A Channel that only its members can find and view, with two exceptions: a Shared Thread, which also shows its person the Channel's name, description and members, and Admins, who can find and read every Private channel. It is never a Spark channel.
 
+**Admin view**:
+What an Admin sees of a Private channel they aren't a member of: everything its members see, read-only, under a banner that says so. Opening it is recorded. A Thread there that is shared with the Admin is a Shared Thread, not the Admin view.
+
 **Channel member**:
 A Staff member who belongs to a Channel. Anyone can join a Public channel and add others to it. Only Channel admins add Staff members to a Private channel. Anyone can leave a Channel, except its last active Channel admin.
 

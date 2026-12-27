@@ -31,7 +31,8 @@ export const channelKeys = {
   detail: (channelId: string) => [...channelKeys.all, 'detail', channelId] as const,
   /** The Channel once a company Admin asks for the whole of it (`useChannel`). */
   adminView: (channelId: string) => [...channelKeys.detail(channelId), 'admin-view'] as const,
-  members: (channelId: string) => [...channelKeys.detail(channelId), 'members'] as const,
+  members: (channelId: string, asAdmin: boolean) =>
+    [...channelKeys.detail(channelId), 'members', { asAdmin }] as const,
   candidates: (channelId: string) => [...channelKeys.detail(channelId), 'candidates'] as const,
 };
 
@@ -144,7 +145,7 @@ export function useLeaveChannel({ onLeft }: { onLeft(): void }) {
 /** A Channel's Members tab: its members, and which member controls to show. */
 export function useChannelMembers(channelId: string, asAdmin: boolean) {
   return useQuery({
-    queryKey: [...channelKeys.members(channelId), { asAdmin }],
+    queryKey: channelKeys.members(channelId, asAdmin),
     queryFn: (): Promise<ChannelMembers> =>
       call(() =>
         channels[':channelId'].members.$get({ param: { channelId }, query: viewQuery(asAdmin) }),

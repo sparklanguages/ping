@@ -24,6 +24,14 @@ import {
 const RLS = { code: '42501' };
 const emptyDoc = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] });
 
+type PlanNode = {
+  'Parent Relationship'?: string;
+  'Actual Loops': number;
+  'Actual Rows': number;
+  Plans?: PlanNode[];
+};
+const planNodes = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(planNodes)];
+
 /** A Private channel with one of everything in it, and an Admin who isn't a member. */
 async function privateChannel(options: { archived?: boolean; author?: string } = {}) {
   const admin = await createStaffMember({ role: 'admin' });
@@ -260,13 +268,26 @@ describe('app.opened_channel_id set by hand', () => {
     }
     await asPingApp(admin.id, async (query) => {
       await open(query, channel.id);
-      const { rows } = await query<{ 'QUERY PLAN': unknown }>(
+      const { rows } = await query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
         'explain (analyze, verbose, format json) select id from thread',
       );
-      const plan = JSON.stringify(rows[0]?.['QUERY PLAN']);
-      expect(plan).toContain('current_staff_opened_channel_ids');
-      // Only ever a subplan's output, never part of a filter run per row.
-      expect(plan).not.toMatch(/"Filter":"[^"]*current_staff_opened_channel_ids/);
+      const root = rows[0]?.['QUERY PLAN'][0]?.Plan;
+      if (!root) throw new Error('no plan');
+      expect(root['Actual Rows']).toBeGreaterThan(1);
+      const mentionsHelper = (node: PlanNode) =>
+        JSON.stringify({ ...node, Plans: undefined }).includes('current_staff_opened_channel_ids');
+      // The helper runs inside InitPlans, once each: one for thread_admin_view, and one for
+      // channel_admin_view, because thread's visibility rule reads channel. It's never in a
+      // scan's per-row filter.
+      const initPlans = planNodes(root).filter((n) => n['Parent Relationship'] === 'InitPlan');
+      const helperPlans = initPlans.filter((n) => planNodes(n).some(mentionsHelper));
+      expect(helperPlans).toHaveLength(2);
+      for (const plan of helperPlans) {
+        for (const node of planNodes(plan)) expect(node['Actual Loops']).toBe(1);
+      }
+      const inInitPlans = new Set(initPlans.flatMap((n) => planNodes(n)));
+      const outside = planNodes(root).filter((n) => !inInitPlans.has(n));
+      expect(outside.some(mentionsHelper)).toBe(false);
     });
   });
 });
@@ -280,7 +301,7 @@ describe('writing through the Admin view', () => {
     });
 
   it('refuses every insert', async () => {
-    const { admin, member, outsider, channel, thread, response, file } = await privateChannel();
+    const { admin, member, channel, thread, response, file } = await privateChannel();
     const third = await createStaffMember();
     const inserts: Record<string, [string, unknown[]]> = {
       channel_member: [
@@ -325,7 +346,6 @@ describe('writing through the Admin view', () => {
     for (const [name, [sql, values]] of Object.entries(inserts)) {
       await expect(writing(admin.id, channel.id, sql, values), name).rejects.toMatchObject(RLS);
     }
-    expect(outsider.id).not.toBe(admin.id);
   });
 
   it('changes and deletes nothing', async () => {
@@ -416,6 +436,15 @@ describe('open_private_channel_of_attachment', () => {
       expect(await openByFile(query, randomUUID())).toBe(false);
       expect(await visible(query, channel.id)).toEqual(NOTHING);
     });
+  });
+
+  it('opens nothing when app.staff_id is unset', async () => {
+    const { file, channel } = await privateChannel();
+    await asPingApp(null, async (query) => {
+      expect(await openByFile(query, file.id)).toBe(false);
+      expect(await visible(query, channel.id)).toEqual(NOTHING);
+    });
+    expect(await openings(channel.id)).toEqual([]);
   });
 
   it('records nothing for a file nobody can open', async () => {

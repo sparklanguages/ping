@@ -80,7 +80,7 @@ test('the next person to sign in on the same browser never sees the last one’s
   await page.getByRole('button', { name: 'Account: Jordi Puig' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
 
-  // Marta signs in. Her sidebar request is held, so anything shown now came from a cache.
+  // Pablo, a Member who isn't in Owners, signs in. The sidebar request is held, so anything shown now came from a cache.
   let release: () => void = () => undefined;
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -90,7 +90,7 @@ test('the next person to sign in on the same browser never sees the last one’s
     await held;
     await route.continue();
   });
-  await signInHere(page, 'marta.ruiz@example.com');
+  await signInHere(page, 'pablo.serra@example.com');
   // Not a retrying assertion: Owners must not appear even for a moment.
   expect(await page.getByText('Owners').count()).toBe(0);
   release();

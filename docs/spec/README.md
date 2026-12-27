@@ -31,7 +31,7 @@ Every decision was weighed against these three, and new ones should be too:
 - Sign-in is by email and password. Admins invite Staff members; password reset is self-service.
 - Pings are in-app only. There is no email or push delivery of Pings.
 - There are no direct messages. A 1:1 conversation is a Private channel with two members.
-- Private means private, even to Admins.
+- Only its members can write in a Private channel. Admins can read every one, which is recorded ([product.md](product.md#admins-and-private-channels)).
 
 ## Out of scope for the MVP
 

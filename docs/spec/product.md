@@ -6,7 +6,7 @@ What Ping does, rule by rule. The screens are in [screens.md](screens.md), and w
 
 - A **Staff member** is a person employed by Spark who can sign in. There are about 20.
 - Each Staff member has one company role: **Admin** or **Member**.
-- Admins invite Staff members, set their role, and Deactivate and reactivate them. They can also edit or delete any Thread or Thread Response in the Channels they can see.
+- Admins invite Staff members, set their role, and Deactivate and reactivate them. They can also edit or delete any Thread or Thread Response in Public channels and in Private channels they are members of.
 - Admins can [find and read every Private channel](#admins-and-private-channels), without being able to write in it, and each opening is recorded. To everyone else, a Private channel they aren't in is hidden.
 - Every active Admin gets an email when someone is invited as an Admin, made an Admin, or made a Member again. Someone made a Member gets it too. The emails name people, never addresses. A failed one is reported to Sentry and doesn't stop the change.
 - Spark always has at least one active Admin. The last active Admin can't demote or Deactivate themself.
@@ -169,7 +169,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 ### Editing
 
 - Authors edit their own Thread (title and description) and their own Thread Responses at any time.
-- Company Admins edit any Thread or Thread Response in the Channels they can see, including content by Deactivated Staff members.
+- Company Admins edit any Thread or Thread Response in Public channels and in Private channels they are members of, including content by Deactivated Staff members.
 - Channel admins can't edit other people's content.
 - Edits are marked "edited". When the editor isn't the author, the mark reads "edited by <name>".
 - Only the latest text is kept. There is no edit history.
@@ -177,7 +177,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 
 ### Deleting
 
-- Authors delete their own Threads and Thread Responses. Company Admins delete any Thread or Thread Response in the Channels they can see.
+- Authors delete their own Threads and Thread Responses. Company Admins delete any Thread or Thread Response in Public channels and in Private channels they are members of.
 - Channel admins can't delete other people's Threads or Thread Responses.
 - **Deleting a Thread** removes it completely: its Thread Responses (including other people's), reactions, Mentions and Attachments, and everyone's Pings and Saved entries for it. When the author deletes a Thread that has other people's Thread Responses, a confirmation first says how many will go.
 - **Deleting a Thread Response** removes its content, reactions and Attachments for real and leaves a "Thread Response deleted" placeholder, so the Thread still reads correctly.
@@ -332,7 +332,7 @@ Sources: [#120](https://github.com/sparklanguages/ping/issues/120), [#133](https
 - **Uploading while writing:** files upload while the post is still being written, so the composer can show progress. Until the post is saved, only the uploader can see them. Uploads never posted are swept after 24 hours.
 - **Access:** exactly the Staff members who can read the Thread, including in Archived channels and Resolved threads. Every download goes through Ping's server, which checks permission and then hands out a signed link that expires in under 5 minutes. No link is ever public or permanent.
 - **Downloads** are served with `Content-Disposition: attachment` (images inline) and `X-Content-Type-Options: nosniff`. There's no virus scanning in the MVP.
-- **Removal:** the uploader, company Admins (in Channels they can see) and the Channel's admins can remove an Attachment. Removal deletes the file from storage for real, and an "Attachment removed by <name>" placeholder stays. This is a deliberate exception to "keep everything", so wrongly shared personal data can come down.
+- **Removal:** the uploader, company Admins (in Public channels and in Private channels they are members of) and the Channel's admins can remove an Attachment. Removal deletes the file from storage for real, and an "Attachment removed by <name>" placeholder stays. This is a deliberate exception to "keep everything", so wrongly shared personal data can come down.
 - Attachments by Deactivated Staff members are kept.
 
 Source: [Are attachments in the MVP?](https://github.com/sparklanguages/ping/issues/4), with removal confirmed while writing this spec.
