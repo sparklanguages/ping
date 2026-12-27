@@ -115,8 +115,8 @@ export const pingKeys = {
 };
 
 /**
- * The query keys for the Saved view and its count. Saving, removing and deleting a Thread
- * invalidate `all`; live updates do too.
+ * The query keys for the Saved view and its count. Saving, removing and deleting a Thread or
+ * Thread Response invalidate `all`; live updates do too.
  */
 export const savedKeys = {
   all: ['saved'] as const,
@@ -249,7 +249,7 @@ export function useUnshare(
   });
 }
 
-/** How many Threads the Staff member has Saved: the Saved count on the home screen. */
+/** How many Threads and Thread Responses are Saved: the Saved count on the home screen. */
 export function useSavedSummary() {
   return useQuery({
     queryKey: savedKeys.summary(),
@@ -257,7 +257,7 @@ export function useSavedSummary() {
   });
 }
 
-/** The Saved view: the Staff member's Saved Threads, newest saved first, 50 at a time. */
+/** The Saved view: the Staff member's Saved list, newest saved first, 50 at a time. */
 export function useSaved() {
   return useInfiniteQuery({
     queryKey: savedKeys.list(),
@@ -269,21 +269,29 @@ export function useSaved() {
 }
 
 /**
- * Saves a Thread (which Acknowledges its Ping) or removes it from Saved. Refetches what
- * shows it: the Saved view, the Thread, its row, and the Pings.
+ * Saves a Thread, or one of its Thread Responses when `threadResponseId` names one, or removes
+ * it from Saved. Saving either Acknowledges the Thread's Ping. Refetches what shows it: the
+ * Saved view, the Thread, its Thread Responses, its row, and the Pings.
  */
-export function useSaveThread() {
+export function useSave() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       channelId,
       threadId,
+      threadResponseId,
       save,
     }: {
       channelId: string;
       threadId: string;
+      threadResponseId?: string;
       save: boolean;
     }): Promise<void> => {
+      if (threadResponseId) {
+        const route = responses[':threadResponseId'].saved;
+        const param = { channelId, threadId, threadResponseId };
+        return callNoContent(() => (save ? route.$put({ param }) : route.$delete({ param })));
+      }
       const route = threads[':threadId'].saved;
       const param = { channelId, threadId };
       return callNoContent(() => (save ? route.$put({ param }) : route.$delete({ param })));
@@ -295,6 +303,7 @@ export function useSaveThread() {
         queryClient.invalidateQueries({ queryKey: sharedThreadKeys.list() }),
         queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
         queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) }),
+        queryClient.invalidateQueries({ queryKey: threadKeys.responses(channelId, threadId) }),
       ]),
   });
 }
@@ -468,8 +477,8 @@ export function useDeleteThread(
 }
 
 /**
- * Refetches what a Thread Response change touches: the Thread's Thread Responses, and its
- * row (count and Latest activity).
+ * Refetches what a Thread Response change touches: the Thread's Thread Responses, its row
+ * (count and Latest activity), and the Saved view, which shows a Saved one's text.
  */
 function useRefreshResponses(channelId: string, threadId: string) {
   const queryClient = useQueryClient();
@@ -479,6 +488,7 @@ function useRefreshResponses(channelId: string, threadId: string) {
       queryClient.invalidateQueries({ queryKey: threadKeys.list(channelId) }),
       queryClient.invalidateQueries({ queryKey: threadKeys.detail(channelId, threadId) }),
       queryClient.invalidateQueries({ queryKey: pingKeys.all }),
+      queryClient.invalidateQueries({ queryKey: savedKeys.all }),
       queryClient.invalidateQueries({ queryKey: sharedThreadKeys.list() }),
     ]);
 }

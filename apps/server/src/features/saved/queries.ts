@@ -1,16 +1,38 @@
 // The Saved feature's queries. Each takes the request's ActorTx from withActorTx, so
 // row-level security applies to every one: the actor reads and writes only their own Saved
-// Threads, where they can still read them.
-import { type SavedPage, type SavedSummary, THREAD_PAGE_SIZE } from '@ping/shared';
-import { and, desc, eq, sql } from 'drizzle-orm';
+// Threads and Thread Responses, where they can still read them.
+import {
+  type SavedItem,
+  type SavedPage,
+  type SavedSummary,
+  type SavedThreadResponseRow,
+  type SavedThreadRow,
+  THREAD_PAGE_SIZE,
+} from '@ping/shared';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { ActorTx } from '../../auth/actor';
 import { schema } from '../../db';
-import { threadPreviewSql, threadRowColumns, toThreadRow } from '../../db/thread-row';
+import { acknowledgeOwnPing } from '../../db/post-thread-response';
+import {
+  threadPreviewSql,
+  threadResponsePreviewSql,
+  threadRowColumns,
+  toThreadRow,
+} from '../../db/thread-row';
 import { isSharedSql } from '../../db/thread-share';
 import { canReact } from '../../permissions/reaction';
 import type { ThreadChannelAccess, ThreadShareState } from '../../permissions/thread';
 
-const { channel, channelMember, ping, savedThread, staffMember, thread, user } = schema;
+const {
+  channel,
+  channelMember,
+  savedThread,
+  savedThreadResponse,
+  staffMember,
+  thread,
+  threadResponse,
+  user,
+} = schema;
 
 /**
  * The Thread's Channel, and whether the Thread is shared with the actor, when the Thread is in that
@@ -52,7 +74,7 @@ export async function saveThread(
     .insert(savedThread)
     .values({ staffId: actor.staffId, channelId, threadId })
     .onConflictDoNothing();
-  await tx.delete(ping).where(and(eq(ping.threadId, threadId), eq(ping.staffId, actor.staffId)));
+  await acknowledgeOwnPing(tx, actor.staffId, threadId);
 }
 
 /** Removes a Thread from the actor's Saved list. Any Ping on it stays. */
@@ -62,19 +84,120 @@ export async function removeSavedThread({ tx, actor }: ActorTx, threadId: string
     .where(and(eq(savedThread.threadId, threadId), eq(savedThread.staffId, actor.staffId)));
 }
 
+/** Whether the Thread Response is in the Thread and not deleted, so it can be Saved. */
+export async function isLiveResponse(
+  { tx }: ActorTx,
+  threadId: string,
+  threadResponseId: string,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: threadResponse.id })
+    .from(threadResponse)
+    .where(
+      and(
+        eq(threadResponse.id, threadResponseId),
+        eq(threadResponse.threadId, threadId),
+        isNull(threadResponse.deletedAt),
+      ),
+    );
+  return row !== undefined;
+}
+
 /**
- * A page of the actor's Saved Threads, by when each was saved, newest first (ties by
- * Thread ID). `after` is the last Thread of the page before.
+ * Saves a Thread Response for the actor, which Acknowledges their Ping on its Thread. Saving
+ * one already Saved keeps its place in the list and still Acknowledges.
  */
-export async function listSaved(
+export async function saveThreadResponse(
   { tx, actor }: ActorTx,
-  after: string | undefined,
-): Promise<SavedPage> {
-  const below = after
-    ? sql`(${savedThread.savedAt}, ${savedThread.threadId}) < (
-        select s.saved_at, s.thread_id from ${savedThread} s
-         where s.thread_id = ${after} and s.staff_id = ${actor.staffId}::uuid)`
-    : undefined;
+  where: { channelId: string; threadId: string; threadResponseId: string },
+): Promise<void> {
+  const { channelId, threadId, threadResponseId } = where;
+  await tx
+    .insert(savedThreadResponse)
+    .values({ staffId: actor.staffId, channelId, threadResponseId })
+    .onConflictDoNothing();
+  await acknowledgeOwnPing(tx, actor.staffId, threadId);
+}
+
+/** Removes a Thread Response from the actor's Saved list. Any Ping on its Thread stays. */
+export async function removeSavedThreadResponse(
+  { tx, actor }: ActorTx,
+  threadResponseId: string,
+): Promise<void> {
+  await tx
+    .delete(savedThreadResponse)
+    .where(
+      and(
+        eq(savedThreadResponse.threadResponseId, threadResponseId),
+        eq(savedThreadResponse.staffId, actor.staffId),
+      ),
+    );
+}
+
+/**
+ * Everything the actor has Saved that they can still read: Threads, and Thread Responses that
+ * aren't deleted. The list and the count both read this, so they always match. `id` is the
+ * Thread's, or the Thread Response's when `is_response`.
+ */
+const ownSavedSql = (actorId: string) => sql`(
+  select s.saved_at, t.id, t.id as thread_id, false as is_response
+    from ${savedThread} s
+    join ${thread} t on t.id = s.thread_id and t.channel_id = s.channel_id
+   where s.staff_id = ${actorId}::uuid
+  union all
+  select s.saved_at, r.id, r.thread_id, true
+    from ${savedThreadResponse} s
+    join ${threadResponse} r on r.id = s.thread_response_id and r.channel_id = s.channel_id
+   where s.staff_id = ${actorId}::uuid and r.deleted_at is null)`;
+
+/**
+ * A page of the actor's Saved list, Threads and Thread Responses together, by when each was
+ * saved, newest first (ties by ID). `after` is the last item of the page before.
+ */
+export async function listSaved(ctx: ActorTx, after: string | undefined): Promise<SavedPage> {
+  const { rows } = await ctx.tx.execute<{ id: string; threadId: string; isResponse: boolean }>(sql`
+    with saved as ${ownSavedSql(ctx.actor.staffId)}
+    select id, thread_id as "threadId", is_response as "isResponse"
+      from saved
+     ${after ? sql`where (saved_at, id) < (select saved_at, id from saved where id = ${after}::uuid)` : sql``}
+     order by saved_at desc, id desc
+     limit ${THREAD_PAGE_SIZE + 1}`);
+  const page = rows.slice(0, THREAD_PAGE_SIZE);
+  const threads = await findThreadRows(ctx, [...new Set(page.map((row) => row.threadId))]);
+  const responses = await findResponseRows(
+    ctx,
+    page.filter((row) => row.isResponse).map((row) => row.id),
+  );
+  const items = page.flatMap((row): SavedItem[] => {
+    const inThread = threads.get(row.threadId);
+    // Deleted since the page was read, a moment ago.
+    if (!inThread) return [];
+    if (!row.isResponse) return [{ kind: 'thread', thread: inThread }];
+    const response = responses.get(row.id);
+    if (!response) return [];
+    const { id, channelId, channelName, number, title, resolvedAt } = inThread;
+    return [
+      {
+        kind: 'thread_response',
+        response: {
+          ...response,
+          thread: { id, channelId, channelName, number, title, resolvedAt },
+        },
+      },
+    ];
+  });
+  return {
+    items,
+    threads: items.flatMap((item) => (item.kind === 'thread' ? [item.thread] : [])),
+    nextCursor: rows.length > THREAD_PAGE_SIZE ? (page.at(-1)?.id ?? null) : null,
+  };
+}
+
+/** Thread rows by ID, as a Channel's feed shows them, with the Channel's name. */
+async function findThreadRows(
+  { tx, actor }: ActorTx,
+  ids: string[],
+): Promise<Map<string, SavedThreadRow>> {
   const rows = await tx
     .select({
       ...threadRowColumns(actor.staffId),
@@ -84,11 +207,7 @@ export async function listSaved(
       isMember: sql<boolean>`${channelMember.staffId} is not null`,
       isArchived: sql<boolean>`${channel.archivedAt} is not null`,
     })
-    .from(savedThread)
-    .innerJoin(
-      thread,
-      and(eq(thread.id, savedThread.threadId), eq(thread.channelId, savedThread.channelId)),
-    )
+    .from(thread)
     .innerJoin(channel, eq(channel.id, thread.channelId))
     .leftJoin(
       channelMember,
@@ -96,33 +215,58 @@ export async function listSaved(
     )
     .leftJoin(staffMember, eq(staffMember.id, thread.authorId))
     .leftJoin(user, eq(user.id, thread.authorId))
-    .where(and(eq(savedThread.staffId, actor.staffId), below))
-    .orderBy(desc(savedThread.savedAt), desc(savedThread.threadId))
-    .limit(THREAD_PAGE_SIZE + 1);
-  const page = rows.slice(0, THREAD_PAGE_SIZE);
-  return {
-    threads: page.map(({ preview, channelName, visibility, isMember, isArchived, ...row }) => ({
-      ...toThreadRow(row, canReact(actor, { visibility, isMember, isArchived }, row).allow),
-      preview,
-      channelName,
-    })),
-    nextCursor: rows.length > THREAD_PAGE_SIZE ? (page.at(-1)?.id ?? null) : null,
-  };
+    .where(inArray(thread.id, ids));
+  return new Map(
+    rows.map(({ preview, channelName, visibility, isMember, isArchived, ...row }) => [
+      row.id,
+      {
+        ...toThreadRow(row, canReact(actor, { visibility, isMember, isArchived }, row).allow),
+        preview,
+        channelName,
+      },
+    ]),
+  );
 }
 
-/**
- * How many Threads the actor has Saved. It joins what the Saved list joins, so the count
- * always matches what the list shows when paged to its end.
- */
+/** Thread Responses by ID, with their author and the start of their text. */
+async function findResponseRows(
+  { tx }: ActorTx,
+  ids: string[],
+): Promise<Map<string, Omit<SavedThreadResponseRow, 'thread'>>> {
+  const rows = await tx
+    .select({
+      id: threadResponse.id,
+      createdAt: threadResponse.createdAt,
+      preview: threadResponsePreviewSql,
+      authorId: threadResponse.authorId,
+      authorName: user.name,
+      authorDeactivated: sql<boolean>`${staffMember.deactivatedAt} is not null`,
+    })
+    .from(threadResponse)
+    .innerJoin(staffMember, eq(staffMember.id, threadResponse.authorId))
+    .innerJoin(user, eq(user.id, threadResponse.authorId))
+    .where(and(inArray(threadResponse.id, ids), isNull(threadResponse.deletedAt)));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        id: row.id,
+        author: {
+          staffId: row.authorId,
+          name: row.authorName,
+          isDeactivated: row.authorDeactivated,
+        },
+        createdAt: row.createdAt.toISOString(),
+        preview: row.preview,
+      },
+    ]),
+  );
+}
+
+/** How many Threads and Thread Responses the actor has Saved: as many as the list shows. */
 export async function summariseSaved({ tx, actor }: ActorTx): Promise<SavedSummary> {
-  const [row] = await tx
-    .select({ count: sql<number>`count(*)::int` })
-    .from(savedThread)
-    .innerJoin(
-      thread,
-      and(eq(thread.id, savedThread.threadId), eq(thread.channelId, savedThread.channelId)),
-    )
-    .innerJoin(channel, eq(channel.id, thread.channelId))
-    .where(eq(savedThread.staffId, actor.staffId));
-  return { count: row?.count ?? 0 };
+  const { rows } = await tx.execute<SavedSummary>(
+    sql`select count(*)::int as count from ${ownSavedSql(actor.staffId)} saved`,
+  );
+  return { count: rows[0]?.count ?? 0 };
 }

@@ -92,24 +92,32 @@ The **Members** tab lists members, marks Channel admins, and shows Deactivated m
 - Then the Thread itself, its title led by its number (`#7`) in muted text one step smaller than the title, its Thread Responses (each byline in the long format, so the order and timing of answers is clear), a "N new" divider above the Thread Responses that are new since you last Acknowledged, and the composer at the bottom for members and anyone the Thread is shared with.
 - Opening a Thread never clears its Ping.
 - **The "N new" divider** sits above the Thread Responses from the moment your Ping began, and N counts the Thread Responses under it.
-- **What's new is tinted.** Every Thread Response under the divider has a light Ping Pink tint. When your Ping began with the Thread itself, the Thread is tinted too. The tint stays until you Acknowledge the Thread (mark read, react, Save, or send a Thread Response); scrolling past it or reopening the Thread doesn't clear it. The divider and its count carry the same news without colour.
+- **What's new is tinted.** Every Thread Response under the divider has a light Ping Pink tint. When your Ping began with the Thread itself, the Thread is tinted too. The tint stays until you Acknowledge the Thread (mark read, react, Save it or a Thread Response, or send a Thread Response); scrolling past it or reopening the Thread doesn't clear it. The divider and its count carry the same news without colour.
 - **Where it opens.** With a Ping, the Thread opens scrolled to the "N new" divider. It opens at the top when you have no Ping, when the Thread itself is new to you, and when your Ping has no Thread Response after it began (a Mention added in an edit, a reaction, or being added to the Thread). A search result or Thread Response link scrolls to its own target instead. It scrolls there once per open: a live update never takes the view back to the divider.
 - **Live arrivals.** A Thread Response that arrives while the Thread is open is tinted and counted when it falls under the divider. The view follows it only when you were already at the bottom.
+- **Save a Thread Response.** Each Thread Response has a 🔖 button just before its ⋯ menu, for every viewer. It's filled once Saved, and clicking it again removes it from Saved.
 - The Thread and each Thread Response have a ⋯ menu that every viewer sees. It starts with **Copy link**, which copies the Thread link or Thread Response link and says "Link copied" (or "Couldn't copy link"), then Edit and Delete… when allowed. A Thread Response link opens the Thread scrolled to that Thread Response, marked.
 - Placeholders: "Thread Response deleted" and "Attachment removed by <name>".
 - Edited content shows "edited", or "edited by <name>" when someone other than the author edited it.
 
 ### Home
 
-The main area at `/` shows two tiles side by side: how many Threads have a Ping for you, and how many Threads you've Saved. Each tile is a large number in its signal colour (pink for Pings, green for Saved), with what it counts under it and the view's name, and opens the Pings or Saved view.
+The main area at `/` shows two tiles side by side: how many Threads have a Ping for you, and how many Threads and Thread Responses you've Saved. Each tile is a large number in its signal colour (pink for Pings, green for Saved), with what it counts under it and the view's name, and opens the Pings or Saved view.
 
-- At zero, the number is grey: Pings reads "You're all caught up", and Saved suggests saving a Thread to come back to it.
+- At zero, the number is grey: Pings reads "You're all caught up", and Saved suggests saving a Thread or Thread Response to come back to it.
 - While loading, each tile keeps its size, so nothing moves when the numbers arrive. A failed load shows the error in the tile with **Try again**.
-- The numbers update live as Pings arrive and Threads are Saved or removed from Saved.
+- The numbers update live as Pings arrive and things are Saved or removed from Saved.
 
 ### Pings and Saved views
 
-**Saved** uses the same Thread rows as the Channel feed, with the Channel name on each row, ordered by when each Thread was saved, newest first.
+**Saved** is one list of Threads and Thread Responses, ordered by when each was saved, newest first. A Thread uses the same row as the Channel feed, with the Channel name on it. A Thread Response has a card of its own:
+
+- its author and time, in the short format, and a "Resolved" badge when its Thread is Resolved;
+- the start of its text, up to three lines;
+- under it, "Thread Response in", the Thread's number and title, and the Channel name;
+- 🔖 at the right, to remove it from Saved.
+
+The whole card opens the Thread at that Thread Response, marked, as its link does.
 
 **Pings** has slimmer rows of its own, so more Threads fit on the screen. They are ordered by when each Ping last changed, newest first. Each row shows:
 

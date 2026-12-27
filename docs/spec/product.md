@@ -169,8 +169,8 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 
 - Authors delete their own Threads and Thread Responses. Company Admins delete any Thread or Thread Response in the Channels they can see.
 - Channel admins can't delete other people's Threads or Thread Responses.
-- **Deleting a Thread** removes it completely: its Thread Responses (including other people's), reactions, Mentions and Attachments, and everyone's Pings and Saved entries for it. When the author deletes a Thread that has other people's Thread Responses, a confirmation first says how many will go.
-- **Deleting a Thread Response** removes its content, reactions and Attachments for real and leaves a "Thread Response deleted" placeholder, so the Thread still reads correctly.
+- **Deleting a Thread** removes it completely: its Thread Responses (including other people's), reactions, Mentions and Attachments, and everyone's Pings and Saved entries for it and its Thread Responses. When the author deletes a Thread that has other people's Thread Responses, a confirmation first says how many will go.
+- **Deleting a Thread Response** removes its content, reactions and Attachments for real and leaves a "Thread Response deleted" placeholder, so the Thread still reads correctly. It leaves everyone's Saved list.
 
 ### Reactions
 
@@ -249,20 +249,20 @@ To **Acknowledge** a Ping is to clear it by one of these actions:
 
 - **Mark read.**
 - **React** with an emoji, to the Thread or any of its Thread Responses.
-- **Save** the Thread.
+- **Save** the Thread or any of its Thread Responses. Either clears the whole Ping, other new Thread Responses included.
 - **Send a Thread Response** in the Thread.
 
 ### Edge cases
 
 - **Activity after Acknowledging** creates a fresh Ping.
-- **Saving a Thread** never causes a Ping, for anyone. Removing it from Saved leaves any Ping alone, and a Ping never adds anything to Saved.
+- **Saving a Thread or Thread Response** never causes a Ping, for anyone. Removing it from Saved leaves any Ping alone, and a Ping never adds anything to Saved.
 - **Resolved threads and Archived channels:** existing Pings stay until Acknowledged.
 - **Joining a Public channel** back-fills nothing. Pings start with the first activity after joining.
 - **Deleting a Thread** removes its Pings for everyone. Deleting a Thread Response doesn't change open Ping counts, and nothing is recounted.
 
 ### Losing access
 
-One clean-up routine handles all of these cases:
+One clean-up routine handles all of these cases. Saved Thread Responses follow the Saved Threads named here: they're kept and lost in the same cases.
 
 - **Leaving a Public channel:** you keep your Pings and Saved Threads for it, because you can still read it. You lose its Section placement. New activity there no longer Pings you, except in a Thread shared with you, a Mention, or a reaction to something you wrote.
 - **Leaving, or being removed from, a Private channel:** you lose your Pings, Saved Threads and Section placement for it. A Thread that was shared with you before you joined is shared with you again, and you keep your Ping and Saved Thread for that one.
@@ -307,9 +307,10 @@ Sources: [#120](https://github.com/sparklanguages/ping/issues/120), [#133](https
 
 ## Saved
 
-- **Saved** is each Staff member's personal list of Threads to come back to: to read later when they have time, to write a Thread Response, or to act on. Nobody else sees it.
-- Saving a Thread Acknowledges its Ping.
-- A Thread leaves the list when its owner removes it, or when they can no longer read the Thread. There's no history of removed items.
+- **Saved** is each Staff member's personal list of Threads and Thread Responses to come back to: to read later when they have time, to respond to, to act on, or to keep information at hand. Nobody else sees it.
+- **A single Thread Response** can be Saved, because in a long Thread that's often the part worth coming back to ([#241](https://github.com/sparklanguages/ping/issues/241)). Anyone who can read the Thread can Save it. Saving one doesn't Save its Thread, and the other way round.
+- Saving a Thread or a Thread Response Acknowledges the Thread's Ping.
+- Each leaves the list when its owner removes it, when they can no longer read the Thread, or when it's deleted. There's no history of removed items.
 
 ## Attachments
 

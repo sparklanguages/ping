@@ -70,17 +70,29 @@ describe('liveInvalidations', () => {
     ]);
   });
 
-  it.each(['thread_response.created', 'thread_response.changed'] as const)(
-    'refetches the Thread Responses, the Thread view and the feed for %s',
-    (kind) => {
-      expect(liveInvalidations({ kind, channelId, threadId, threadResponseId })).toEqual([
-        ['threads', 'responses', channelId, threadId],
-        ['threads', 'detail', channelId, threadId],
-        ['threads', 'list', channelId],
-        ['shared-threads', 'list'],
-      ]);
-    },
-  );
+  it('refetches the Thread Responses, the Thread view and the feed for a new Thread Response', () => {
+    expect(
+      liveInvalidations({ kind: 'thread_response.created', channelId, threadId, threadResponseId }),
+    ).toEqual([
+      ['threads', 'responses', channelId, threadId],
+      ['threads', 'detail', channelId, threadId],
+      ['threads', 'list', channelId],
+      ['shared-threads', 'list'],
+    ]);
+  });
+
+  it('refetches Saved too for a changed Thread Response', () => {
+    // Saved shows its text, and deleting it takes it off the list and the count.
+    expect(
+      liveInvalidations({ kind: 'thread_response.changed', channelId, threadId, threadResponseId }),
+    ).toEqual([
+      ['threads', 'responses', channelId, threadId],
+      ['threads', 'detail', channelId, threadId],
+      ['threads', 'list', channelId],
+      ['shared-threads', 'list'],
+      ['saved'],
+    ]);
+  });
 
   it('refetches the Pings view, its counts, the feed and the Thread for a Ping change', () => {
     expect(liveInvalidations({ kind: 'ping.changed', channelId, threadId })).toEqual([

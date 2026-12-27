@@ -121,9 +121,9 @@ An item telling one Staff member about other people's new activity in one Thread
 _Avoid_: Notification, alert
 
 **Acknowledge**:
-To clear a Ping by taking one of the allowed actions: mark it read, react with an emoji, Save it, or send a Thread Response. Viewing it alone does not count.
+To clear a Ping by taking one of the allowed actions: mark it read, react with an emoji, Save it or one of its Thread Responses, or send a Thread Response. Viewing it alone does not count.
 _Avoid_: Dismiss, seen
 
 **Saved**:
-A Staff member's personal list of Threads to come back to: to read later when they have time, to write a Thread Response, or to act on. Saving a Thread Acknowledges its Ping. A Thread leaves the list when that Staff member removes it or can no longer read it. Saving a Thread never causes a Ping.
+A Staff member's personal list of Threads and Thread Responses to come back to: to read later when they have time, to respond to, to act on, or to keep information at hand. Saving either Acknowledges the Thread's Ping. Each leaves the list when that Staff member removes it or can no longer read it, or when it's deleted. Saving never causes a Ping.
 _Avoid_: To Do, bookmark, task, pending

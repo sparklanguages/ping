@@ -11,6 +11,7 @@ import {
   type ThreadAuthor,
 } from '@ping/shared';
 import { sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { attachmentCountSql, attachmentsSql } from './attachment';
 import { mentionsYouSql } from './mention';
 import { reactionSummarySql } from './reaction-summary';
@@ -66,11 +67,17 @@ export const threadRowColumns = (actorId: string) => ({
   isShared: isSharedSql(actorId),
 });
 
-/** How much of the description a Thread row previews. */
+/** How much of a post's text a row previews. */
 const PREVIEW_LENGTH = 240;
 
+const previewSql = (bodyText: AnyPgColumn) =>
+  sql<string>`left(regexp_replace(${bodyText}, '\\s+', ' ', 'g'), ${PREVIEW_LENGTH})`;
+
 /** The start of the description, as plain text. */
-export const threadPreviewSql = sql<string>`left(regexp_replace(${thread.bodyText}, '\\s+', ' ', 'g'), ${PREVIEW_LENGTH})`;
+export const threadPreviewSql = previewSql(thread.bodyText);
+
+/** The start of a Thread Response, as plain text. */
+export const threadResponsePreviewSql = previewSql(threadResponse.bodyText);
 
 export type ThreadRowColumns = {
   id: string;

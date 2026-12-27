@@ -2,10 +2,13 @@
 // keeps, through the real app: what they answer, beyond the permission matrix's allow and
 // deny statuses.
 import {
+  type SavedItem,
   type SavedPage,
   type SavedSummary,
   THREAD_PAGE_SIZE,
   type ThreadPage,
+  type ThreadResponseList,
+  type ThreadResponseView,
   type ThreadView,
 } from '@ping/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,6 +17,8 @@ import {
   createStaffMember,
   insertChannel,
   insertThread,
+  insertThreadResponse,
+  insertThreadShare,
   type StaffFixture,
 } from '../../db/test-support';
 import { createTestApp, jsonHeaders, signIn, type TestApp } from '../../test/test-app';
@@ -82,12 +87,14 @@ describe('Saved', () => {
     });
     expect(res.status).toBe(201);
     const threadId = ((await res.json()) as ThreadView).id;
-    const respond = async () => {
+    const respond = async (text = 'Anyone?') => {
       const sent = await authorRequest(`${base}/threads/${threadId}/responses`, {
         method: 'POST',
-        body: { body: doc('Anyone?') },
+        body: { body: doc(text) },
       });
       expect(sent.status).toBe(201);
+      const { id } = (await sent.json()) as ThreadResponseView;
+      return { id, saved: `${base}/threads/${threadId}/responses/${id}/saved` };
     };
     return {
       author,
@@ -149,7 +156,11 @@ describe('Saved', () => {
 
     it('lists nothing for a Staff member with nothing Saved', async () => {
       const request = await as(await createStaffMember());
-      expect(await (await request('/api/saved')).json()).toEqual({ threads: [], nextCursor: null });
+      expect(await (await request('/api/saved')).json()).toEqual({
+        items: [],
+        threads: [],
+        nextCursor: null,
+      });
     });
 
     it('answers 404 for a Thread in another Channel', async () => {
@@ -158,6 +169,205 @@ describe('Saved', () => {
       const member = await as(r.member);
       const res = await member(`${r.base}/threads/${other.threadId}/saved`, { method: 'PUT' });
       expect(res.status).toBe(404);
+    });
+  });
+
+  describe('Saving a Thread Response', () => {
+    type AsStaff = Awaited<ReturnType<typeof as>>;
+    const listSaved = async (request: AsStaff, after?: string | null) => {
+      const res = await request(`/api/saved${after ? `?after=${after}` : ''}`);
+      expect(res.status).toBe(200);
+      return (await res.json()) as SavedPage;
+    };
+    const countSaved = async (request: AsStaff) =>
+      ((await (await request('/api/saved/summary')).json()) as SavedSummary).count;
+    /** What an item is, and its ID, in the list's order. */
+    const idsOf = (page: SavedPage) =>
+      (page.items ?? []).map((item: SavedItem) =>
+        item.kind === 'thread' ? ['thread', item.thread.id] : ['response', item.response.id],
+      );
+
+    it('Acknowledges the Thread’s Ping, and removing it leaves a later one alone', async () => {
+      const r = await room();
+      const response = await r.respond();
+      await r.respond('And Saturday?');
+      const member = await as(r.member);
+      // The Ping covers the other new Thread Response too.
+      expect(await pingsOf(r.threadId)).toEqual({ [r.member.id]: 3 });
+      expect((await member(response.saved, { method: 'PUT' })).status).toBe(204);
+      expect(await pingsOf(r.threadId)).toEqual({});
+      await r.respond();
+      expect((await member(response.saved, { method: 'DELETE' })).status).toBe(204);
+      expect(await pingsOf(r.threadId)).toEqual({ [r.member.id]: 1 });
+      expect(await countSaved(member)).toBe(0);
+    });
+
+    it('lists it with its own text and author, and its Thread and Channel', async () => {
+      const name = `Front desk ${Date.now()}`;
+      const r = await room('public', name);
+      const response = await r.respond('The spare key is in room 2.');
+      const member = await as(r.member);
+      await member(response.saved, { method: 'PUT' });
+      const page = await listSaved(member);
+      expect(page.items).toEqual([
+        {
+          kind: 'thread_response',
+          response: {
+            id: response.id,
+            author: { staffId: r.author.id, name: r.author.name, isDeactivated: false },
+            createdAt: expect.any(String),
+            preview: 'The spare key is in room 2.',
+            thread: {
+              id: r.threadId,
+              channelId: r.channel.id,
+              channelName: name,
+              number: 1,
+              title: 'Rota',
+              resolvedAt: null,
+            },
+          },
+        },
+      ]);
+      // A tab opened before this release reads only the Threads.
+      expect(page.threads).toEqual([]);
+    });
+
+    it('lists Threads and Thread Responses together, newest saved first', async () => {
+      const r = await room();
+      const first = await r.respond('One');
+      const second = await r.respond('Two');
+      const member = await as(r.member);
+      await member(first.saved, { method: 'PUT' });
+      await member(`${r.thread}/saved`, { method: 'PUT' });
+      await member(second.saved, { method: 'PUT' });
+      // Saving again keeps its place.
+      await member(first.saved, { method: 'PUT' });
+      const page = await listSaved(member);
+      expect(idsOf(page)).toEqual([
+        ['response', second.id],
+        ['thread', r.threadId],
+        ['response', first.id],
+      ]);
+      expect(page.threads.map((t) => t.id)).toEqual([r.threadId]);
+      expect(await countSaved(member)).toBe(3);
+    });
+
+    it('marks only that Thread Response Saved, for the saver only', async () => {
+      const r = await room();
+      const response = await r.respond();
+      const other = await r.respond('And Saturday?');
+      const member = await as(r.member);
+      await member(response.saved, { method: 'PUT' });
+      const marks = async (request: AsStaff) => {
+        const list = (await (await request(`${r.thread}/responses`)).json()) as ThreadResponseList;
+        return Object.fromEntries(list.responses.map((each) => [each.id, each.isSaved]));
+      };
+      expect(await marks(member)).toEqual({ [response.id]: true, [other.id]: false });
+      expect(await marks(await as(r.author))).toEqual({ [response.id]: false, [other.id]: false });
+      const view = (await (await member(r.thread)).json()) as ThreadView;
+      expect(view.isSaved).toBe(false);
+    });
+
+    it('pages through both kinds, once each, past the first page', async () => {
+      const reader = await createStaffMember();
+      const channel = await insertChannel({
+        members: [{ staffId: reader.id, channelAdmin: true }],
+      });
+      const thread = await insertThread({ channelId: channel.id, authorId: reader.id });
+      const each = Array.from({ length: THREAD_PAGE_SIZE / 2 + 1 });
+      const threads = await Promise.all(
+        each.map(() => insertThread({ channelId: channel.id, authorId: reader.id })),
+      );
+      const responses = await Promise.all(
+        each.map(() =>
+          insertThreadResponse({
+            threadId: thread.id,
+            channelId: channel.id,
+            authorId: reader.id,
+          }),
+        ),
+      );
+      // Saved a second apart, alternating, so the page ends between the two kinds.
+      await asOwner(async (query) => {
+        for (const [table, column, ids, offset] of [
+          ['saved_thread', 'thread_id', threads, 0],
+          ['saved_thread_response', 'thread_response_id', responses, 1],
+        ] as const) {
+          await query(
+            `insert into ${table} (staff_id, channel_id, ${column}, saved_at)
+             select $1, $2, id, now() - (n * 2 + $4) * interval '1 second'
+               from unnest($3::uuid[]) with ordinality as saved (id, n)`,
+            [reader.id, channel.id, ids.map((row) => row.id), offset],
+          );
+        }
+      });
+      const request = await as(reader);
+      const first = await listSaved(request);
+      const second = await listSaved(request, first.nextCursor);
+      expect(first.items).toHaveLength(THREAD_PAGE_SIZE);
+      expect(second.nextCursor).toBeNull();
+      const expected = threads.flatMap((row, index) => [
+        ['thread', row.id],
+        ['response', responses[index]?.id],
+      ]);
+      expect([...idsOf(first), ...idsOf(second)]).toEqual(expected);
+      expect(await countSaved(request)).toBe(expected.length);
+    });
+
+    it('leaves everyone’s Saved list when it’s deleted, whoever Saved it', async () => {
+      const r = await room();
+      const response = await r.respond();
+      const [member, author] = await Promise.all([as(r.member), as(r.author)]);
+      await member(response.saved, { method: 'PUT' });
+      await author(response.saved, { method: 'PUT' });
+      const deleted = await author(`${r.thread}/responses/${response.id}`, { method: 'DELETE' });
+      expect(deleted.status).toBe(204);
+      for (const request of [member, author]) {
+        expect(await listSaved(request)).toEqual({ items: [], threads: [], nextCursor: null });
+        expect(await countSaved(request)).toBe(0);
+      }
+      const left = await asOwner((query) =>
+        query('select 1 from saved_thread_response where thread_response_id = $1', [response.id]),
+      );
+      expect(left.rowCount).toBe(0);
+    });
+
+    it('answers 404 for a deleted one, and for one in another Thread', async () => {
+      const r = await room();
+      const response = await r.respond();
+      const elsewhere = await (await room()).respond();
+      const member = await as(r.member);
+      const inThisThread = `${r.thread}/responses/${elsewhere.id}/saved`;
+      expect((await member(inThisThread, { method: 'PUT' })).status).toBe(404);
+      await (await as(r.author))(`${r.thread}/responses/${response.id}`, { method: 'DELETE' });
+      expect((await member(response.saved, { method: 'PUT' })).status).toBe(404);
+      expect((await member(response.saved, { method: 'DELETE' })).status).toBe(404);
+    });
+
+    it('goes with their access to a Private channel, unless its Thread is still shared', async () => {
+      const r = await room('private');
+      const response = await r.respond();
+      const member = await as(r.member);
+      const other = await insertThread({ channelId: r.channel.id, authorId: r.author.id });
+      const shared = await insertThreadResponse({
+        threadId: other.id,
+        channelId: r.channel.id,
+        authorId: r.author.id,
+      });
+      await insertThreadShare({ thread: other, staffId: r.member.id, sharedBy: r.author.id });
+      await member(response.saved, { method: 'PUT' });
+      const sharedSaved = `${r.base}/threads/${other.id}/responses/${shared.id}/saved`;
+      expect((await member(sharedSaved, { method: 'PUT' })).status).toBe(204);
+      expect((await member(`${r.base}/leave`, { method: 'POST' })).status).toBe(204);
+      expect(idsOf(await listSaved(member))).toEqual([['response', shared.id]]);
+      expect(await countSaved(member)).toBe(1);
+      // Unsharing ends it.
+      const author = await as(r.author);
+      const unshared = await author(`${r.base}/threads/${other.id}/share/${r.member.id}`, {
+        method: 'DELETE',
+      });
+      expect(unshared.status).toBe(204);
+      expect(idsOf(await listSaved(member))).toEqual([]);
     });
   });
 

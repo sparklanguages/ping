@@ -76,9 +76,9 @@ Some of these ask for your own password too: see [Your password, again](product.
 
 | Action | Who |
 | --- | --- |
-| Acknowledge (mark read, Save) ✱ | Anyone who can read the Thread |
+| Acknowledge (mark read, Save the Thread or one of its Thread Responses) ✱ | Anyone who can read the Thread |
 | Acknowledge by reacting or responding | Member, or anyone the Thread is shared with (see above) |
-| Remove a Thread from Saved ✱ | Its owner |
+| Remove a Thread or Thread Response from Saved ✱ | Its owner |
 | List the Threads shared with you | Anyone; their own only |
 | Sections ✱ | Their owner only |
 | Search | Anyone; results limited to what they can read |
@@ -112,6 +112,7 @@ Some ordinary requests must touch rows the acting Staff member can't. Those step
 - **`fan_out_pings`** creates or bumps other people's Pings for a new Thread, Thread Response, Mention or reaction. For a Thread Response, that includes everyone the Thread is shared with. In a Private channel, someone Mentioned who can't read the Thread gets none. For a reaction, that's only the author of what it's on and, for a Thread Response, whoever started the Thread.
 - **`ping_newly_shared`** creates or bumps the Pings of the people the acting Staff member added to a Thread in the same transaction, other than through a Mention.
 - **`clean_up_lost_access`** drops other people's Ping, Saved and Section rows when they leave or are removed from a Channel, when a Channel turns Private, or when a Private channel's Thread is unshared. It never deletes shares, and keeps the rows for Threads still shared with their owner (see [data-model.md](data-model.md#the-clean-up-routine)).
+- **`drop_deleted_thread_response_saves`** takes a Thread Response off everyone's Saved list, for whoever deleted it, in the transaction that did. `ping_app` can't see who else Saved it.
 - **`deactivate_staff_member`** runs the Deactivation clean-up, promotes a replacement sole Channel admin, archives Channels left with no active members and starts their System threads, including in Private channels the Admin can't see. For a Private channel it archives, it also returns who its Threads were shared with, so the app can tell them.
 - **`create_channel`** inserts a Channel and its first Channel admin together. It takes whether a Public channel is a Spark channel, and sets that only for an Admin: for anyone else it still creates the Channel, not as a Spark channel. The older form without it is still there, and never creates a Spark channel.
 - **`make_channel_private`** turns a Public channel Private for one of its Channel admins, stops it being a Spark channel, deletes every share in it, starts its System thread and Pings the Channel's other active members for it. Nothing makes a Channel Public.
@@ -150,7 +151,7 @@ Every one of Ping's tables has RLS enabled and forced, with an explicit policy. 
 | `attachment` while pending | Its uploader only. `ping_system` reads and deletes pending ones only (the pending-upload sweeper). |
 | `attachment` removal | Update `removed_at` and `removed_by` only: its uploader, the Channel's admins or a company Admin, in a Channel they can read, on an attached Attachment not yet removed. A restrictive policy records a removal only in the acting Staff member's name, and a trigger stops an attached Attachment moving to another post and a pending one being removed. |
 | `ping` | Read and delete: the owner's own rows in Channels they can read. Insert and update: none (only the fan-out function). |
-| `saved_thread` | Read, insert and delete: the owner's own rows in Channels they can read. Update: none. Clean-up of other people's rows runs through the clean-up function. |
+| `saved_thread`, `saved_thread_response` | Read, insert and delete: the owner's own rows in Channels they can read. Update: none. Clean-up of other people's rows runs through the clean-up function and, when a Thread Response is deleted, `drop_deleted_thread_response_saves`. |
 | `thread_share` | Read: every row in Channels they can read. Insert: in their own name, for an active Staff member who isn't in the Public channel. That's themself, or anyone when they're a member or the Thread is shared with them; a company Admin also in the transaction that edits a post there. Delete, in Channels they can read: their own, those they added, those on Threads they started, and all as Channel admin or company Admin. Update: none. Clean-up runs through the clean-up function ([ADR 0014](../adr/0014-shared-threads.md)). |
 | `section`, `section_channel` | Every command: the owner's own rows only. |
 | `staff_member` | Read: every signed-in Staff member. Insert and update: an Admin only. The policy checks the current Staff member's `role` through a helper function, because a `staff_member` policy that queried `staff_member` directly would recurse, like `channel_member`. Delete: an Admin, for an Invited person only. On their own row an Admin may only demote themself to Member, and only while another active Admin is left, so nobody promotes or Deactivates themself and Spark always keeps an Admin. `ping_app` may update only `role`, `deactivated_at` and `deactivated_by`. A trigger sets `admin_until` when an Admin becomes a Member. |
@@ -178,7 +179,7 @@ They call two helpers, `current_staff_private_shared_thread_ids()` and `current_
 | `reaction` | Read; insert their own; delete, within the restrictive policy that says whose |
 | `mention` | Read; insert and delete on their own posts |
 | `attachment` | Read; attach their own pending file to their own post; remove a file they uploaded |
-| `ping`, `saved_thread` | Their own rows for that Thread, with the same grants as above |
+| `ping`, `saved_thread`, `saved_thread_response` | Their own rows for that Thread and its Thread Responses, with the same grants as above |
 | `thread_share` | Read every row of that Thread; delete their own, those they added, and any on a Thread they started |
 
 `thread_share_insert_private` lets a member, or someone with a live share in the Thread, add another active Staff member who is outside the Channel, in their own name. It has no branch for adding yourself, and none for a company Admin. The restrictive `mention_insert_active_staff` accepts a Mention of any active Staff member, which gives no access.

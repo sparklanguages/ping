@@ -197,8 +197,8 @@ export function ThreadRow({
   );
 }
 
-/** Marks a Resolved thread's row in the Thread list. */
-function ResolvedBadge() {
+/** Marks a Resolved thread's row in the Thread list and the Saved view. */
+export function ResolvedBadge() {
   return (
     <Badge variant="tag">
       <CircleCheckIcon aria-hidden="true" />

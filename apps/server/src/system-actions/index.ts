@@ -22,6 +22,7 @@ export { archiveChannel, unarchiveChannel } from './archive-channel';
 export { cleanUpLostAccess } from './clean-up-lost-access';
 export { createChannel } from './create-channel';
 export { deactivateStaffMember } from './deactivate-staff-member';
+export { dropDeletedThreadResponseSaves } from './drop-deleted-thread-response-saves';
 export { fanOutPings } from './fan-out-pings';
 export { makeChannelPrivate } from './make-channel-private';
 export { pingNewlyShared } from './ping-newly-shared';

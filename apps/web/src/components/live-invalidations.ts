@@ -65,6 +65,8 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
         threadKeys.detail(event.channelId, event.threadId),
         threadKeys.list(event.channelId),
         sharedThreadKeys.list(),
+        // Saved shows a Thread Response's text, and a deleted one leaves it.
+        ...(event.kind === 'thread_response.changed' ? [savedKeys.all] : []),
       ];
     case 'ping.changed':
       return [
@@ -76,7 +78,8 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
     case 'section.changed':
       return [sectionKeys.mine()];
     case 'attention.changed':
-      // Saving Acknowledges a Ping, and Saved shows on Thread rows and the Thread.
+      // Saving Acknowledges a Ping, and Saved shows on Thread rows, the Thread and its Thread
+      // Responses.
       return [savedKeys.all, pingKeys.all, threadKeys.all, sharedThreadKeys.list()];
     case 'share.changed':
       // A Thread shared with them, or no longer: what they may do in it changes wherever it
