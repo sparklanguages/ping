@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { SEED, signIn, useOwnClientIp } from './support';
+import { expect, type Locator, test } from '@playwright/test';
+import { SEED, signIn, startThread, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
@@ -120,3 +120,47 @@ test('an unsent new Thread is kept as a draft, and cleared once started', async 
   await page.getByRole('button', { name: 'New Thread' }).click();
   await expect(dialog.getByLabel('Title')).toHaveValue('');
 });
+
+test('a long line of code wraps in the composer, keeping the dialog’s actions in reach', async ({
+  page,
+}) => {
+  const title = `Long code ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'jordi.puig@example.com');
+  await page.goto(`/channels/${SEED.frontDesk}`);
+  await page.getByRole('button', { name: 'New Thread' }).click();
+  const starting = page.getByRole('dialog', { name: 'New Thread' });
+  await starting.getByLabel('Title').fill(title);
+  await starting.getByRole('textbox', { name: 'Description' }).click();
+  await starting.getByRole('button', { name: 'Code block' }).click();
+  await page.keyboard.type('Explain step by step how to find our subscription. '.repeat(4));
+  await expectCodeToFit(starting);
+  await starting.getByRole('button', { name: 'Start Thread' }).click();
+
+  const panel = page.getByRole('region', { name: title });
+  await panel.getByRole('button', { name: 'Thread actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const editing = page.getByRole('dialog', { name: 'Edit Thread' });
+  await expectCodeToFit(editing);
+  await editing.getByRole('button', { name: 'Save' }).click();
+  await expect(editing).toBeHidden();
+});
+
+test('repeated spaces stay as typed once the Thread is posted', async ({ page }) => {
+  const title = `Spaces ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, 'jordi.puig@example.com');
+  const panel = await startThread(page, title, { description: 'Room 2    cold' });
+  // innerText is the text as shown, so collapsed spaces would be missing from it.
+  const posted = panel
+    .getByRole('article')
+    .first()
+    .getByText(/Room 2\s+cold/);
+  expect(await posted.innerText()).toBe('Room 2    cold');
+});
+
+/** The code block wraps instead of scrolling, and the form is no wider than its dialog. */
+async function expectCodeToFit(dialog: Locator): Promise<void> {
+  const code = dialog.getByRole('textbox', { name: 'Description' }).locator('pre');
+  await expect(code).toBeVisible();
+  expect(await code.evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBe(0);
+  expect(await dialog.evaluate((popup) => popup.scrollWidth - popup.clientWidth)).toBe(0);
+}

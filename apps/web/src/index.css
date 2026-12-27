@@ -1,10 +1,12 @@
 /* Ping's design tokens and base styles: the only global CSS besides the vendored
-   shadcn.css. Components style themselves with Tailwind utilities that read these tokens.
-   DESIGN.md explains each choice; ADR 0007 records the stack. Every text pair here meets
-   WCAG AA (4.5:1). */
+   shadcn.css and tiptap.css. Components style themselves with Tailwind utilities that
+   read these tokens. DESIGN.md explains each choice; ADR 0007 records the stack. Every
+   text pair here meets WCAG AA (4.5:1). */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./shadcn.css";
+/* In the base layer, so the utilities in prose.ts win over it. */
+@import "./tiptap.css" layer(base);
 
 @custom-variant dark (&:is(.dark *));
 
