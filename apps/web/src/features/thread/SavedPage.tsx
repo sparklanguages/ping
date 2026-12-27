@@ -8,7 +8,8 @@ import { ThreadRow } from './ThreadList';
 
 /**
  * The Saved view: the Threads and Thread Responses you Saved to come back to, together,
- * newest saved first. A Thread is the same row a Channel's feed shows, with the Channel name (screens.md › Pings and Saved views).
+ * newest saved first. A Thread is the same row a Channel's feed shows, with the Channel
+ * name (screens.md › Pings and Saved views).
  */
 export function SavedPage() {
   const saved = useSaved();

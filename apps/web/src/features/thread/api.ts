@@ -216,7 +216,7 @@ export function useAddToThread(
  * Stops the Thread being shared with someone, the viewer included. `onRemoved` runs before
  * the refetch that takes their row away. `hidesFrom` is the viewer in a Private channel, who
  * can't read the Thread once they remove themself: what's cached of it is dropped rather than
- * refetched into a 404, and their Pings and Saved Threads refetch without it.
+ * refetched into a 404, and their Pings and Saved list refetch without it.
  */
 export function useUnshare(
   channelId: string,

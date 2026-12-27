@@ -1,4 +1,5 @@
 import { BookmarkIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from '#/components/ui/button';
 import { cn } from '#/lib/utils';
 import { useSave } from './api';
@@ -14,56 +15,73 @@ export function SaveButton({
   thread: { id: string; channelId: string; title: string; isSaved: boolean };
   className?: string;
 }) {
-  const save = useSave();
   return (
-    <Button
-      variant="ghost"
+    <SaveToggle
+      target={{ channelId: thread.channelId, threadId: thread.id }}
+      isSaved={thread.isSaved}
+      label={`Save ${thread.title}`}
       size="sm"
-      className={cn(thread.isSaved && 'text-primary', className)}
-      aria-pressed={thread.isSaved}
-      aria-label={`Save ${thread.title}`}
-      title={thread.isSaved ? 'Saved. Click to remove it from Saved.' : 'Save for later'}
-      disabled={save.isPending}
-      onClick={() =>
-        save.mutate({ channelId: thread.channelId, threadId: thread.id, save: !thread.isSaved })
-      }
+      className={className}
     >
-      <BookmarkIcon aria-hidden="true" className={thread.isSaved ? 'fill-current' : undefined} />
       <span>{thread.isSaved ? 'Saved' : 'Save'}</span>
-    </Button>
+    </SaveToggle>
   );
 }
 
 /**
- * Save one Thread Response, or remove it, as SaveButton does its Thread. An icon beside the
- * Thread Response's ⋯ menu, filled once Saved.
+ * Save one Thread Response, or remove it, as SaveButton does its Thread. An icon alone, for
+ * beside the Thread Response's ⋯ menu, filled once Saved.
  */
 export function SaveThreadResponseButton({
-  channelId,
-  threadId,
-  threadResponseId,
+  response,
   isSaved,
   className,
 }: {
-  channelId: string;
-  threadId: string;
-  threadResponseId: string;
+  response: { id: string; channelId: string; threadId: string; authorName: string };
   isSaved: boolean;
   className?: string;
+}) {
+  const { id: threadResponseId, channelId, threadId, authorName } = response;
+  return (
+    <SaveToggle
+      target={{ channelId, threadId, threadResponseId }}
+      isSaved={isSaved}
+      label={`Save Thread Response by ${authorName}`}
+      size="icon-sm"
+      className={cn('shrink-0 max-md:size-10', className)}
+    />
+  );
+}
+
+function SaveToggle({
+  target,
+  isSaved,
+  label,
+  size,
+  className,
+  children,
+}: {
+  target: { channelId: string; threadId: string; threadResponseId?: string };
+  isSaved: boolean;
+  label: string;
+  size: 'sm' | 'icon-sm';
+  className?: string;
+  children?: ReactNode;
 }) {
   const save = useSave();
   return (
     <Button
       variant="ghost"
-      size="icon-sm"
-      className={cn('shrink-0', isSaved && 'text-primary', className)}
+      size={size}
+      className={cn(isSaved && 'text-primary', className)}
       aria-pressed={isSaved}
-      aria-label="Save Thread Response"
+      aria-label={label}
       title={isSaved ? 'Saved. Click to remove it from Saved.' : 'Save for later'}
       disabled={save.isPending}
-      onClick={() => save.mutate({ channelId, threadId, threadResponseId, save: !isSaved })}
+      onClick={() => save.mutate({ ...target, save: !isSaved })}
     >
       <BookmarkIcon aria-hidden="true" className={isSaved ? 'fill-current' : undefined} />
+      {children}
     </Button>
   );
 }

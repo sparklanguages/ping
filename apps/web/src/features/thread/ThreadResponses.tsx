@@ -150,9 +150,12 @@ function ThreadResponseItem({
         {mode === 'reading' ? (
           <div className="ml-auto flex items-center">
             <SaveThreadResponseButton
-              channelId={channelId}
-              threadId={response.threadId}
-              threadResponseId={response.id}
+              response={{
+                id: response.id,
+                channelId,
+                threadId: response.threadId,
+                authorName: response.author.name,
+              }}
               isSaved={response.isSaved}
             />
             <ContentMenu label="Thread Response actions">

@@ -13,7 +13,7 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
     case 'channel.created':
       return [channelKeys.mine(), channelKeys.browse()];
     case 'channel.changed':
-      // Includes losing access, which drops the Channel's Pings and Saved Threads. Joining,
+      // Includes losing access, which drops the Channel's Pings and Saved items. Joining,
       // leaving and archiving change what the viewer may do on its Threads (react, respond,
       // edit), and which of them count as Shared Threads.
       return [
@@ -31,7 +31,7 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
       ];
     case 'membership.changed':
       // Left or removed: the Channel may now be hidden, wherever it shows. Leaving a Private
-      // channel drops their Saved Threads in it.
+      // channel drops what they Saved in it.
       return [channelKeys.all, threadKeys.all, pingKeys.all, savedKeys.all, sharedThreadKeys.all];
     case 'channel.made_private':
       // Non-members lose it everywhere at once: the sidebar, Browse, its feed, Pings, Saved,

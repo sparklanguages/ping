@@ -3,7 +3,7 @@ import { SEED, signIn, useOwnClientIp } from './support';
 
 useOwnClientIp();
 
-test('the logo returns to Home, which counts Pings and Saved Threads on a laptop', async ({
+test('the logo returns to Home, which counts Pings and what’s Saved on a laptop', async ({
   page,
 }) => {
   await signIn(page, 'laura.gomez@example.com');

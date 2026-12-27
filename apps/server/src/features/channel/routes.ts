@@ -128,7 +128,7 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
       // one who isn't Channel admin changes nothing else. That change goes in the audit log,
       // starts no System thread and Pings nobody.
       // Turning a Public channel Private also starts its System thread and, in the same
-      // transaction, drops every non-member's Pings and Saved Threads. Nobody makes a
+      // transaction, drops every non-member's Pings and what they Saved there. Nobody makes a
       // Private channel Public.
       .patch(
         '/:channelId',

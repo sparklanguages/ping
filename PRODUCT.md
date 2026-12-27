@@ -27,7 +27,7 @@ Ping replaces TECS Obs as Spark's internal tool for communication and work track
 
 ## Positioning
 
-Ping is built only for Spark's staff, around one rule of attention: one Ping per Thread, with a count of new activity, that stays until the Staff member Acknowledges it by marking it read, reacting, Saving it or sending a Thread Response. Viewing a Ping does not clear it. That makes Ping a work tracker as well as a chat, unlike a general chat app.
+Ping is built only for Spark's staff, around one rule of attention: one Ping per Thread, with a count of new activity, that stays until the Staff member Acknowledges it by marking it read, reacting, Saving it or one of its Thread Responses, or sending a Thread Response. Viewing a Ping does not clear it. That makes Ping a work tracker as well as a chat, unlike a general chat app.
 
 ## Operating Context
 

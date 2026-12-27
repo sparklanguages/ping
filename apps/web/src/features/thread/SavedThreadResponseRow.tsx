@@ -47,9 +47,12 @@ export function SavedThreadResponseRow({ response }: { response: SavedThreadResp
           </span>
         </div>
         <SaveThreadResponseButton
-          channelId={thread.channelId}
-          threadId={thread.id}
-          threadResponseId={response.id}
+          response={{
+            id: response.id,
+            channelId: thread.channelId,
+            threadId: thread.id,
+            authorName: response.author.name,
+          }}
           isSaved
           className="relative z-10 md:mr-2"
         />
