@@ -37,8 +37,11 @@ export function SavedThreadResponseRow({ response }: { response: SavedThreadResp
             Thread Response in <ThreadNumber number={thread.number} />
             <span className="font-semibold">{thread.title}</span>
           </span>
-          <span aria-hidden="true">·</span>
-          <span className="flex min-w-0 items-center gap-1 font-semibold">
+          {/* On a phone the Channel name takes a line of its own, as in the Pings view. */}
+          <span aria-hidden="true" className="max-md:hidden">
+            ·
+          </span>
+          <span className="flex min-w-0 items-center gap-1 font-semibold max-md:w-full">
             <HashIcon aria-hidden="true" className="size-3 shrink-0" />
             <span className="truncate">{thread.channelName}</span>
           </span>
@@ -48,7 +51,7 @@ export function SavedThreadResponseRow({ response }: { response: SavedThreadResp
           threadId={thread.id}
           threadResponseId={response.id}
           isSaved
-          className="relative z-10"
+          className="relative z-10 md:mr-2"
         />
       </div>
     </div>

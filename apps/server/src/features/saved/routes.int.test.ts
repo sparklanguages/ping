@@ -232,6 +232,17 @@ describe('Saved', () => {
       expect(page.threads).toEqual([]);
     });
 
+    it('marks a long one’s preview as cut short', async () => {
+      const r = await room();
+      const response = await r.respond('word '.repeat(100).trim());
+      const member = await as(r.member);
+      await member(response.saved, { method: 'PUT' });
+      const [item] = (await listSaved(member)).items ?? [];
+      const preview = item?.kind === 'thread_response' ? item.response.preview : '';
+      expect(preview).toMatch(/^word word .*…$/);
+      expect(preview).toHaveLength(401);
+    });
+
     it('lists Threads and Thread Responses together, newest saved first', async () => {
       const r = await room();
       const first = await r.respond('One');
