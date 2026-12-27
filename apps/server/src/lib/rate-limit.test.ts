@@ -34,6 +34,13 @@ describe('rateLimit', () => {
     expect((await app.request('/try', from('10.0.0.2'))).status).toBe(200);
   });
 
+  it('counts one IPv6 /64 as one client', async () => {
+    const app = appWith({ max: 1, windowMs: 60_000 }, () => 0);
+    expect((await app.request('/try', from('2001:db8:1:2::1'))).status).toBe(200);
+    expect((await app.request('/try', from('2001:db8:1:2:aaaa::9'))).status).toBe(429);
+    expect((await app.request('/try', from('2001:db8:1:3::1'))).status).toBe(200);
+  });
+
   it('starts again once the window has passed', async () => {
     let time = 0;
     const app = appWith({ max: 1, windowMs: 60_000 }, () => time);

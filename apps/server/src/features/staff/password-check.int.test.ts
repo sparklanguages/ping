@@ -209,6 +209,7 @@ describe('asking for your password again', () => {
     const rosa = await signedIn();
     for (let i = 0; i < 5; i++) await tryPassword(rosa, 'wrong');
     await send(undefined, '/api/auth/request-password-reset', { email: rosa.staff.email });
+    await testApp.settled();
     const newPassword = 'a-new-password-for-ping';
     const reset = await send(undefined, '/api/auth/reset-password', {
       token: resetTokenFor(testApp.mailbox, rosa.staff.email),

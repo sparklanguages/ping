@@ -100,6 +100,31 @@ describe('live hub', () => {
     expect(client.frames).toEqual([]);
   });
 
+  it('closes and drops a client whose session has ended', async () => {
+    const hub = createLiveHub({ bootId: 'boot1' });
+    const client = recordingClient(async () => 'signed-out');
+    hub.connect(client);
+    hub.publish(created(CHANNEL_A));
+    await settle();
+    expect(client.closed).toBe(true);
+    expect(client.frames).toEqual([]);
+  });
+
+  it('closes a session’s clients at once when told it ended, and no others', async () => {
+    const hub = createLiveHub({ bootId: 'boot1' });
+    const [first, second, other] = [recordingClient(), recordingClient(), recordingClient()];
+    hub.connect(Object.assign(first, { sessionId: 'session-1' }));
+    hub.connect(Object.assign(second, { sessionId: 'session-1' }));
+    hub.connect(Object.assign(other, { sessionId: 'session-2' }));
+    // Queued before the session ended, but not sent yet.
+    hub.publish(created(CHANNEL_A));
+    hub.endSession('session-1');
+    await settle();
+    expect([first.closed, second.closed, other.closed]).toEqual([true, true, false]);
+    expect(first.frames).toEqual([]);
+    expect(eventsOf(other.frames)).toEqual([created(CHANNEL_A)]);
+  });
+
   it('sends nothing after a client disconnects', async () => {
     const hub = createLiveHub({ bootId: 'boot1' });
     const client = recordingClient();
@@ -275,6 +300,7 @@ describe('live hub', () => {
       const { hub, lines } = logging();
       const leaving = hub.connect(labelled('staff 1'));
       const disconnectGone = hub.connect(labelled('staff 2', async () => 'gone'));
+      hub.connect(labelled('staff 4', async () => 'signed-out'));
       const disconnectFailing = hub.connect(
         labelled('staff 3', async () => {
           throw new Error('database unreachable');
@@ -289,7 +315,8 @@ describe('live hub', () => {
       disconnectFailing();
       leaving();
       expect(lines).toEqual([
-        'Live stream closed for staff 2 (Deactivated), 2 open',
+        'Live stream closed for staff 2 (Deactivated), 3 open',
+        'Live stream closed for staff 4 (signed out), 2 open',
         'Live stream closed for staff 3 (a check or write failed), 1 open',
         'Live stream closed for staff 1 (the browser left), 0 open',
       ]);

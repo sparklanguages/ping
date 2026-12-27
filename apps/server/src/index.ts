@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { getRequestListener } from '@hono/node-server';
 import { isPasswordCompromised } from 'better-auth/plugins';
@@ -7,6 +8,7 @@ import { createApp } from './app';
 import { createAuth } from './auth';
 import { loadEnvLocal, readConfig } from './config';
 import { createDatabase } from './db';
+import { createBackgroundWork } from './lib/background-work';
 import { createMailerFromConfig } from './lib/email';
 import { createHeartbeat } from './lib/monitoring/heartbeat';
 import { createNeonReader } from './lib/monitoring/neon';
@@ -27,6 +29,7 @@ const database = createDatabase(config.databaseUrl);
 const systemActions = createSystemActions(config.systemDatabaseUrl);
 const mailer = createMailerFromConfig(config.email);
 const storage = config.storage && createStorage(config.storage);
+const background = createBackgroundWork();
 const auth = createAuth(database, config.auth, {
   mailer,
   appUrl: config.auth.baseUrl,
@@ -34,6 +37,7 @@ const auth = createAuth(database, config.auth, {
   // Sentry is a no-op until initSentry has a DSN.
   reportError: (error) =>
     captureError(error, { method: 'POST', path: '/api/auth/request-password-reset' }),
+  background,
 });
 
 const app = createApp({
@@ -88,14 +92,20 @@ server.listen(port, () => {
   console.log(`Ping server listening on http://localhost:${port}`);
 });
 
+/**
+ * How long a shutdown waits for reset emails on their way out. Fly kills the Machine 5
+ * seconds after its signal, and closing the database and Sentry need some of that.
+ */
+const BACKGROUND_WORK_MS = 2500;
+
 // Fly stops a Machine with SIGINT (then SIGKILL), and Docker with SIGTERM. Node as PID 1
 // ignores both unless handled.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     server.close();
     sweepers.stop();
-    void Promise.allSettled([database.close(), systemActions.close(), flushSentry()]).then(() =>
-      process.exit(0),
-    );
+    void Promise.race([background.settled(), setTimeout(BACKGROUND_WORK_MS)])
+      .then(() => Promise.allSettled([database.close(), systemActions.close(), flushSentry()]))
+      .then(() => process.exit(0));
   });
 }

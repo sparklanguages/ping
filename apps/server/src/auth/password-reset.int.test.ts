@@ -25,7 +25,14 @@ afterAll(async () => {
   await testApp.close();
 });
 
-function requestReset(email: string, on: TestApp = testApp) {
+/** Asks for a reset link, and waits for its email, which goes out after the answer. */
+async function requestReset(email: string, on: TestApp = testApp) {
+  const res = await askForReset(email, on);
+  await on.settled();
+  return res;
+}
+
+function askForReset(email: string, on: TestApp) {
   return on.app.request('/api/auth/request-password-reset', {
     method: 'POST',
     headers: jsonHeaders(),
@@ -106,6 +113,25 @@ describe('asking for a reset link', () => {
       expect(await res.json()).toEqual(known);
       expect(emailsTo(email)).toEqual([]);
     }
+  });
+
+  it('answers before the email has gone', async () => {
+    const member = await createStaffMember();
+    let release = () => {};
+    testApp.mailbox.blocked = new Promise((resolve) => {
+      release = resolve;
+    });
+    try {
+      const known = await answerTo(await askForReset(member.email, testApp));
+      expect(emailsTo(member.email)).toEqual([]);
+      const nobody = `nobody-${randomUUID()}@example.test`;
+      expect(await answerTo(await askForReset(nobody, testApp))).toEqual(known);
+    } finally {
+      testApp.mailbox.blocked = undefined;
+      release();
+    }
+    await testApp.settled();
+    expect(emailsTo(member.email)).toHaveLength(1);
   });
 
   it('sends at most 3 links per email per hour, with the same answer after that', async () => {

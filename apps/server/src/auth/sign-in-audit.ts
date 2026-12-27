@@ -17,11 +17,15 @@ import {
   insertAuditEvent,
 } from './queries';
 import { recordSignInFailure, signInFailureReason } from './sign-in-failure';
+import { clearSignInTries, type SignInTries, settleTry } from './sign-in-tries';
 
 const AUDITED_PATHS = new Set(['/sign-in/email', '/two-factor/verify-otp']);
 
+/** Better Auth's codes for a password or One-time password that was checked and was wrong. */
+const WRONG_CODES = new Set(['INVALID_EMAIL_OR_PASSWORD', 'INVALID_CODE']);
+
 /** Whose reset a /reset-password request is, read by the before hook while the token exists. */
-const resetStaffIds = new WeakMap<object, string>();
+const resetStaff = new WeakMap<object, { id: string; email: string }>();
 
 /**
  * Whose sign-in challenge a /two-factor/verify-otp request checks, read by the before hook:
@@ -34,8 +38,10 @@ export function signInAuditPlugin(options: {
   database: Database;
   /** Whether One-time passwords are on: a session from the password alone is then a trusted device. */
   signInCodes: boolean;
+  /** The tries its hooks settle, and clear when a password is reset. */
+  tries: SignInTries;
 }) {
-  const { database } = options;
+  const { database, tries } = options;
 
   async function recordSuccess(staffId: string, ip: string | null, trustedDevice: boolean) {
     await database.withStaffTx(staffId, (tx) =>
@@ -61,7 +67,8 @@ export function signInAuditPlugin(options: {
             const found = await ctx.context.internalAdapter.findVerificationValue(
               `reset-password:${token}`,
             );
-            if (found) resetStaffIds.set(ctx.context, found.value);
+            const user = found && (await ctx.context.internalAdapter.findUserById(found.value));
+            if (user) resetStaff.set(ctx.context, { id: user.id, email: user.email });
           }),
         },
         {
@@ -83,10 +90,13 @@ export function signInAuditPlugin(options: {
             const returned = ctx.context.returned;
             const failed = isAPIError(returned);
             const code = failed ? refusalCode(returned.body) : undefined;
+            settleTry(ctx.context, code !== undefined && WRONG_CODES.has(code));
 
             // An audit insert that fails makes the sign-in fail loudly too, even though the
             // session row exists: a sign-in with no audit record is worse than a retry.
             if (newSession && !failed) {
+              // The lockout counts wrong One-time passwords in a row, so a right one ends it.
+              if (ctx.path === '/two-factor/verify-otp') tries.guesses.clear(newSession.user.id);
               // A session straight from the password means a trusted device, when One-time
               // passwords are on.
               const trusted = ctx.path === '/sign-in/email' && options.signInCodes;
@@ -123,18 +133,19 @@ export function signInAuditPlugin(options: {
           matcher: (ctx) => ctx.path === '/reset-password',
           handler: createAuthMiddleware(async (ctx) => {
             if (isAPIError(ctx.context.returned)) return;
-            const staffId = resetStaffIds.get(ctx.context);
-            if (!staffId) return;
+            const staff = resetStaff.get(ctx.context);
+            if (!staff) return;
             // Better Auth has saved the password and used the link up by now, so a passing
             // database error is retried here: the person can't send the request again.
             await withRetries(() =>
               database.authDb.transaction(async (tx) => {
-                await deleteTrustedDevices(tx, staffId);
-                await cancelLinksAndSignIns(tx, staffId);
+                await deleteTrustedDevices(tx, staff.id);
+                await cancelLinksAndSignIns(tx, staff.id);
               }),
             );
             // They know this password, so wrong tries at the old one no longer count.
-            passwordTries.clear(staffId);
+            passwordTries.clear(staff.id);
+            clearSignInTries(tries, staff);
           }),
         },
       ],

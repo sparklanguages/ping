@@ -7,6 +7,7 @@ import { type Auth, type AuthEmailServices, createAuth } from '../auth';
 import { LOCAL_EMAIL_FROM, LOCAL_STORAGE, type PingEnvironment } from '../config';
 import { createDatabase, type Database } from '../db';
 import { testUrls } from '../db/test-support';
+import { createBackgroundWork } from '../lib/background-work';
 import { createMailer, type Mailer, type OutgoingMail } from '../lib/email';
 import { createStorage, type Storage } from '../lib/storage/storage';
 import { createSystemActions, type SystemActions } from '../system-actions';
@@ -20,10 +21,15 @@ export const UNCHECKABLE_PASSWORD = 'password1234-unreachable';
 
 /**
  * Every email the app sent, through the real mailer and a fake transport. Nothing in tests
- * sends real mail. Set `failing` to make the next sends fail as SMTP would, or `failingTo`
- * to make only the sends to one address fail.
+ * sends real mail. Set `failing` to make the next sends fail as SMTP would, `failingTo` to
+ * make only the sends to one address fail, or `blocked` to make them wait for a promise.
  */
-export type Mailbox = { sent: OutgoingMail[]; failing: boolean; failingTo?: string };
+export type Mailbox = {
+  sent: OutgoingMail[];
+  failing: boolean;
+  failingTo?: string;
+  blocked?: Promise<void>;
+};
 
 export type TestApp = {
   app: ReturnType<typeof createApp>;
@@ -33,6 +39,8 @@ export type TestApp = {
   mailbox: Mailbox;
   /** Every error the app reported to Sentry. */
   reported: unknown[];
+  /** Resolves once the work the app does after answering (a reset email) is done. */
+  settled(): Promise<void>;
   close(): Promise<void>;
 };
 
@@ -50,6 +58,7 @@ export function fakeMailer(
     log: () => undefined,
     transport: {
       async send(mail) {
+        await mailbox.blocked;
         if (mailbox.failing || mailbox.failingTo === mail.to)
           throw new Error(`550 mailbox unavailable: ${mail.to}`);
         mailbox.sent.push(mail);
@@ -78,6 +87,7 @@ export function createTestApp(
   const mailbox: Mailbox = { sent: [], failing: false };
   const reported: unknown[] = [];
   const mailer = fakeMailer(mailbox, options.mail);
+  const background = createBackgroundWork();
   const auth = createAuth(
     database,
     {
@@ -91,6 +101,7 @@ export function createTestApp(
       appUrl: TEST_ORIGIN,
       isPasswordCompromised: fakeIsPasswordCompromised,
       reportError: (error) => reported.push(error),
+      background,
     },
   );
   return {
@@ -112,7 +123,9 @@ export function createTestApp(
     systemActions,
     mailbox,
     reported,
+    settled: background.settled,
     close: async () => {
+      await background.settled();
       await Promise.all([database.close(), systemActions.close()]);
     },
   };
@@ -135,6 +148,7 @@ export function offlineAuthEmailServices(): AuthEmailServices {
     appUrl: TEST_ORIGIN,
     isPasswordCompromised: async () => false,
     reportError: () => undefined,
+    background: createBackgroundWork(),
   };
 }
 

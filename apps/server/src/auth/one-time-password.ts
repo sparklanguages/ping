@@ -28,6 +28,7 @@ import {
   takeOneTimePasswordSend,
 } from './queries';
 import { recordSignInFailure } from './sign-in-failure';
+import { type SignInTries, takeTry } from './sign-in-tries';
 
 /** The plugin's challenge cookie, before Better Auth adds its prefix. */
 const CHALLENGE_COOKIE = 'two_factor';
@@ -53,10 +54,14 @@ export const UNUSED_TWO_FACTOR_PATHS = [
   '/two-factor/verify-backup-code',
 ];
 
+/** The most One-time passwords one Staff member is sent, over all their sign-ins. */
+const SENDS_PER_STAFF_MEMBER = { maxPerHour: 10, maxPerDay: 20 };
+
 /**
  * Per-IP limits on the One-time password routes, in Better Auth's database-backed limiter, so
- * a restart doesn't reset them. They only cap abuse from one address: the per-challenge
- * limits (3 sends, 5 guesses each) and the account lockout already bound each Staff member.
+ * a restart doesn't reset them. They only cap abuse from one address. Each Staff member has
+ * limits of their own, whatever the address: SENDS_PER_STAFF_MEMBER for sends, and for wrong
+ * guesses the plugin's account lockout and Ping's count of guesses (./sign-in-tries.ts).
  * Everyone on a school's network shares one public IP, so the caps leave room for a whole
  * office signing in at 9:00: 30 Staff members with a resend each, and a few typos.
  */
@@ -85,7 +90,9 @@ export function oneTimePasswordPlugin(
           );
         } catch (error) {
           const challenge = ctx ? await challengeId(ctx) : null;
-          if (challenge) await giveBackOneTimePasswordSend(database.authDb, challenge);
+          if (challenge) {
+            await giveBackOneTimePasswordSend(database.authDb, { challenge, staffId: user.id });
+          }
           throw error;
         }
       },
@@ -102,6 +109,13 @@ function sendRefused(result: Exclude<OneTimePasswordSend, { allowed: true }>): A
       retryAfterSeconds: result.retryAfterSeconds,
     });
   }
+  if (result.reason === 'staff-limit') {
+    return new APIError('TOO_MANY_REQUESTS', {
+      code: 'ONE_TIME_PASSWORD_STAFF_LIMIT',
+      message:
+        'We’ve sent you too many one-time passwords. Try again later, or reset your password to sign in now.',
+    });
+  }
   return new APIError('TOO_MANY_REQUESTS', {
     code: 'ONE_TIME_PASSWORD_SEND_LIMIT',
     message: 'No more one-time passwords for this sign-in. Sign in again to get a new one.',
@@ -116,6 +130,14 @@ function noChallenge(): APIError {
   });
 }
 
+/** The plugin's own answer for a locked account. */
+function accountLocked(): APIError {
+  return new APIError('TOO_MANY_REQUESTS', {
+    code: 'ACCOUNT_TEMPORARILY_LOCKED',
+    message: 'Too many failed verification attempts. Please try again later.',
+  });
+}
+
 /**
  * Better Auth's before hook for /two-factor/send-otp and /two-factor/verify-otp, when
  * One-time passwords are on.
@@ -126,9 +148,11 @@ function noChallenge(): APIError {
  * names the Staff member when the challenge timed out but is still stored. A send must
  * also come at least
  * ONE_TIME_PASSWORD_SEND_GAP_SECONDS after the last one for that challenge, and there are at
- * most ONE_TIME_PASSWORDS_PER_SIGN_IN.
+ * most ONE_TIME_PASSWORDS_PER_SIGN_IN, and SENDS_PER_STAFF_MEMBER over all their sign-ins. A
+ * check takes one of the Staff member's guesses, which the sign-in audit settles; with none
+ * left it's refused as a locked account is, and audited here with reason `locked`.
  */
-export function oneTimePasswordBeforeHook(database: Database) {
+export function oneTimePasswordBeforeHook(database: Database, tries: SignInTries) {
   return createAuthMiddleware(async (ctx) => {
     if (ctx.path !== '/two-factor/send-otp' && ctx.path !== '/two-factor/verify-otp') return;
     const challenge = await challengeId(ctx);
@@ -145,12 +169,23 @@ export function oneTimePasswordBeforeHook(database: Database) {
       }
       throw noChallenge();
     }
-    if (ctx.path !== '/two-factor/send-otp') return;
+    const staffId = found.value;
+    if (ctx.path === '/two-factor/verify-otp') {
+      if (takeTry(ctx.context, tries.guesses, staffId)) return;
+      await recordSignInFailure(database, {
+        staffId,
+        ip: clientIp(ctx.request?.headers ?? ctx.headers),
+        reason: 'locked',
+      });
+      throw accountLocked();
+    }
     const result = await takeOneTimePasswordSend(database.authDb, {
       challenge,
+      staffId,
       expiresAt: found.expiresAt,
       max: ONE_TIME_PASSWORDS_PER_SIGN_IN,
       gapMs: ONE_TIME_PASSWORD_SEND_GAP_SECONDS * 1000,
+      ...SENDS_PER_STAFF_MEMBER,
       now: Date.now(),
     });
     if (!result.allowed) throw sendRefused(result);
