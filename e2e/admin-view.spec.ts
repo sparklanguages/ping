@@ -95,10 +95,16 @@ test('a Thread shared with an Admin opens as their own, and the rest of its Priv
   await expect(await startThread(laura, otherTitle, { channelId })).toBeVisible();
   const otherUrl = laura.url();
 
-  // The Thread shared with her: she takes part, with no banner.
+  // Her Ping for the shared Thread adds no Mark read to the Channel, which is read-only.
   await signIn(page, 'marta.ruiz@example.com');
-  await page.goto(threadUrl);
   const banner = page.getByRole('region', { name: 'Admin view' });
+  await page.goto(channelUrl);
+  await expect(banner).toBeVisible();
+  await expect(page.getByText(/\d+ new$/)).toBeVisible();
+  await expect(page.getByRole('button', { name: `Mark ${sharedTitle} read` })).toHaveCount(0);
+
+  // The shared Thread itself: she takes part, with no banner.
+  await page.goto(threadUrl);
   await sendThreadResponse(page, page.getByRole('region', { name: sharedTitle }), 'Agreed.');
   await expect(banner).toHaveCount(0);
 
