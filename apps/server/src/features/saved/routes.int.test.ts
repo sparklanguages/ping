@@ -323,6 +323,15 @@ describe('Saved', () => {
       ]);
       expect([...idsOf(first), ...idsOf(second)]).toEqual(expected);
       expect(await countSaved(request)).toBe(expected.length);
+      // The page's last item is deleted before Load more, which still carries on after it.
+      const last = responses[THREAD_PAGE_SIZE / 2 - 1];
+      const lastPath = `/api/channels/${channel.id}/threads/${thread.id}/responses/${last?.id}`;
+      expect(idsOf(first).at(-1)).toEqual(['response', last?.id]);
+      expect((await request(lastPath, { method: 'DELETE' })).status).toBe(204);
+      expect(idsOf(await listSaved(request, first.nextCursor))).toEqual(idsOf(second));
+      // A tab opened before the cursor carried its place sends only an ID.
+      const [firstThread] = threads;
+      expect(idsOf(await listSaved(request, firstThread?.id))[0]).toEqual(expected[1]);
     });
 
     it('leaves everyone’s Saved list when it’s deleted, whoever Saved it', async () => {

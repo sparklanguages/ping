@@ -119,6 +119,7 @@ export {
 } from './rich-text';
 export {
   listSavedQuery,
+  type SavedCursor,
   type SavedItem,
   type SavedPage,
   type SavedSummary,

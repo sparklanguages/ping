@@ -3,10 +3,25 @@
 import { z } from 'zod';
 import type { ThreadAuthor, ThreadRow } from './thread';
 
-/** GET /api/saved. `after` is the last item of the page before, for Load more. */
-export const listSavedQuery = z.object({
-  after: z.uuid({ error: 'That isn’t a Thread or Thread Response.' }).optional(),
-});
+/** A Thread or Thread Response ID, then maybe a time within what Postgres can read back. */
+const CURSOR = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(_[0-9]{1,17})?$/i;
+
+/**
+ * Where the page before ended: its last item's ID, and when it was saved, in microseconds, so
+ * the next page is right even when that item has since left the list. A tab opened before the
+ * time was added sends the ID alone.
+ */
+const savedCursor = z
+  .string()
+  .regex(CURSOR, 'That isn’t a Thread or Thread Response.')
+  .transform((cursor) => {
+    const [id = '', savedAtMicros] = cursor.split('_');
+    return { id, savedAtMicros };
+  });
+
+/** GET /api/saved. `after` is the `nextCursor` of the page before, for Load more. */
+export const listSavedQuery = z.object({ after: savedCursor.optional() });
+export type SavedCursor = z.infer<typeof savedCursor>;
 
 /** A Thread row in the Saved view: the same row as a Channel's feed, with the Channel's name. */
 export type SavedThreadRow = ThreadRow & { channelName: string };

@@ -2,6 +2,7 @@
 // row-level security applies to every one: the actor reads and writes only their own Saved
 // Threads and Thread Responses, where they can still read them.
 import {
+  type SavedCursor,
   type SavedItem,
   type SavedPage,
   type SavedSummary,
@@ -152,17 +153,25 @@ const ownSavedSql = (actorId: string) => sql`(
 
 /**
  * A page of the actor's Saved list, Threads and Thread Responses together, by when each was
- * saved, newest first (ties by ID). `after` is the last item of the page before.
+ * saved, newest first (ties by ID). `after` is where the page before ended.
  */
-export async function listSaved(ctx: ActorTx, after: string | undefined): Promise<SavedPage> {
-  const { rows } = await ctx.tx.execute<{ id: string; threadId: string; isResponse: boolean }>(sql`
+export async function listSaved(ctx: ActorTx, after: SavedCursor | undefined): Promise<SavedPage> {
+  const { rows } = await ctx.tx.execute<{
+    id: string;
+    threadId: string;
+    isResponse: boolean;
+    savedAtMicros: string;
+  }>(sql`
     with saved as ${ownSavedSql(ctx.actor.staffId)}
-    select id, thread_id as "threadId", is_response as "isResponse"
+    select id, thread_id as "threadId", is_response as "isResponse",
+           -- Read as text, so it loses no precision on its way into the cursor.
+           (extract(epoch from saved_at) * 1000000)::bigint::text as "savedAtMicros"
       from saved
-     ${after ? sql`where (saved_at, id) < (select saved_at, id from saved where id = ${after}::uuid)` : sql``}
+     ${after ? sql`where (saved_at, id) < ${placeSql(after)}` : sql``}
      order by saved_at desc, id desc
      limit ${THREAD_PAGE_SIZE + 1}`);
   const page = rows.slice(0, THREAD_PAGE_SIZE);
+  const last = rows.length > THREAD_PAGE_SIZE ? page.at(-1) : undefined;
   const threads = await findThreadRows(ctx, [...new Set(page.map((row) => row.threadId))]);
   const responses = await findResponseRows(
     ctx,
@@ -189,9 +198,18 @@ export async function listSaved(ctx: ActorTx, after: string | undefined): Promis
   return {
     items,
     threads: items.flatMap((item) => (item.kind === 'thread' ? [item.thread] : [])),
-    nextCursor: rows.length > THREAD_PAGE_SIZE ? (page.at(-1)?.id ?? null) : null,
+    nextCursor: last ? `${last.id}_${last.savedAtMicros}` : null,
   };
 }
+
+/**
+ * The place a cursor names, as a row to compare with. Without a time, it's read from the item
+ * itself, if it's still Saved.
+ */
+const placeSql = ({ id, savedAtMicros }: SavedCursor) =>
+  savedAtMicros
+    ? sql`('epoch'::timestamptz + ${savedAtMicros}::bigint * interval '1 microsecond', ${id}::uuid)`
+    : sql`(select saved_at, id from saved where id = ${id}::uuid)`;
 
 /** Thread rows by ID, as a Channel's feed shows them, with the Channel's name. */
 async function findThreadRows(
