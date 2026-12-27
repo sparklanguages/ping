@@ -56,13 +56,13 @@ test('an Admin finds a Private channel, reads it, and makes themself its Channel
   await page.goto(threadUrl);
   const panel = page.getByRole('region', { name: title });
   await expect(panel).toBeVisible();
-  await expect(banner).toHaveCount(1);
-  await expect(banner).toBeVisible();
+  // On a phone the Channel stays behind the Thread, so the last banner is the one on screen.
+  await expect(banner.last()).toBeVisible();
   await expect(panel.getByRole('textbox')).toHaveCount(0);
   await expect(panel.getByRole('button', { name: /^(React|Save|Resolve|Share)/ })).toHaveCount(0);
 
   // Stepping in makes it an ordinary Channel of theirs, with the Thread still open.
-  await banner.getByRole('button', { name: 'Make me Channel admin' }).click();
+  await banner.last().getByRole('button', { name: 'Make me Channel admin' }).click();
   await expect(banner).toHaveCount(0);
   await sendThreadResponse(page, panel, 'Joining to help.');
   await page.goto(channelUrl);
@@ -109,6 +109,6 @@ test('a Thread shared with an Admin opens as their own, and the rest of its Priv
   await page.goto(otherUrl);
   const other = page.getByRole('region', { name: otherTitle });
   await expect(other).toBeVisible();
-  await expect(banner).toBeVisible();
+  await expect(banner.last()).toBeVisible();
   await expect(other.getByRole('textbox')).toHaveCount(0);
 });
