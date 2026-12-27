@@ -51,19 +51,33 @@ export function clearSignInTries(tries: SignInTries, staff: { id: string; email:
 }
 
 /** The try each request holds while its password or One-time password is checked. */
-const held = new WeakMap<object, () => void>();
+const held = new WeakMap<Request, () => void>();
 
-/** Takes a try for the request with this Better Auth context. False when none is left. */
-export function takeTry(context: object, tries: Tries, key: string): boolean {
+/** Takes a try for a request. False when none is left. */
+export function takeTry(request: Request, tries: Tries, key: string): boolean {
   const giveBack = tries.take(key);
-  if (giveBack) held.set(context, giveBack);
+  if (giveBack) held.set(request, giveBack);
   return giveBack !== undefined;
 }
 
 /** Keeps the request's try when the answer was `wrong`, and gives it back otherwise. */
-export function settleTry(context: object, wrong: boolean): void {
-  if (!wrong) held.get(context)?.();
-  held.delete(context);
+export function settleTry(request: Request, wrong: boolean): void {
+  if (!wrong) held.get(request)?.();
+  held.delete(request);
+}
+
+/**
+ * Better Auth's handler, giving back a try the request still holds once it's answered. The
+ * sign-in audit settles every other one: its after hook doesn't run on a server error.
+ */
+export function givingBackTries(handler: (request: Request) => Promise<Response>) {
+  return async (request: Request): Promise<Response> => {
+    try {
+      return await handler(request);
+    } finally {
+      settleTry(request, false);
+    }
+  };
 }
 
 /**
@@ -78,7 +92,7 @@ export function signInTriesBeforeHook(database: Database, tries: SignInTries) {
     if (!ctx.request) return;
     const email: unknown = ctx.body?.email;
     if (typeof email !== 'string') return;
-    if (takeTry(ctx.context, tries.passwords, passwordKey(email))) return;
+    if (takeTry(ctx.request, tries.passwords, passwordKey(email))) return;
 
     const staffId = await findUserIdByEmail(database.authDb, email);
     const cookie = ctx.context.createAuthCookie(TRUSTED_DEVICE_COOKIE);
@@ -88,7 +102,7 @@ export function signInTriesBeforeHook(database: Database, tries: SignInTries) {
     if (staffId && identifier?.startsWith('trust-device-')) {
       const device = await ctx.context.internalAdapter.findVerificationValue(identifier);
       const trusted = device?.value === staffId && device.expiresAt.getTime() > Date.now();
-      if (trusted && takeTry(ctx.context, tries.passwords, trustedDeviceKey(staffId))) return;
+      if (trusted && takeTry(ctx.request, tries.passwords, trustedDeviceKey(staffId))) return;
     }
 
     await recordSignInFailure(database, {

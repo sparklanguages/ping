@@ -90,7 +90,7 @@ export function signInAuditPlugin(options: {
             const returned = ctx.context.returned;
             const failed = isAPIError(returned);
             const code = failed ? refusalCode(returned.body) : undefined;
-            settleTry(ctx.context, code !== undefined && WRONG_CODES.has(code));
+            if (ctx.request) settleTry(ctx.request, code !== undefined && WRONG_CODES.has(code));
 
             // An audit insert that fails makes the sign-in fail loudly too, even though the
             // session row exists: a sign-in with no audit record is worse than a retry.

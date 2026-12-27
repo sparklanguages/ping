@@ -171,7 +171,8 @@ export function oneTimePasswordBeforeHook(database: Database, tries: SignInTries
     }
     const staffId = found.value;
     if (ctx.path === '/two-factor/verify-otp') {
-      if (takeTry(ctx.context, tries.guesses, staffId)) return;
+      // Only the route checks a One-time password, so there's always a request.
+      if (ctx.request && takeTry(ctx.request, tries.guesses, staffId)) return;
       await recordSignInFailure(database, {
         staffId,
         ip: clientIp(ctx.request?.headers ?? ctx.headers),

@@ -29,7 +29,7 @@ import {
 import { findStaffForSignIn, isActiveStaff } from './queries';
 import { signInAuditPlugin } from './sign-in-audit';
 import { DEACTIVATED_CODE } from './sign-in-failure';
-import { createSignInTries, signInTriesBeforeHook } from './sign-in-tries';
+import { createSignInTries, givingBackTries, signInTriesBeforeHook } from './sign-in-tries';
 
 const SEVEN_DAYS = 60 * 60 * 24 * 7;
 
@@ -130,7 +130,7 @@ export function createAuth(
   const signInTriesCheck = signInTriesBeforeHook(database, tries);
   const oneTimePasswordCheck = oneTimePasswordBeforeHook(database, tries);
 
-  return betterAuth({
+  const auth = betterAuth({
     appName: 'Ping',
     baseURL: config.baseUrl,
     basePath: '/api/auth',
@@ -272,6 +272,8 @@ export function createAuth(
       }),
     },
   });
+  auth.handler = givingBackTries(auth.handler);
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

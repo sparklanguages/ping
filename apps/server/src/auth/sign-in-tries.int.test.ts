@@ -1,7 +1,7 @@
 // The limit on wrong passwords at sign-in, counted per email whichever IP they come from
 // (product.md › Sign-in). Through the real routes, with One-time passwords on.
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { asOwner, createStaffMember, type StaffFixture } from '../db/test-support';
 import { Browser, oneTimePasswordFor } from '../test/browser';
 import {
@@ -167,6 +167,46 @@ describe('a Trusted device', () => {
       ),
     );
     expect((await onNewIp(browser, member)).status).toBe(429);
+  });
+});
+
+describe('a sign-in that fails with a server error', () => {
+  /** Runs `work` while one of Better Auth's database calls fails. */
+  async function whileFailing(
+    call: 'createSession' | 'consumeVerificationValue',
+    work: () => Promise<void>,
+  ) {
+    const { internalAdapter } = await testApp.auth.$context;
+    const failing = vi
+      .spyOn(internalAdapter, call)
+      .mockRejectedValue(new Error('database unreachable'));
+    try {
+      await work();
+    } finally {
+      failing.mockRestore();
+    }
+  }
+
+  it('doesn’t count as a wrong password', async () => {
+    const member = await createStaffMember();
+    await whileFailing('createSession', async () => {
+      for (let i = 0; i < 10; i++) {
+        expect((await attempt(member.email, member.password)).status).toBe(500);
+      }
+    });
+    expect((await attempt(member.email, member.password)).status).toBe(200);
+  });
+
+  it('doesn’t count as a wrong One-time password', async () => {
+    const member = await createStaffMember();
+    const browser = new Browser(testApp.app);
+    await browser.signIn(member);
+    await browser.sendOtp();
+    const otp = oneTimePasswordFor(testApp.mailbox, member.email);
+    await whileFailing('consumeVerificationValue', async () => {
+      for (let i = 0; i < 10; i++) expect((await browser.verifyOtp(otp)).status).toBe(500);
+    });
+    expect((await browser.verifyOtp(otp)).status).toBe(200);
   });
 });
 
