@@ -204,19 +204,37 @@ export function useRemoveChannelMember(channelId: string) {
   });
 }
 
+function setChannelAdmin(
+  channelId: string,
+  { staffId, isChannelAdmin }: { staffId: string; isChannelAdmin: boolean },
+): Promise<void> {
+  return callNoContent(() =>
+    channels[':channelId'].members[':staffId'].$patch({
+      param: { channelId, staffId },
+      json: { isChannelAdmin },
+    }),
+  );
+}
+
 /** Appoints someone as Channel admin, or removes the role. */
 export function useSetChannelAdmin(channelId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { staffId: string; isChannelAdmin: boolean }): Promise<void> => {
-      await callNoContent(() =>
-        channels[':channelId'].members[':staffId'].$patch({
-          param: { channelId, staffId: input.staffId },
-          json: { isChannelAdmin: input.isChannelAdmin },
-        }),
-      );
-    },
+    mutationFn: (input: { staffId: string; isChannelAdmin: boolean }) =>
+      setChannelAdmin(channelId, input),
     onSuccess: () => refetchAfterMembershipChange(queryClient, channelId),
+  });
+}
+
+/**
+ * A company Admin makes themself Channel admin. That changes what they can do in the Channel and
+ * in every Thread of it, open ones included, so everything on screen refetches.
+ */
+export function useMakeMeChannelAdmin(channelId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (staffId: string) => setChannelAdmin(channelId, { staffId, isChannelAdmin: true }),
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 }
 

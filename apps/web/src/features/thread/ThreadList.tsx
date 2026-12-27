@@ -73,7 +73,11 @@ export function ThreadList({
       <ul className="grid gap-2">
         {rows.map((thread) => (
           <li key={thread.id}>
-            <ThreadRow thread={thread} open={thread.id === openThreadId} canSave={!isAdminView} />
+            <ThreadRow
+              thread={thread}
+              open={thread.id === openThreadId}
+              canAcknowledge={!isAdminView}
+            />
           </li>
         ))}
       </ul>
@@ -125,12 +129,12 @@ function emptyList(view: ThreadListView, resolvedHidden: number) {
 export function ThreadRow({
   thread,
   open,
-  canSave = true,
+  canAcknowledge = true,
   channelName,
 }: {
   thread: ThreadRowData;
   open: boolean;
-  canSave?: boolean;
+  canAcknowledge?: boolean;
   /** Shown above the author in the Saved view, where rows come from many Channels. */
   channelName?: string;
 }) {
@@ -194,10 +198,10 @@ export function ThreadRow({
           className="relative z-10 mt-0"
         />
         <div className="relative z-10 flex items-center gap-2 max-md:w-full md:ml-auto">
-          {canSave ? (
+          {canAcknowledge ? (
             <SaveButton thread={thread} className="max-md:-ml-2 md:[&>span]:sr-only" />
           ) : null}
-          {thread.pingCount > 0 ? (
+          {canAcknowledge && thread.pingCount > 0 ? (
             // Acknowledge: on a phone the button sits under the row, full width.
             <MarkReadButton thread={thread} className="max-md:flex-1" />
           ) : null}

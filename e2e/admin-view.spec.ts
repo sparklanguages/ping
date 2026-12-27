@@ -71,3 +71,44 @@ test('an Admin finds a Private channel, reads it, and makes themself its Channel
   await laura.getByRole('link', { name: 'Members' }).click();
   await expect(laura.getByText('Marta Ruiz').first()).toBeVisible();
 });
+
+test('a Thread shared with an Admin opens as their own, and the rest of its Private channel read-only', async ({
+  page,
+  browser,
+}) => {
+  const run = `${test.info().project.name} ${Date.now()}`;
+  const sharedTitle = `Lease ${run}`;
+  const otherTitle = `Payroll ${run}`;
+  const laura = await signedInAs(browser, 'laura.gomez@example.com');
+  const { channelUrl, threadUrl } = await privateChannelWithThread(
+    laura,
+    `Building ${run}`,
+    sharedTitle,
+  );
+  await laura.getByRole('button', { name: 'Share Thread' }).click();
+  const share = laura.getByRole('dialog', { name: 'Share this Thread' });
+  await share.getByRole('textbox', { name: 'Add someone by name' }).fill('marta');
+  await share.getByRole('button', { name: 'Marta Ruiz' }).click();
+  await expect(laura.getByRole('button', { name: 'Shared with 1: Marta Ruiz' })).toBeVisible();
+  const channelId = channelUrl.split('/').at(-1) ?? '';
+  await laura.goto(channelUrl);
+  await expect(await startThread(laura, otherTitle, { channelId })).toBeVisible();
+  const otherUrl = laura.url();
+
+  // The Thread shared with her: she takes part, with no banner.
+  await signIn(page, 'marta.ruiz@example.com');
+  await page.goto(threadUrl);
+  const banner = page.getByRole('region', { name: 'Admin view' });
+  await sendThreadResponse(page, page.getByRole('region', { name: sharedTitle }), 'Agreed.');
+  await expect(banner).toHaveCount(0);
+
+  // The Channel, and its other Thread, are the Admin view.
+  await page.goto(channelUrl);
+  await expect(banner).toBeVisible();
+  await expect(page.getByRole('heading', { name: otherTitle })).toBeVisible();
+  await page.goto(otherUrl);
+  const other = page.getByRole('region', { name: otherTitle });
+  await expect(other).toBeVisible();
+  await expect(banner).toBeVisible();
+  await expect(other.getByRole('textbox')).toHaveCount(0);
+});
