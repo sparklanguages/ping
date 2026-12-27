@@ -11,7 +11,7 @@ The front end only hides controls it knows will be refused. It is never trusted.
 
 Terms used below:
 
-- **Can read a Channel** means the Channel is Public, or you're a member of it. This is the same for everyone, Admins included.
+- **Can read a Channel** means the Channel is Public, or you're a member of it. This is the same for everyone, Admins included. An Admin viewing a Private channel they aren't in is a separate, read-only permission, so it gives none of what "can read" gives below.
 - **Can see a Channel** means you can read it, or one of its Threads is shared with you and it isn't Archived. It covers the Channel's name, description and members, and no Threads.
 - **Can read a Thread** means you can read its Channel, or the Thread is shared with you. In a Private channel only a share made for you opens it, and only while the Channel isn't Archived.
 - **Member** means an active Channel member. **Channel admin** means an active Channel member with the Channel admin role. **Admin** means a company Admin.
@@ -40,6 +40,8 @@ Some of these ask for your own password too: see [Your password, again](product.
 | Create a Channel | Anyone (becomes its Channel admin). Only an Admin can create it as a Spark channel |
 | Find and read a Channel ✱ | Anyone who can read it |
 | See a Private channel's name, description and members | Also anyone one of its Threads is shared with, while it isn't Archived. They find it only through that Thread |
+| List every Private channel with its members | Admin |
+| View a Private channel, its Threads and Attachments, read-only and recorded ✱ | Admin who isn't in it, Archived or not |
 | Edit name, description, "Who can resolve threads?" | Channel admin |
 | Make a Public channel a Spark channel, or stop it being one | Admin, member or not. An Admin who isn't Channel admin can change nothing else with it |
 | Turn a Public channel Private | Channel admin |
@@ -48,7 +50,7 @@ Some of these ask for your own password too: see [Your password, again](product.
 | Join | Anyone, Public channels only |
 | Add members | Any member (Public); Channel admin (Private) |
 | Remove members | Channel admin |
-| Appoint or remove a Channel admin | Channel admin; Admin on a Public channel, for anyone including themself |
+| Appoint or remove a Channel admin | Channel admin; Admin on a Public channel, for anyone including themself; Admin on a Private channel, Archived or not, to appoint themself only |
 | Leave ✱ | Any member, except the last active Channel admin |
 | Delete a Channel | Nobody |
 
@@ -85,7 +87,7 @@ Some of these ask for your own password too: see [Your password, again](product.
 
 ### Refusals
 
-- A Private channel the Staff member can't see, and everything in it, answers **404**, so its existence doesn't leak. Someone who sees it through a Shared Thread gets 404 for every other Thread in it.
+- A Private channel the Staff member can't see, and everything in it, answers **404**, so its existence doesn't leak. An Admin isn't told 404 for reading it, but is for anything else there except making themself Channel admin. Someone who sees it through a Shared Thread gets 404 for every other Thread in it.
 - Other refusals answer 403 with a message the UI can show (for example, why the last Channel admin can't leave).
 
 Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/issues/6), [What happens to a Deactivated Staff member's Channels and Threads?](https://github.com/sparklanguages/ping/issues/5), [Are attachments in the MVP?](https://github.com/sparklanguages/ping/issues/4), [How do the first Admins get in, and how do invite and reset emails arrive?](https://github.com/sparklanguages/ping/issues/15#issuecomment-6863586131), and the decisions made while writing this spec.
@@ -117,7 +119,9 @@ Some ordinary requests must touch rows the acting Staff member can't. Those step
 - **`make_channel_private`** turns a Public channel Private for one of its Channel admins, stops it being a Spark channel, deletes every share in it, starts its System thread and Pings the Channel's other active members for it. Nothing makes a Channel Public.
 - **`set_channel_communal`** makes a Public channel that isn't Archived a Spark channel, or stops it being one, for a company Admin. For anyone else it changes nothing. It starts no System thread and Pings nobody. It keeps its old name until a later release.
 - **`archive_channel`** archives a Channel for one of its Channel admins, or for a company Admin on a Public channel or a Private channel they're a member of, starts its System thread and Pings the Channel's other active members for it. **`unarchive_channel`** clears `archived_at/by` for the same people, starts its System thread and Pings the Channel's other active members for it.
-- **`admin_set_channel_admin`** lets a company Admin appoint anyone, themself included, as Channel admin of a Public channel (adding them if they aren't a member), or remove the role, never leaving the Channel without an active Channel admin.
+- **`admin_set_channel_admin`** lets a company Admin appoint anyone, themself included, as Channel admin of a Public channel (adding them if they aren't a member), or remove the role, never leaving the Channel without an active Channel admin. In a Private channel, Archived or not, it only makes the acting Admin its Channel admin.
+- **`open_private_channel`** opens one Private channel for reading until the transaction ends, for an active Admin who isn't in it, and records it in the audit log unless they've opened it in the last 24 hours. **`open_private_channel_of_attachment`** does the same for a link that names only an Attachment. Both answer false for everyone else and for what doesn't exist.
+- **`list_private_channels`** returns every Private channel's name and members to an active Admin, and nothing to anyone else. It opens none of them and records nothing.
 
 Rules for every system function:
 
@@ -183,9 +187,19 @@ They call two helpers, `current_staff_private_shared_thread_ids()` and `current_
 
 `thread_share_insert_private` lets a member, or someone with a live share in the Thread, add another active Staff member who is outside the Channel, in their own name. It has no branch for adding yourself, and none for a company Admin. The restrictive `mention_insert_active_staff` accepts a Mention of any active Staff member, which gives no access.
 
-### Planned: Admins reading Private channels (not built yet)
+### The exception for Admins reading Private channels
 
-The second exception in [ADR 0015](../adr/0015-access-to-private-channels-from-outside.md) is [#131](https://github.com/sparklanguages/ping/issues/131): an active Admin reads one Private channel at a time, after `open_private_channel` has recorded it in the audit log. It will be read-only, in policies of its own. Until it ships, an Admin gets nothing in a Private channel from their role.
+An active Admin reads one Private channel they aren't in at a time, read-only ([ADR 0015](../adr/0015-access-to-private-channels-from-outside.md), [#131](https://github.com/sparklanguages/ping/issues/131)). It's off until the request calls `open_private_channel`, which records the opening and sets `app.opened_channel_id` for that transaction.
+
+One helper, `current_staff_opened_channel_ids()`, returns that Channel's ID, and only if the acting Staff member is an active Admin with a record of opening it in the last 24 hours. So setting `app.opened_channel_id` by itself opens nothing.
+
+| Policy | What it allows |
+| --- | --- |
+| `channel_admin_view`, `channel_member_admin_view`, `thread_admin_view`, `thread_response_admin_view`, `reaction_admin_view`, `mention_admin_view`, `thread_share_admin_view`, `attachment_admin_view` | Reading the open Channel's rows |
+
+All are `FOR SELECT TO ping_app`, and the catalog guard fails if one isn't. `ping` and `saved_thread` have none, and `ping_reader` gets none of it. `pending_file_deletion` names the Channels itself, so an open Channel's files can't be queued for deletion.
+
+The server never widens "can read a Channel" for this. It runs a read as the Staff member's own first, and opens the Channel only if that finds nothing.
 
 ### Belt and braces
 

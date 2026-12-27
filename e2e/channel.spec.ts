@@ -3,23 +3,24 @@ import { SEED, signedInAs, signIn, signInHere, useOwnClientIp } from './support'
 
 useOwnClientIp();
 
-// "Owners" is Private. Pablo is a Member and Marta a company Admin; neither is a member.
-for (const [who, email] of [
-  ['a non-member Member', 'pablo.serra@example.com'],
-  ['a company Admin who is not a member', 'marta.ruiz@example.com'],
-] as const) {
-  test(`a Private channel is absent for ${who}`, async ({ page }) => {
-    await signIn(page, email);
-    const sidebar = page.getByRole('navigation', { name: 'Channels' });
-    await expect(sidebar.getByRole('link', { name: /Front desk/ })).toBeVisible();
-    await expect(sidebar.getByRole('link', { name: /Owners/ })).toHaveCount(0);
+// "Owners" is Private, and Pablo, a Member, isn't in it. admin-view.spec.ts covers Admins.
+test('a Private channel is absent for a non-member Member', async ({ page }) => {
+  await signIn(page, 'pablo.serra@example.com');
+  const sidebar = page.getByRole('navigation', { name: 'Channels' });
+  await expect(sidebar.getByRole('link', { name: /Front desk/ })).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: /Owners/ })).toHaveCount(0);
 
-    await page.goto(`/channels/${SEED.owners}`);
-    await expect(page.getByRole('heading', { name: 'Channel not found' })).toBeVisible();
-    await expect(page.getByText('Owners')).toHaveCount(0);
-    await expect(page.getByText('Contracts and budgets')).toHaveCount(0);
-  });
-}
+  await page.goto(`/channels/${SEED.owners}`);
+  await expect(page.getByRole('heading', { name: 'Channel not found' })).toBeVisible();
+  await expect(page.getByText('Owners')).toHaveCount(0);
+  await expect(page.getByText('Contracts and budgets')).toHaveCount(0);
+
+  // Nor is the Admins' list of them offered, or opened by its address.
+  await page.goto('/browse?list=private');
+  await expect(page.getByRole('link', { name: 'See Archived channels' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Private channels/ })).toHaveCount(0);
+  await expect(page.getByText('Owners')).toHaveCount(0);
+});
 
 test('a member opens a Private channel from the sidebar', async ({ page }) => {
   await signIn(page, 'jordi.puig@example.com');

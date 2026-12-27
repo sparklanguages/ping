@@ -5,15 +5,17 @@
 import {
   addChannelMemberBody,
   browseChannelsQuery,
+  type ChannelView,
   channelMemberParams,
   channelParams,
+  channelViewQuery,
   createChannelBody,
   setChannelAdminBody,
   updateChannelBody,
 } from '@ping/shared';
 import { Hono } from 'hono';
 import type { Auth } from '../../auth';
-import { createWithActorTx, signedIn } from '../../auth/actor';
+import { type ActorTx, createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
 import { lockChannelMembership } from '../../db/lock-channel-membership';
 import { listOutsideShares } from '../../db/thread-share';
@@ -32,19 +34,23 @@ import {
   requireCanJoinChannel,
   requireCanLeaveChannel,
   requireCanListOwnChannels,
+  requireCanListPrivateChannels,
   requireCanRemoveChannelMember,
   requireCanSeeChannel,
   requireCanSetChannelAdmin,
   requireCanUnarchiveChannel,
+  requireCanViewPrivateChannel,
 } from '../../permissions/channel';
 import {
   adminSetChannelAdmin,
   archiveChannel,
   cleanUpLostAccess,
   createChannel,
+  listPrivateChannels,
   makeChannelPrivate,
   setSparkChannel,
   unarchiveChannel,
+  withAdminView,
 } from '../../system-actions';
 import {
   addChannelMember,
@@ -68,6 +74,20 @@ import {
 
 export function channelRoutes({ auth, database }: { auth: Auth; database: Database }) {
   const withActorTx = createWithActorTx(database);
+
+  /** The Channel as the actor may see it, or as a company Admin views it once it's open. */
+  async function see(ctx: ActorTx, channelId: string, isAdminView: boolean): Promise<ChannelView> {
+    const found = await findChannel(ctx, channelId);
+    if (!found) throw new NotFoundError();
+    if (isAdminView) requireCanViewPrivateChannel(ctx.actor, found);
+    else {
+      requireCanSeeChannel(ctx.actor, {
+        ...found,
+        hasSharedThread: await hasSharedThread(ctx, channelId),
+      });
+    }
+    return { ...found, isAdminView };
+  }
 
   return (
     new Hono()
@@ -107,21 +127,38 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
         return c.json(channels);
       })
 
-      // Open a Channel. Deciding needs the row, so it loads first. A Private channel the actor
-      // isn't in answers 404, Admins included, unless one of its Threads is shared with them.
-      .get('/:channelId', signedIn(auth), validate('param', channelParams), async (c) => {
-        const { channelId } = c.req.valid('param');
-        const channel = await withActorTx(c, async (ctx) => {
-          const found = await findChannel(ctx, channelId);
-          if (!found) throw new NotFoundError();
-          requireCanSeeChannel(ctx.actor, {
-            ...found,
-            hasSharedThread: await hasSharedThread(ctx, channelId),
-          });
-          return found;
+      // See Private channels: every one, with its members, for company Admins only. Loading it
+      // opens none of them, so it isn't recorded. Registered before /:channelId, as /browse is.
+      .get('/private', signedIn(auth), async (c) => {
+        const channels = await withActorTx(c, (ctx) => {
+          requireCanListPrivateChannels(ctx.actor);
+          return listPrivateChannels(ctx.tx);
         });
-        return c.json(channel);
+        return c.json(channels);
       })
+
+      // Open a Channel. Deciding needs the row, so it loads first. A Private channel the actor
+      // isn't in answers 404, unless one of its Threads is shared with them, or they're a
+      // company Admin: then it opens read-only, and that's recorded.
+      .get(
+        '/:channelId',
+        signedIn(auth),
+        validate('param', channelParams),
+        validate('query', channelViewQuery),
+        async (c) => {
+          const { channelId } = c.req.valid('param');
+          const { view } = c.req.valid('query');
+          const channel = await withActorTx(c, (ctx) =>
+            withAdminView(
+              ctx,
+              { channelId },
+              (isAdminView) => see(ctx, channelId, isAdminView),
+              view,
+            ),
+          );
+          return c.json(channel);
+        },
+      )
 
       // Change a Channel's settings: Channel admins only, outside an Archived channel. Whether
       // a Public channel is a Spark channel is different: only company Admins choose it, and
@@ -287,25 +324,33 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
       })
 
       // The Members tab: the Channel's members, Channel admins marked, and which member
-      // controls the actor gets. Anyone who can see the Channel.
-      .get('/:channelId/members', signedIn(auth), validate('param', channelParams), async (c) => {
-        const { channelId } = c.req.valid('param');
-        const result = await withActorTx(c, async (ctx) => {
-          const found = await findChannel(ctx, channelId);
-          if (!found) throw new NotFoundError();
-          requireCanSeeChannel(ctx.actor, {
-            ...found,
-            hasSharedThread: await hasSharedThread(ctx, channelId),
-          });
-          const members = await listChannelMembers(ctx, channelId);
-          return {
-            members,
-            actorStaffId: ctx.actor.staffId,
-            can: channelMemberActions(ctx.actor, found),
-          };
-        });
-        return c.json(result);
-      })
+      // controls the actor gets. Anyone who can see the Channel, and company Admins as above.
+      .get(
+        '/:channelId/members',
+        signedIn(auth),
+        validate('param', channelParams),
+        validate('query', channelViewQuery),
+        async (c) => {
+          const { channelId } = c.req.valid('param');
+          const { view } = c.req.valid('query');
+          const result = await withActorTx(c, (ctx) =>
+            withAdminView(
+              ctx,
+              { channelId },
+              async (isAdminView) => {
+                const found = await see(ctx, channelId, isAdminView);
+                return {
+                  members: await listChannelMembers(ctx, channelId),
+                  actorStaffId: ctx.actor.staffId,
+                  can: channelMemberActions(ctx.actor, found),
+                };
+              },
+              view,
+            ),
+          );
+          return c.json(result);
+        },
+      )
 
       // The add-members picker: active Staff members who aren't in the Channel. Only for
       // someone who may add members.
@@ -379,8 +424,9 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
       )
 
       // Appoint a Channel admin or remove the role: the Channel's Channel admins, and a
-      // company Admin on a Public channel, for anyone including themself. The membership
-      // lock comes first, so the last active Channel admin always stays.
+      // company Admin on a Public channel, for anyone including themself. In a Private channel
+      // a company Admin may appoint only themself, in it or not, Archived or not. The
+      // membership lock comes first, so the last active Channel admin always stays.
       .patch(
         '/:channelId/members/:staffId',
         signedIn(auth),
@@ -391,31 +437,37 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
           const { isChannelAdmin } = c.req.valid('json');
           const changed = await withActorTx(c, async (ctx) => {
             await lockChannelMembership(ctx.tx, channelId);
-            const found = await findChannel(ctx, channelId);
-            if (!found) throw new NotFoundError();
-            const target = await findMemberTarget(ctx, channelId, staffId);
-            requireCanSetChannelAdmin(ctx.actor, found, target, isChannelAdmin);
-            const viaCompanyAdmin = needsCompanyAdminPower(found, target);
-            const done = viaCompanyAdmin
-              ? await adminSetChannelAdmin(ctx.tx, {
+            const setRole = async () => {
+              const found = await findChannel(ctx, channelId);
+              if (!found) throw new NotFoundError();
+              const target = await findMemberTarget(ctx, channelId, staffId);
+              requireCanSetChannelAdmin(ctx.actor, found, target, isChannelAdmin);
+              const viaCompanyAdmin = needsCompanyAdminPower(found, target);
+              const done = viaCompanyAdmin
+                ? await adminSetChannelAdmin(ctx.tx, {
+                    channelId,
+                    staffId,
+                    makeChannelAdmin: isChannelAdmin,
+                  })
+                : await setChannelAdminRole(ctx, channelId, staffId, isChannelAdmin);
+              if (done) {
+                // A company Admin appointing someone outside the Channel adds them too.
+                if (!target.isMember) {
+                  await recordMembershipChange(ctx, 'channel_member_added', channelId, staffId);
+                }
+                await recordMembershipChange(
+                  ctx,
+                  isChannelAdmin ? 'channel_admin_appointed' : 'channel_admin_removed',
                   channelId,
                   staffId,
-                  makeChannelAdmin: isChannelAdmin,
-                })
-              : await setChannelAdminRole(ctx, channelId, staffId, isChannelAdmin);
-            if (done) {
-              // A company Admin appointing someone outside the Channel adds them too.
-              if (!target.isMember) {
-                await recordMembershipChange(ctx, 'channel_member_added', channelId, staffId);
+                );
               }
-              await recordMembershipChange(
-                ctx,
-                isChannelAdmin ? 'channel_admin_appointed' : 'channel_admin_removed',
-                channelId,
-                staffId,
-              );
-            }
-            return done;
+              return done;
+            };
+            // A Private channel a company Admin isn't in is hidden until it's opened. Only
+            // "Make me Channel admin" opens it.
+            const isStepIn = isChannelAdmin && staffId === ctx.actor.staffId;
+            return isStepIn ? withAdminView(ctx, { channelId }, setRole) : setRole();
           });
           if (changed) publish({ kind: 'channel.changed', channelId });
           return c.body(null, 204);

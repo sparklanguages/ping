@@ -1,35 +1,13 @@
 import type { BrowseChannel } from '@ping/shared';
 import { Link } from '@tanstack/react-router';
 import { CheckIcon, HashIcon, LockIcon } from 'lucide-react';
-import { buttonVariants } from '#/components/ui/button';
 import {
   LoadingRegion,
   SkeletonLine,
   TableRowSkeleton,
   TableSkeleton,
 } from '#/components/ViewSkeletons';
-import { cn } from '#/lib/utils';
 import { useArchivedChannels } from './api';
-
-/** The link at the bottom of Browse channels that opens the Archived channels under it. */
-export function ArchivedChannels({ open }: { open: boolean }) {
-  return (
-    <div className="grid grid-cols-1 gap-2">
-      <Link
-        className={cn(buttonVariants({ variant: 'link' }), 'justify-self-start px-0')}
-        to="/browse"
-        search={(prev) => ({ ...prev, list: open ? undefined : 'archived' })}
-        resetScroll={false}
-        // Without this, the link that closes the list counts as the current page.
-        activeOptions={{ explicitUndefined: true }}
-        aria-expanded={open}
-      >
-        {open ? 'Hide Archived channels' : 'See Archived channels'}
-      </Link>
-      {open ? <ArchivedList /> : null}
-    </div>
-  );
-}
 
 /** The name and description widths of the rows shown while the Archived channels load. */
 const ROW_WIDTHS = [
@@ -38,7 +16,8 @@ const ROW_WIDTHS = [
   ['w-40', 'w-64'],
 ] as const;
 
-function ArchivedList() {
+/** The Archived channels on Browse channels, opened by the link above them. */
+export function ArchivedList() {
   const channels = useArchivedChannels();
   if (channels.isPending) {
     return (

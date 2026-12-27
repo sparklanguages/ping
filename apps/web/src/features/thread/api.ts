@@ -47,8 +47,8 @@ export const threadKeys = {
   all: ['threads'] as const,
   /** Every view of a Channel's Thread list: invalidating this refetches them all. */
   list: (channelId: string) => [...threadKeys.all, 'list', channelId] as const,
-  listView: (channelId: string, view: ThreadListView) =>
-    [...threadKeys.list(channelId), view] as const,
+  listView: (channelId: string, view: ThreadListView, asAdmin: boolean) =>
+    [...threadKeys.list(channelId), view, { asAdmin }] as const,
   detail: (channelId: string, threadId: string) =>
     [...threadKeys.all, 'detail', channelId, threadId] as const,
   /** Every open Thread view in a Channel: invalidating this refetches them all. */
@@ -336,29 +336,38 @@ export function useMarkRead() {
 
 /**
  * One view of a Channel's Thread list, as the Thread list controls choose, 50 at a time
- * with Load more.
+ * with Load more. `asAdmin` asks for a company Admin's view of the whole Private channel, when one
+ * of its Threads is shared with them too.
  */
-export function useThreads(channelId: string, view: ThreadListView) {
+export function useThreads(channelId: string, view: ThreadListView, asAdmin: boolean) {
   return useInfiniteQuery({
-    queryKey: threadKeys.listView(channelId, view),
+    queryKey: threadKeys.listView(channelId, view, asAdmin),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }): Promise<ThreadPage> =>
       call(() =>
         threads.$get({
           param: { channelId },
-          query: pageParam ? { ...view, after: pageParam } : view,
+          query: {
+            ...view,
+            ...(pageParam ? { after: pageParam } : {}),
+            ...(asAdmin ? { view: 'admin' } : {}),
+          },
         }),
       ),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }
 
-/** One Thread. A missing one, or one in a hidden Channel, fails with a 404. */
-export function useThread(channelId: string, threadId: string) {
+/**
+ * One Thread. A missing one, or one in a hidden Channel, fails with a 404. With no Thread open it
+ * asks for nothing.
+ */
+export function useThread(channelId: string, threadId: string | undefined) {
   return useQuery({
-    queryKey: threadKeys.detail(channelId, threadId),
+    queryKey: threadKeys.detail(channelId, threadId ?? ''),
     queryFn: (): Promise<ThreadView> =>
-      call(() => threads[':threadId'].$get({ param: { channelId, threadId } })),
+      call(() => threads[':threadId'].$get({ param: { channelId, threadId: threadId ?? '' } })),
+    enabled: threadId !== undefined,
   });
 }
 

@@ -51,7 +51,8 @@ describe('Channel routes', () => {
         isMember: true,
         isChannelAdmin: true,
         isArchived: false,
-        can: { archive: true, unarchive: true, setSparkChannel: false },
+        isAdminView: false,
+        can: { archive: true, unarchive: true, setSparkChannel: false, viewAsAdmin: false },
       });
 
       const read = await request(`/api/channels/${channel.id}`);
@@ -195,9 +196,9 @@ describe('Channel routes', () => {
       });
     });
 
-    it('answers a Private channel to a non-member company Admin exactly as a missing one', async () => {
+    it('answers a Private channel to a non-member exactly as a missing one', async () => {
       const channel = await insertChannel({ visibility: 'private' });
-      const request = await as(await createStaffMember({ role: 'admin' }));
+      const request = await as(await createStaffMember());
       const hidden = await request(`/api/channels/${channel.id}`);
       const missing = await request(`/api/channels/${randomUUID()}`);
       expect(hidden.status).toBe(404);

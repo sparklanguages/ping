@@ -4,8 +4,8 @@ import type { Tx } from '../db';
 /**
  * Calls the admin_set_channel_admin system function in the request's transaction: the
  * company Admin in app.staff_id appoints anyone, themself included, as Channel admin of a
- * Public channel (adding them if they aren't a member), or removes the role. The server
- * has already authorised the request. Returns whether a row changed.
+ * Public channel (adding them if they aren't a member), or removes the role. In a Private
+ * channel, Archived or not, they may only appoint themself. The server has already authorised the request. Returns whether a row changed.
  */
 export async function adminSetChannelAdmin(
   tx: Tx,

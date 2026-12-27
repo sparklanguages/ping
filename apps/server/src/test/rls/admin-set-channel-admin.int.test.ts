@@ -1,11 +1,13 @@
 // RLS cases for the admin_set_channel_admin system function (permissions.md › System
 // functions): a company Admin appoints anyone, themself included, as Channel admin of a
-// Public channel, or removes the role. The channel_member policies have no Admin
-// exception, so this is the only way. It answers true when it changed a row.
+// Public channel, or removes the role. In a Private channel, Archived or not, they may only
+// appoint themself (#131). The channel_member policies have no Admin exception, so this is the
+// only way. It answers true when it changed a row.
 //
 // The server decides first, but any ping_app connection can call the function, so it
-// guards itself: an active Admin in app.staff_id, a Public channel that isn't Archived, an
-// active target, and a Channel that keeps an active Channel admin.
+// guards itself: an active Admin in app.staff_id, a Public channel that isn't Archived (or
+// themself in a Private one), an active target, and a Channel that keeps an active Channel
+// admin.
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -106,19 +108,74 @@ describe('admin_set_channel_admin', () => {
     expect(await rowsOf(channel.id)).toEqual({ [member.id]: false });
   });
 
-  it('does nothing in a Private channel, even one the company Admin is in', async () => {
+  it.each([
+    { state: 'live', archived: false },
+    { state: 'Archived', archived: true },
+  ])(
+    'lets a company Admin make themself Channel admin of a $state Private channel',
+    async ({ archived }) => {
+      const admin = await createStaffMember({ role: 'admin' });
+      const channelAdmin = await createStaffMember();
+      const outside = await insertChannel({
+        visibility: 'private',
+        archived,
+        members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+      });
+      const inside = await insertChannel({
+        visibility: 'private',
+        archived,
+        members: [{ staffId: admin.id }],
+      });
+      await asPingApp(admin.id, async (query) => {
+        expect(await setChannelAdmin(query, outside.id, admin.id, true)).toBe(true);
+        expect(await rowsOf(outside.id, query)).toEqual({
+          [channelAdmin.id]: true,
+          [admin.id]: true,
+        });
+        expect(await setChannelAdmin(query, inside.id, admin.id, true)).toBe(true);
+        expect(await rowsOf(inside.id, query)).toEqual({ [admin.id]: true });
+        // Already Channel admin: nothing to change.
+        expect(await setChannelAdmin(query, inside.id, admin.id, true)).toBe(false);
+      });
+    },
+  );
+
+  it('does nothing else in a Private channel: nobody else appointed, and no role removed', async () => {
     const admin = await createStaffMember({ role: 'admin' });
+    const channelAdmin = await createStaffMember();
+    const member = await createStaffMember();
+    const outsider = await createStaffMember();
     const channel = await insertChannel({
       visibility: 'private',
-      members: [{ staffId: admin.id }],
+      members: [
+        { staffId: channelAdmin.id, channelAdmin: true },
+        { staffId: admin.id, channelAdmin: true },
+        { staffId: member.id },
+      ],
     });
+    const before = await rowsOf(channel.id);
     await asPingApp(admin.id, async (query) => {
-      expect(await setChannelAdmin(query, channel.id, admin.id, true)).toBe(false);
+      expect(await setChannelAdmin(query, channel.id, member.id, true)).toBe(false);
+      expect(await setChannelAdmin(query, channel.id, outsider.id, true)).toBe(false);
+      expect(await setChannelAdmin(query, channel.id, channelAdmin.id, false)).toBe(false);
+      expect(await setChannelAdmin(query, channel.id, admin.id, false)).toBe(false);
+      expect(await rowsOf(channel.id, query)).toEqual(before);
     });
-    expect(await rowsOf(channel.id)).toEqual({ [admin.id]: false });
   });
 
-  it('does nothing in an Archived channel', async () => {
+  it('does nothing in a Private channel for a Member or a Deactivated company Admin', async () => {
+    const member = await createStaffMember();
+    const deactivated = await createStaffMember({ role: 'admin', deactivated: true });
+    const channel = await insertChannel({ visibility: 'private' });
+    for (const staffId of [member.id, deactivated.id]) {
+      await asPingApp(staffId, async (query) => {
+        expect(await setChannelAdmin(query, channel.id, staffId, true)).toBe(false);
+      });
+    }
+    expect(await rowsOf(channel.id)).toEqual({});
+  });
+
+  it('does nothing in an Archived Public channel', async () => {
     const admin = await createStaffMember({ role: 'admin' });
     const channel = await insertChannel({ archived: true });
     await asPingApp(admin.id, async (query) => {

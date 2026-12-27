@@ -27,13 +27,19 @@ import { threadCardClass } from './thread-card';
 export function ThreadList({
   channelId,
   view,
+  asAdmin,
+  isAdminView,
   openThreadId,
 }: {
   channelId: string;
   view: ThreadListView;
+  /** Asks for a company Admin's view of the whole Channel (`useThreads`). */
+  asAdmin: boolean;
+  /** Whether that view is what shows: its rows are read-only, so they have no Save. */
+  isAdminView: boolean;
   openThreadId?: string;
 }) {
-  const threads = useThreads(channelId, view);
+  const threads = useThreads(channelId, view, asAdmin);
   if (threads.isPending) {
     return <ThreadCardsSkeleton label="Loading Threads" />;
   }
@@ -67,7 +73,7 @@ export function ThreadList({
       <ul className="grid gap-2">
         {rows.map((thread) => (
           <li key={thread.id}>
-            <ThreadRow thread={thread} open={thread.id === openThreadId} />
+            <ThreadRow thread={thread} open={thread.id === openThreadId} canSave={!isAdminView} />
           </li>
         ))}
       </ul>
@@ -119,10 +125,12 @@ function emptyList(view: ThreadListView, resolvedHidden: number) {
 export function ThreadRow({
   thread,
   open,
+  canSave = true,
   channelName,
 }: {
   thread: ThreadRowData;
   open: boolean;
+  canSave?: boolean;
   /** Shown above the author in the Saved view, where rows come from many Channels. */
   channelName?: string;
 }) {
@@ -186,7 +194,9 @@ export function ThreadRow({
           className="relative z-10 mt-0"
         />
         <div className="relative z-10 flex items-center gap-2 max-md:w-full md:ml-auto">
-          <SaveButton thread={thread} className="max-md:-ml-2 md:[&>span]:sr-only" />
+          {canSave ? (
+            <SaveButton thread={thread} className="max-md:-ml-2 md:[&>span]:sr-only" />
+          ) : null}
           {thread.pingCount > 0 ? (
             // Acknowledge: on a phone the button sits under the row, full width.
             <MarkReadButton thread={thread} className="max-md:flex-1" />

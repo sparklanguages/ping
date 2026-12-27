@@ -163,7 +163,7 @@ A cool, low-chroma navy family carries the whole frame, so the four signal colou
 - **Alarm Red** (danger-red, on danger-surface; night-danger in dark): destructive buttons, field errors and form errors. Deliberately deeper and more orange than Ping Pink, so "needs you" never reads as "something broke".
 
 ### Neutral
-- **Ink Navy Chrome** (ink-navy-chrome): the top bar, the page behind the inset panel and the Spark board on Browse channels.
+- **Ink Navy Chrome** (ink-navy-chrome): the top bar, the page behind the inset panel, the Spark board on Browse channels and the Admin view banner.
 - **Ink Navy Sidebar** (ink-navy-sidebar): the sidebar, one step lighter than the top bar. Its rows use Sidebar Text (10.4:1), Section labels use Sidebar Text too, hover uses Sidebar Hover, and the current Channel uses Sidebar Active with white text (6.0:1).
 - **Panel White** (panel-white; night-panel in dark): the Channel bar, cards, dialogs and menus.
 - **Feed Mist** (feed-mist; night-feed in dark): the feed behind Thread rows and empty states.
@@ -260,12 +260,17 @@ Soft, compact and plain.
 - **Dialog:** Panel White, 14px corners, 24px padding, an 18px bold title, actions bottom-right with Cancel before the primary action.
 
 ### Spark board
-The one place the chrome comes inside the work surface, and only on Browse channels: it sets the Spark channels, which Spark's Admins choose for all staff, apart from the rest.
+One of two places the chrome comes inside the work surface (the other is the [Admin view banner](#admin-view-banner)), and only on Browse channels: it sets the Spark channels, which Spark's Admins choose for all staff, apart from the rest.
 - **Surface:** Ink Navy Chrome (Night Chrome in dark) with chrome text, 10px corners, no shadow. In dark it takes a Hairline border, because it is close to Night Panel.
 - **Muted text:** the line under the heading and "Joined" are chrome text at 75%. Slate Muted isn't used on the board.
 - **Rows:** in columns, divided by a line of chrome text at 15%. Join is the Chrome button. A failed Join's message is chrome text on a 10% chrome-text wash, not the red box.
 - **Loading:** Skeleton blocks in `bg-sidebar-accent`.
 - **No Spark Orange and no bolt** (The Logo-Only Rule).
+
+### Admin view banner
+Across the top of a Private channel an Admin isn't in, above the Channel bar and any open Thread. It has to be impossible to miss, and none of the signal colours means "you're only reading", so it's the chrome.
+- **Surface:** Ink Navy Chrome (Night Chrome in dark) with chrome text, full width, no radius and no shadow. In dark it takes a Hairline border below it.
+- **Content:** an eye icon, one semibold line, one 14px line at 75%, and Make me Channel admin as the Chrome button with a 40% border. On a phone the button takes a row of its own, full width.
 
 ### Tooltips
 - **Default** (`components/ui/tooltip.tsx`): dark on light, light on dark, with an arrow, 12px text.

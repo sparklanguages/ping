@@ -12,11 +12,13 @@ import {
   canJoinChannel,
   canLeaveChannel,
   canListOwnChannels,
+  canListPrivateChannels,
   canReadChannel,
   canRemoveChannelMember,
   canSeeChannel,
   canSetChannelAdmin,
   canUnarchiveChannel,
+  canViewPrivateChannel,
   channelActions,
   channelMemberActions,
   isAdminInChannel,
@@ -425,10 +427,29 @@ describe('canSetChannelAdmin', () => {
     );
   });
 
-  it('hides a Private channel from a company Admin who is not a member', () => {
-    expect(canSetChannelAdmin(admin, place('private', null), memberTarget, true)).toEqual(
+  it.each([
+    ['outside a Private channel', place('private', null)],
+    ['outside an Archived Private channel', place('private', null, true)],
+    ['a plain member of a Private channel', place('private', 'member')],
+  ])('lets a company Admin %s appoint themself', (_name, channel) => {
+    const self = { ...nonMemberTarget, staffId: admin.staffId };
+    expect(canSetChannelAdmin(admin, channel, self, true)).toEqual(allow());
+  });
+
+  it('hides a Private channel from a Member appointing themself', () => {
+    const self = { ...nonMemberTarget, staffId: member.staffId };
+    expect(canSetChannelAdmin(member, place('private', null), self, true)).toEqual(
       deny({ kind: 'hidden' }),
     );
+  });
+
+  it('hides a Private channel from an outside company Admin changing anyone else, or stepping down', () => {
+    const channel = place('private', null);
+    const self = { ...nonMemberTarget, staffId: admin.staffId };
+    expect(canSetChannelAdmin(admin, channel, memberTarget, true)).toEqual(
+      deny({ kind: 'hidden' }),
+    );
+    expect(canSetChannelAdmin(admin, channel, self, false)).toEqual(deny({ kind: 'hidden' }));
   });
 
   it('refuses everyone in an Archived channel, company Admins included', () => {
@@ -511,9 +532,49 @@ describe('channelMemberActions', () => {
   ])(
     'shows %s only the controls the server allows',
     (_name, actor, channel, [add, remove, setChannelAdmin]) => {
-      expect(channelMemberActions(actor, channel)).toEqual({ add, remove, setChannelAdmin });
+      expect(channelMemberActions(actor, channel)).toMatchObject({ add, remove, setChannelAdmin });
     },
   );
+});
+
+describe('channelMemberActions, Make me Channel admin', () => {
+  it.each([
+    ['a company Admin outside a Private channel', admin, place('private', null), true],
+    ['a company Admin outside an Archived Private one', admin, place('private', null, true), true],
+    ['a company Admin who is a plain member', admin, place('private', 'member'), true],
+    ['a company Admin outside a Public channel', admin, place('public', null), true],
+    ['a company Admin outside an Archived Public one', admin, place('public', null, true), false],
+    ['a company Admin who is Channel admin', admin, place('private', 'channelAdmin'), false],
+    ['a Member who is Channel admin', member, place('public', 'channelAdmin'), false],
+    ['a plain member', member, place('private', 'member'), false],
+  ])('%s', (_name, actor, channel, expected) => {
+    expect(channelMemberActions(actor, channel).makeSelfChannelAdmin).toBe(expected);
+  });
+});
+
+describe('the Admin view', () => {
+  it('lets only a company Admin who is outside a Private channel view it', () => {
+    expect(canViewPrivateChannel(admin, privateChannel)).toEqual(allow());
+    for (const [actor, channel] of [
+      [member, privateChannel],
+      [admin, privateAsMember],
+      [admin, publicChannel],
+    ] as const) {
+      expect(canViewPrivateChannel(actor, channel)).toEqual(deny({ kind: 'hidden' }));
+    }
+  });
+
+  it('isn’t reading the Channel, so an Admin gets nothing else there', () => {
+    expect(canReadChannel(admin, privateChannel)).toEqual(deny({ kind: 'hidden' }));
+    expect(isAdminInChannel(admin, privateChannel)).toBe(false);
+  });
+
+  it('lets only company Admins list every Private channel', () => {
+    expect(canListPrivateChannels(admin)).toEqual(allow());
+    expect(canListPrivateChannels(member)).toEqual(
+      deny({ kind: 'refused', message: 'Only Admins can see every Private channel.' }),
+    );
+  });
 });
 
 describe('the require helpers', () => {
@@ -771,6 +832,7 @@ describe('channelActions', () => {
       archive: true,
       unarchive: true,
       setSparkChannel: false,
+      viewAsAdmin: false,
     });
   });
 
@@ -779,12 +841,13 @@ describe('channelActions', () => {
       archive: false,
       unarchive: true,
       setSparkChannel: false,
+      viewAsAdmin: false,
     });
   });
 
   it('offers neither to a plain member', () => {
     expect(channelActions(member, { ...access, isChannelAdmin: false, isArchived: false })).toEqual(
-      { archive: false, unarchive: false, setSparkChannel: false },
+      { archive: false, unarchive: false, setSparkChannel: false, viewAsAdmin: false },
     );
   });
 

@@ -12,7 +12,7 @@ A person employed by Spark who can sign in. Includes owners, teachers, administr
 _Avoid_: Employee, account, personal
 
 **Admin**:
-A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, can make any Public channel a Spark channel or stop it being one, and can edit or delete any Thread or Thread Response in the Channels they can see. Admins see only the Private channels they are members of, and Threads in others that are shared with them. Spark always has at least one active Admin.
+A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, can make any Public channel a Spark channel or stop it being one, and can edit or delete any Thread or Thread Response in Public channels and in Private channels they are members of. Admins can find and read every Private channel, but in one they aren't in they can only read, which is recorded, until they make themself its Channel admin. Spark always has at least one active Admin.
 _Avoid_: Coordinator, COORD, superuser
 
 **Member**:
@@ -50,13 +50,13 @@ A Public channel that Admins have chosen for all staff. Browse channels shows Sp
 _Avoid_: Communal channel, official channel, main channel, global channel
 
 **Private channel**:
-A Channel that only its members can find and view, apart from a Shared Thread, which also shows its person the Channel's name, description and members. It is never a Spark channel.
+A Channel that only its members can find and view, with two exceptions: a Shared Thread, which also shows its person the Channel's name, description and members, and Admins, who can find and read every Private channel. It is never a Spark channel.
 
 **Channel member**:
 A Staff member who belongs to a Channel. Anyone can join a Public channel and add others to it. Only Channel admins add Staff members to a Private channel. Anyone can leave a Channel, except its last active Channel admin.
 
 **Archived channel**:
-A Channel that is closed to new activity but can still be found and read: a Public one by any Staff member, a Private one only by its Channel members. Browse channels lists them one step further away. Channels are archived, never deleted.
+A Channel that is closed to new activity but can still be found and read: a Public one by any Staff member, a Private one only by its Channel members and Admins. Browse channels lists them one step further away. Channels are archived, never deleted.
 _Avoid_: Deleted channel
 
 **Channel admin**:

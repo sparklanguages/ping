@@ -24,7 +24,7 @@ Source: [How do we test agent-written code, including both permission layers?](h
   - posting a Thread;
   - a second Staff member receiving the Ping over the live-update stream;
   - Acknowledging, which clears it;
-  - a Private channel being absent for a non-member and for a company Admin who isn't a member;
+  - a Private channel being absent for a non-member, and read-only for a company Admin who isn't a member;
   - an Attachment round trip.
 - **Front end:** no React component tests in the MVP. Only pure helper functions get unit tests. The front end is never trusted for permissions.
 
@@ -49,7 +49,7 @@ The rules the matrix encodes are in [permissions.md](permissions.md#server-layer
 ## RLS as its own layer
 
 - **RLS suite.** It connects as `ping_app` with no server code involved, sets `app.staff_id`, and runs raw SELECT, INSERT, UPDATE and DELETE against every table. It proves:
-  - the visibility rule (Public, or you're a member, with no Admin exception);
+  - the visibility rule (Public, or you're a member, with no Admin exception in it; the Admin view has policies and cases of its own);
   - owner-only rows for Ping, Saved, Sections and what's shared with you;
   - the special policies on `staff_member`, `staff_invite`, `pending_file_deletion` and `audit_event`;
   - that each [system function](permissions.md#system-functions) acts for the Staff member in `app.staff_id`, does nothing when it's unset, and can't be steered to another Staff member through its arguments;

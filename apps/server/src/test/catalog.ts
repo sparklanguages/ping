@@ -40,12 +40,21 @@ const SECURITY_DEFINER_FUNCTIONS = [
   // Channel IDs. A policy on channel that read thread_share would recurse (#221, ADR 0015).
   'current_staff_private_shared_thread_ids',
   'current_staff_private_shared_channel_ids',
+  // Policy helper: the Private channel this transaction opened for a company Admin who isn't in
+  // it, while a record of opening it is under 24 hours old (#131, ADR 0015).
+  'current_staff_opened_channel_ids',
+  // System functions: open a Private channel, or an Attachment's, for the acting company Admin
+  // until the transaction ends, and record it (#131).
+  'open_private_channel',
+  'open_private_channel_of_attachment',
+  // System function: every Private channel's name and members, for a company Admin (#131).
+  'list_private_channels',
   // System function: a Channel and its first Channel admin, together (#31).
   'create_channel',
   // System function: the Deactivation clean-up, promotion and archiving, in every Channel (#35).
   'deactivate_staff_member',
   // System function: a company Admin appoints or removes a Channel admin of a Public
-  // channel (#37).
+  // channel (#37), or makes themself Channel admin of a Private one (#131).
   'admin_set_channel_admin',
   // System function: a Channel admin turns a Public channel Private, which starts its
   // System thread and Pings its members (#42).
@@ -70,6 +79,12 @@ const SECURITY_DEFINER_FUNCTIONS = [
   // counter, which ping_app can't update (#217, ADR 0013).
   'thread_assign_number',
 ];
+
+/**
+ * The helper behind an Admin's read-only view of a Private channel. Only SELECT policies for
+ * ping_app may call it, or the view would let an Admin write, or let ping_reader in (ADR 0015).
+ */
+const ADMIN_VIEW_HELPER = 'current_staff_opened_channel_ids';
 
 const APP_ROLES = ['ping_app', 'ping_system', 'ping_reader'];
 
@@ -186,6 +201,23 @@ export async function findCatalogViolations(
     if (!(fn.proconfig ?? []).some((setting) => setting.startsWith('search_path='))) {
       violations.push(`SECURITY DEFINER function ${name} has no pinned search_path`);
     }
+  }
+
+  const adminView = await query<{
+    tablename: string;
+    policyname: string;
+    cmd: string;
+    app_only: boolean;
+  }>(
+    `select tablename, policyname, cmd, roles = array['ping_app']::name[] as app_only
+       from pg_policies
+      where strpos(coalesce(qual, '') || coalesce(with_check, ''), $1) > 0`,
+    [ADMIN_VIEW_HELPER],
+  );
+  for (const { tablename, policyname, cmd, app_only } of adminView.rows) {
+    const policy = `Admin-view policy ${policyname} on ${tablename}`;
+    if (cmd !== 'SELECT') violations.push(`${policy} is not FOR SELECT`);
+    if (!app_only) violations.push(`${policy} is not for ping_app alone`);
   }
 
   violations.push(...(await findReaderViolations(query)));

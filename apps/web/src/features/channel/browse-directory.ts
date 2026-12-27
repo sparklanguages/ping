@@ -7,7 +7,7 @@ import { foldText } from '#/lib/fold-text';
  * The Channels by name, as a reader would sort them. The database sorts by byte, which puts
  * lower-case and accented names after all the others.
  */
-export function sortByName(channels: readonly BrowseChannel[]): BrowseChannel[] {
+export function sortByName<T extends { name: string }>(channels: readonly T[]): T[] {
   return [...channels].sort((a, b) => a.name.localeCompare(b.name));
 }
 

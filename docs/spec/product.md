@@ -7,7 +7,7 @@ What Ping does, rule by rule. The screens are in [screens.md](screens.md), and w
 - A **Staff member** is a person employed by Spark who can sign in. There are about 20.
 - Each Staff member has one company role: **Admin** or **Member**.
 - Admins invite Staff members, set their role, and Deactivate and reactivate them. They can also edit or delete any Thread or Thread Response in the Channels they can see.
-- Admins see only the Private channels they are members of, and Threads in others that are [shared with them](#shared-threads). Private means private, even to Admins.
+- Admins can [find and read every Private channel](#admins-and-private-channels), without being able to write in it, and each opening is recorded. To everyone else, a Private channel they aren't in is hidden.
 - Every active Admin gets an email when someone is invited as an Admin, made an Admin, or made a Member again. Someone made a Member gets it too. The emails name people, never addresses. A failed one is reported to Sentry and doesn't stop the change.
 - Spark always has at least one active Admin. The last active Admin can't demote or Deactivate themself.
 - A Staff member is in one of three states:
@@ -99,7 +99,7 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 
 - A **Channel** is a long-lived space for one topic: a 1:1 line with a manager, a task, a project or a team.
 - Anyone can create a Channel and becomes its first **Channel admin**.
-- A Channel is **Public** (any Staff member can find, view and join it) or **Private** (only its members can find and view it, apart from [Threads shared](#shared-threads) with someone outside it).
+- A Channel is **Public** (any Staff member can find, view and join it) or **Private** (only its members can find and view it, apart from [Threads shared](#shared-threads) with someone outside it and [Admins](#admins-and-private-channels)).
 - Admins choose which Public channels are **Spark channels**: the ones for all staff, which [Browse channels](screens.md#browse-channels) shows first. Every other Public channel sits one step further away, closed under **More Public channels**. This only decides where a Channel is listed: who can find it in search, read it and join it is the same for every Public channel. A Private channel is never a Spark channel.
 - A new Public channel isn't a Spark channel unless an Admin creating it chooses that. Nobody else gets the choice.
 - A Channel's settings are its name, description, visibility, whether it's a **Spark channel** (for a Public channel), and **Who can resolve threads?**, which is either "Any Channel member" (the default) or "Thread author and Channel admins".
@@ -123,10 +123,20 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 ### What company Admins can do to a Channel
 
 - Archive and unarchive any Public channel and any Private channel they're a member of.
-- Make anyone, including themselves, a Channel admin of a Public channel.
+- Make anyone, including themselves, a Channel admin of a Public channel, and only themselves in a Private one.
 - Make any Public channel a [Spark channel](#channels), or stop it being one, unless it's Archived.
 - Nothing else directly. To edit a Public channel's other settings or manage its members, an Admin makes themself Channel admin first, which shows in the member list.
-- Nothing at all on a Private channel they aren't a member of. If one of its Threads is shared with them, they can do there what anyone else it's shared with can, and no more.
+- Read a Private channel they aren't a member of, and nothing else there until they make themself its Channel admin. If one of its Threads is shared with them, they can do there what anyone else it's shared with can.
+
+### Admins and Private channels
+
+An Admin can find and read every Private channel ([#131](https://github.com/sparklanguages/ping/issues/131), [ADR 0015](../adr/0015-access-to-private-channels-from-outside.md)). Staff members are told so when they're onboarded.
+
+- **Finding one:** **See Private channels** on [Browse channels](screens.md#browse-channels), which only Admins have, lists every Private channel with its members, 1:1 and Archived ones included. A Private channel an Admin isn't in appears nowhere else: not in search, the sidebar or the other lists.
+- **Reading it:** it opens straight away, from that list or from a link to the Channel, a Thread or an Attachment. The Admin sees everything the members see and can change nothing: no Threads, Thread Responses, reactions or Saves, and no editing, deleting or unsharing. They get no Pings and no live updates from it. A banner says so on the Channel and its Threads.
+- **The record:** opening one is recorded in the [audit log](#audit-log), at most once per Admin and Channel in 24 hours. Loading the list isn't. Members aren't told.
+- **A Thread there that's shared with the Admin** opens as it does for anyone it's shared with: they can write, there's no banner and nothing is recorded. The Channel itself and its other Threads are read-only and recorded.
+- **Stepping in:** **Make me Channel admin**, in the banner or on the Members tab, makes the Admin a member and Channel admin. They can do this only for themself, and in an Archived Private channel too, so that one with nobody left can be unarchived. It starts no System thread and Pings nobody. It shows in the member list and is recorded.
 
 Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/issues/6), [What happens to a Deactivated Staff member's Channels and Threads?](https://github.com/sparklanguages/ping/issues/5)
 
@@ -135,7 +145,7 @@ Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/
 - Channel admins archive and unarchive their Channel. Company Admins can too, as above.
 - An **Archived channel** stays readable and searchable by everyone who could read it before. Its search results carry an "Archived" badge.
 - An Archived channel leaves its members' sidebars and the Spark channels and More Public channels lists. It keeps its place in their Sections, so unarchiving puts it back where it was.
-- **See Archived channels** on [Browse channels](screens.md#browse-channels) lists the Public ones to every Staff member, and a Private one only to its members.
+- **See Archived channels** on [Browse channels](screens.md#browse-channels) lists the Public ones to every Staff member, and a Private one only to its members. An Admin finds the other Archived Private channels under [See Private channels](#admins-and-private-channels).
 - Archiving and unarchiving Ping nobody, apart from their System threads. Open Pings stay until they're Acknowledged.
 - In an Archived channel:
   - **Blocked:** new Threads, Thread Responses and reactions; edits; deletes by authors; Resolve and reopen; changing settings; adding, removing or promoting members; joining.
@@ -347,7 +357,7 @@ Source: [What happens to a Deactivated Staff member's Channels and Threads?](htt
 
 - **Scope: My Channels**, the default: every Channel you're a member of, Public or Private, plus any [Thread shared with you](#shared-threads) and its Thread Responses. Nothing else from a Shared Thread's Channel. A Shared Thread in an Archived channel doesn't count, as on the Shared Threads screen.
 - **Scope: My Channels + Public** adds every Public channel, joined or not.
-- Private channels you aren't a member of are never searched, in either scope, apart from the Threads shared with you there. The Channel itself is never a result. Admins get no extra reach.
+- Private channels you aren't a member of are never searched, in either scope, apart from the Threads shared with you there. The Channel itself is never a result. Admins get no extra reach here, even for a Private channel they've opened.
 - Archived channels, with an "Archived" badge on their results.
 - Resolved threads, by default.
 - Never deleted Threads or Thread Responses. Content by Deactivated Staff members stays searchable, and they can still be picked in the From filter.
@@ -397,6 +407,6 @@ Source: [Choose Ping's stack and hosting](https://github.com/sparklanguages/ping
 
 ## Audit log
 
-Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, and a success on a Trusted device says so), a wrong password when Ping [asks for it again](#your-password-again), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, an Admin turning a Channel's Spark setting on or off, sharing and unsharing a Private channel's Thread, and company Admins editing or deleting other people's content. Reads are not logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
+Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, and a success on a Trusted device says so), a wrong password when Ping [asks for it again](#your-password-again), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, an Admin turning a Channel's Spark setting on or off, sharing and unsharing a Private channel's Thread, an Admin [opening a Private channel](#admins-and-private-channels) they aren't in, and company Admins editing or deleting other people's content. No other reads are logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
 
 Source: [How is Ping deployed, backed up and monitored?](https://github.com/sparklanguages/ping/issues/12#issuecomment-6862919205)

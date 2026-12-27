@@ -285,13 +285,11 @@ describe('Attachments', () => {
     expect(row?.attachments.map((a) => a.filename)).toEqual(['a.txt', 'b.txt', 'c.txt']);
     expect(row?.attachmentCount).toBe(4);
 
-    // A non-member, Admin or not, gets 404 for a Private channel’s Attachment.
-    for (const outsider of [
-      await createStaffMember(),
-      await createStaffMember({ role: 'admin' }),
-    ]) {
-      expect((await (await as(outsider)).request(`/api/attachments/${ids[0]}`)).status).toBe(404);
-    }
+    // A non-member gets 404 for a Private channel’s Attachment, unless they're a company Admin.
+    const outsider = await as(await createStaffMember());
+    expect((await outsider.request(`/api/attachments/${ids[0]}`)).status).toBe(404);
+    const admin = await as(await createStaffMember({ role: 'admin' }));
+    expect((await admin.request(`/api/attachments/${ids[0]}`)).status).toBe(302);
 
     // An Attachment already attached can't be attached again.
     const again = await request(`/api/channels/${channel.id}/threads`, {

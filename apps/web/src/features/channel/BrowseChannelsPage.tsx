@@ -1,23 +1,26 @@
 import { Link, useSearch } from '@tanstack/react-router';
 import { ChevronLeftIcon } from 'lucide-react';
 import { useRef } from 'react';
-import { Button } from '#/components/ui/button';
+import { Button, buttonVariants } from '#/components/ui/button';
 import { TooltipProvider } from '#/components/ui/tooltip';
-import { ArchivedChannels } from './ArchivedChannels';
+import { cn } from '#/lib/utils';
+import { ArchivedList } from './ArchivedList';
 import { useBrowseChannels } from './api';
 import { filterChannels } from './browse-directory';
 import { ChannelFilter } from './ChannelFilter';
 import { useChannelFilterText } from './channel-filter-text';
 import { MorePublicChannels } from './MorePublicChannels';
+import { PrivateList } from './PrivateList';
 import { SparkBoard, SparkBoardSkeleton } from './SparkBoard';
 
 /**
  * Browse channels (screens.md › Browse channels): the Spark channels on a navy board, then the
  * other Public channels and the Archived ones, each behind a link that opens them here. The box
  * at the top filters the Public ones. The sidebar lists only open Channels you're in, so this is
- * how the rest are found. Accepting an invite lands here.
+ * how the rest are found. Accepting an invite lands here. `canSeePrivate` is for Admins: a link to
+ * every Private channel, which the box never searches.
  */
-export function BrowseChannelsPage() {
+export function BrowseChannelsPage({ canSeePrivate }: { canSeePrivate: boolean }) {
   const { list } = useSearch({ from: '/browse' });
   const [text, changeText, writeTextNow] = useChannelFilterText();
   const boxRef = useRef<HTMLInputElement>(null);
@@ -95,9 +98,45 @@ export function BrowseChannelsPage() {
             </>
           )}
           {/* After the first load, so what loads above doesn't push the link down. */}
-          {filtering || channels.isPending ? null : <ArchivedChannels open={list === 'archived'} />}
+          {filtering || channels.isPending ? null : (
+            <div className="grid grid-cols-1 gap-2">
+              <div className="flex flex-wrap gap-x-6 gap-y-1">
+                <ListLink list="archived" name="Archived channels" open={list === 'archived'} />
+                {canSeePrivate ? (
+                  <ListLink list="private" name="Private channels" open={list === 'private'} />
+                ) : null}
+              </div>
+              {list === 'archived' ? <ArchivedList /> : null}
+              {list === 'private' && canSeePrivate ? <PrivateList /> : null}
+            </div>
+          )}
         </div>
       </div>
     </TooltipProvider>
+  );
+}
+
+/** A link at the bottom of Browse channels that opens a list under it, or closes it. */
+function ListLink({
+  list,
+  name,
+  open,
+}: {
+  list: 'archived' | 'private';
+  name: string;
+  open: boolean;
+}) {
+  return (
+    <Link
+      className={cn(buttonVariants({ variant: 'link' }), 'px-0')}
+      to="/browse"
+      search={(prev) => ({ ...prev, list: open ? undefined : list })}
+      resetScroll={false}
+      // Without this, the link that closes the list counts as the current page.
+      activeOptions={{ explicitUndefined: true }}
+      aria-expanded={open}
+    >
+      {open ? `Hide ${name}` : `See ${name}`}
+    </Link>
   );
 }

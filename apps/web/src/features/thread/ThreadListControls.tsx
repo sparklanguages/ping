@@ -28,14 +28,16 @@ const DIRECTION_LABEL: Record<ThreadListView['direction'], string> = {
 export function ThreadListControls({
   channelId,
   view,
+  asAdmin,
   onChange,
 }: {
   channelId: string;
   view: ThreadListView;
+  asAdmin: boolean;
   onChange(next: Partial<ThreadListView>): void;
 }) {
   // The same query as the feed below, so this reads its cached page.
-  const threads = useThreads(channelId, view);
+  const threads = useThreads(channelId, view, asAdmin);
   const hidden = threads.data?.pages[0]?.resolvedHidden ?? 0;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2">

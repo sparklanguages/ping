@@ -81,7 +81,7 @@ describe('Channel member routes', () => {
           { staffId: gone.id, name: gone.name, isChannelAdmin: false, isDeactivated: true },
         ],
         actorStaffId: bea.id,
-        can: { add: true, remove: false, setChannelAdmin: false },
+        can: { add: true, remove: false, setChannelAdmin: false, makeSelfChannelAdmin: false },
       });
     });
 
@@ -94,13 +94,14 @@ describe('Channel member routes', () => {
         add: false,
         remove: false,
         setChannelAdmin: true,
+        makeSelfChannelAdmin: true,
       });
     });
 
-    it('answers a Private channel to a non-member company Admin exactly as a missing one', async () => {
-      const admin = await createStaffMember({ role: 'admin' });
+    it('answers a Private channel to a non-member exactly as a missing one', async () => {
+      const member = await createStaffMember();
       const channel = await insertChannel({ visibility: 'private' });
-      const request = await as(admin);
+      const request = await as(member);
       const res = await request(members(channel.id));
       expect(res.status).toBe(404);
     });
@@ -336,7 +337,12 @@ describe('Channel member routes', () => {
         isChannelAdmin: true,
         isDeactivated: false,
       });
-      expect(listed.can).toEqual({ add: true, remove: true, setChannelAdmin: true });
+      expect(listed.can).toEqual({
+        add: true,
+        remove: true,
+        setChannelAdmin: true,
+        makeSelfChannelAdmin: false,
+      });
       // Appointing someone outside the Channel adds them, so both are recorded.
       expect((await auditOf(channel.id)).map((e) => [e.kind, e.target_staff_id]).sort()).toEqual([
         ['channel_admin_appointed', admin.id],

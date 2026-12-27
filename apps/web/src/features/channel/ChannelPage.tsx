@@ -15,6 +15,7 @@ import { cn } from '#/lib/utils';
 import { FormError } from '../../components/FormError';
 import { NotFound } from '../../components/NotFound';
 import { ApiError } from '../../lib/api-client';
+import { AdminViewBanner } from './AdminViewBanner';
 import { useChannel, useJoinChannel } from './api';
 import { ChannelSettingsDialog } from './ChannelSettingsDialog';
 import { MembersSkeleton, MembersTab } from './MembersTab';
@@ -26,11 +27,12 @@ type ChannelTab = 'threads' | 'members';
  * open Thread's panel beside them. The Thread pieces come from the router, because one
  * feature never imports another: `startThread` is the + New Thread control, `listControls`
  * the Thread list controls beside the tabs, `children` the feed, and `panel` the open
- * Thread.
+ * Thread. `asAdmin` asks for a company Admin's view of the whole Private channel (`useChannel`).
  */
 export function ChannelPage({
   channelId,
   tab,
+  asAdmin,
   startThread,
   listControls,
   children,
@@ -38,20 +40,18 @@ export function ChannelPage({
 }: {
   channelId: string;
   tab: ChannelTab;
+  asAdmin: boolean;
   startThread?: ReactNode;
   listControls?: ReactNode;
   children?: ReactNode;
   panel?: ReactNode;
 }) {
-  const channel = useChannel(channelId);
+  const channel = useChannel(channelId, asAdmin);
   if (channel.isPending) {
     return (
-      <div className="flex h-full min-h-0">
-        <div className="min-w-0 flex-1 overflow-auto">
-          <ChannelSkeleton tab={tab} />
-        </div>
-        {panel}
-      </div>
+      <ChannelFrame banner={null} panel={panel}>
+        <ChannelSkeleton tab={tab} />
+      </ChannelFrame>
     );
   }
   if (channel.isError) {
@@ -64,23 +64,47 @@ export function ChannelPage({
     );
   }
   return (
-    <div className="flex h-full min-h-0">
-      <div className="min-w-0 flex-1 overflow-auto">
-        <ChannelBar
-          channel={channel.data}
-          tab={tab}
-          startThread={startThread}
-          listControls={listControls}
-        />
-        {tab === 'members' ? (
-          <MembersTab channel={channel.data} />
-        ) : (
-          <section className="px-4 pt-3 pb-20 md:px-5" aria-label="Threads">
-            {children}
-          </section>
-        )}
+    <ChannelFrame
+      banner={channel.data.isAdminView ? <AdminViewBanner channelId={channelId} /> : null}
+      panel={panel}
+    >
+      <ChannelBar
+        channel={channel.data}
+        tab={tab}
+        startThread={startThread}
+        listControls={listControls}
+      />
+      {tab === 'members' ? (
+        <MembersTab channel={channel.data} asAdmin={asAdmin} />
+      ) : (
+        <section className="px-4 pt-3 pb-20 md:px-5" aria-label="Threads">
+          {children}
+        </section>
+      )}
+    </ChannelFrame>
+  );
+}
+
+/**
+ * The Channel beside its open Thread's panel, under a banner across both. One frame for loading
+ * and loaded, so the panel stays mounted as the Channel arrives.
+ */
+function ChannelFrame({
+  banner,
+  panel,
+  children,
+}: {
+  banner: ReactNode;
+  panel: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {banner}
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-auto">{children}</div>
+        {panel}
       </div>
-      {panel}
     </div>
   );
 }
@@ -151,8 +175,9 @@ function ChannelBar({
   listControls: ReactNode;
 }) {
   const isPrivate = channel.visibility === 'private';
-  // Someone here through a Shared Thread: they take part in it, and in nothing else.
-  const hasOnlyShares = isPrivate && !channel.isMember;
+  // Someone here through a Shared Thread, who takes part in it and in nothing else, or a company
+  // Admin only reading.
+  const isOutside = isPrivate && !channel.isMember;
   // The Channel name and the Settings button open the one dialog.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const openSettings = () => setSettingsOpen(true);
@@ -203,7 +228,7 @@ function ChannelBar({
         </span>
         <ChannelActions
           channel={channel}
-          startThread={hasOnlyShares || channel.isArchived ? null : startThread}
+          startThread={isOutside || channel.isArchived ? null : startThread}
           onOpenSettings={openSettings}
         />
       </div>

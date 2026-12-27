@@ -1,6 +1,6 @@
 # Two ways into a Private channel from outside, each with its own policies
 
-**Status:** accepted. Shared Threads (#221) are built. The Admin view (#131) isn't yet.
+**Status:** accepted, and both are built: Shared Threads (#221) and the Admin view (#131). Amended on 27 December 2026 for the Admin view: see [the amendment](#amendment-2026-12-27-the-admin-view).
 
 Until now "Private means private" had no exception ([ADR 0004](0004-rls-roles-and-staff-member-table.md)). Two changes add one each:
 
@@ -50,7 +50,7 @@ Someone who is both an Admin and has the Thread shared with them uses the share 
 - **The policies are `FOR SELECT` only,** on `channel`, `channel_member`, `thread`, `thread_response`, `reaction`, `mention`, `thread_share` and attached `attachment` rows. `ping` and `saved_thread` get none.
 - **`pending_file_deletion_insert` must stay narrower than reading.** It accepts only a file the Staff member removed, or one on a Thread they may delete, and for a company Admin's Threads it names the Channels they can read as a member or because they're Public. A read-only exception on `attachment` must not widen it.
 - **The "See Private channels" list is its own system function,** returning each Private channel's name and members to an active Admin. It opens nothing, so the policies never need an "all Private channels" case.
-- **`admin_set_channel_admin`** is extended to Private channels.
+- **`admin_set_channel_admin`** is extended to Private channels, for the acting Admin only, and works while the Channel is Archived ([amendment](#amendment-2026-12-27-the-admin-view)).
 
 ### Permissions module
 
@@ -92,7 +92,7 @@ Being able to read a row no longer means it belongs in a list. Each of these say
 
 ## Before either is released
 
-- **Staff members are told first** (#215).
+- **Staff members are told when they're onboarded.** This used to say they're told first (#215). It no longer blocks a release.
 - **A security review per slice,** against W1, W2 and W4 of the [threat model](../threat-model.md). It tries to read a second Thread through a share, to write through the Admin view, and to reach either exception as `ping_reader`.
 - **RLS suite, raw SQL, for each table above:**
   - a share reads its own Thread and nothing from another Thread in the same Channel;
@@ -122,3 +122,14 @@ Being able to read a row no longer means it belongs in a list. Each of these say
 - **Making the person a member with a limited role:** rejected, as in [ADR 0014](0014-shared-threads.md). Every "are they a member?" check would have to learn the exception.
 - **Hiding the Channel's name and members from someone a Thread is shared with:** rejected by Patrick on 22 December 2026. Only the other Threads are private to them.
 - **Ending an earlier share when someone leaves the Channel:** rejected by Patrick on 22 December 2026, to match Public channels.
+
+## Amendment (2026-12-27): the Admin view
+
+Building #131 settled what this ADR left open.
+
+- **"Make me Channel admin" in a Private channel is for the acting Admin only.** `admin_set_channel_admin` makes them a member and Channel admin there, and does nothing else in a Private channel: it appoints nobody else, and removes nobody's role. In a Public channel it does what it did before.
+- **It works while the Private channel is Archived.** Otherwise a Private channel whose members have all left Spark could never be recovered. The Admin can then unarchive it as its Channel admin. An Archived Public channel still refuses.
+- **An Admin with one of the Channel's Threads shared with them** has both ways in, and the narrower one wins where it applies. That Thread opens through the share: they take part in it, and nothing is recorded. The Channel page, and any other Thread, is the Admin view: read-only and recorded. The page behind their Shared Thread asks only for what the share gives, so opening that Thread never opens the Channel.
+- **The server tries without the Admin view first.** A read runs as the Staff member's own, and only if that finds nothing does it call `open_private_channel` and try again. A Thread that doesn't exist rolls the record back, because nothing was read. The Channel page of an Admin with a share asks for the Admin view by name (`?view=admin`).
+- **An Attachment's link names no Channel,** so `open_private_channel_of_attachment` finds it. It answers false alike for a file that doesn't exist, one that was removed, and anyone who isn't an Admin.
+- **`pending_file_deletion_insert` did need narrowing.** Its case for "a Thread you started" named no Channel. An Admin who had started a Thread, left that Private channel and then opened it could have queued its files. The policy now names the Channels in both cases.

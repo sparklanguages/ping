@@ -2,6 +2,10 @@
 // or the actor is a member of it. This is the same for everyone, Admins included. Seeing a
 // Channel is wider: it adds a Private channel with a Thread shared with the actor, and gives
 // none of its other Threads (ADR 0015).
+//
+// The one exception is a company Admin's read-only view of a Private channel they aren't in
+// (canViewPrivateChannel). It's a decision of its own, never part of reading or seeing, so
+// nothing that asks those lets an Admin write there.
 import {
   type ChannelMembers,
   type ChannelView,
@@ -38,7 +42,10 @@ export function canListOwnChannels(_actor: Actor): Decision {
   return allow();
 }
 
-/** Public, or a member. A Private channel is hidden from everyone else, company Admins included. */
+/**
+ * Public, or a member. A Private channel is hidden from everyone else. Company Admins are
+ * included: they view one through canViewPrivateChannel, which gives nothing else.
+ */
 export function canReadChannel(_actor: Actor, channel: ChannelAccess): Decision {
   if (channel.visibility === 'public' || channel.isMember) return allow();
   return deny({ kind: 'hidden' });
@@ -56,6 +63,24 @@ export function canSeeChannel(actor: Actor, channel: SeeChannelAccess): Decision
   const read = canReadChannel(actor, channel);
   if (read.allow || !channel.hasSharedThread || channel.isArchived) return read;
   return allow();
+}
+
+/**
+ * The Admin view: a company Admin reads a Private channel they aren't in, Archived or not, with
+ * everything in it. Reading is all it allows. Routes ask this only for a Channel withAdminView
+ * has opened, which records it, and then compute every control as for anyone it's hidden from.
+ */
+export function canViewPrivateChannel(actor: Actor, channel: ChannelAccess): Decision {
+  if (actor.role === 'admin' && channel.visibility === 'private' && !channel.isMember) {
+    return allow();
+  }
+  return deny({ kind: 'hidden' });
+}
+
+/** "See Private channels": company Admins list every Private channel, with its members. */
+export function canListPrivateChannels(actor: Actor): Decision {
+  if (actor.role === 'admin') return allow();
+  return deny({ kind: 'refused', message: 'Only Admins can see every Private channel.' });
 }
 
 /**
@@ -237,6 +262,14 @@ function actsAsCompanyAdmin(actor: Actor, channel: ChannelAccess): boolean {
   return actor.role === 'admin' && channel.visibility === 'public';
 }
 
+/**
+ * "Make me Channel admin" in a Private channel: a company Admin who isn't Channel admin there,
+ * for themself only. It works in an Archived one too, so they can then unarchive it.
+ */
+function stepsIntoPrivateChannel(actor: Actor, channel: MembershipAccess): boolean {
+  return actor.role === 'admin' && channel.visibility === 'private' && !channel.isChannelAdmin;
+}
+
 /** Channel admins of the Channel, and company Admins on a Public one. */
 function canSetChannelAdmins(actor: Actor, channel: MembershipAccess): Decision {
   const base = canChangeMembers(actor, channel);
@@ -264,8 +297,8 @@ export function needsCompanyAdminPower(
 
 /**
  * Channel admins appoint members as Channel admins and remove the role. A company Admin
- * does both on a Public channel, for anyone including themself, member or not. A Channel
- * always keeps an active Channel admin.
+ * does both on a Public channel, for anyone including themself, member or not; in a Private
+ * one they may only appoint themself. A Channel always keeps an active Channel admin.
  */
 export function canSetChannelAdmin(
   actor: Actor,
@@ -273,6 +306,8 @@ export function canSetChannelAdmin(
   target: ChannelAdminTarget,
   makeChannelAdmin: boolean,
 ): Decision {
+  const isSelf = target.staffId === actor.staffId;
+  if (makeChannelAdmin && isSelf && stepsIntoPrivateChannel(actor, channel)) return allow();
   const base = canSetChannelAdmins(actor, channel);
   if (!base.allow) return base;
   const asCompanyAdmin = actsAsCompanyAdmin(actor, channel);
@@ -404,6 +439,7 @@ export function channelActions(actor: Actor, channel: MembershipAccess): Channel
     unarchive: canUnarchiveChannel(actor, channel).allow,
     // The answer is the same for on and off.
     setSparkChannel: canChangeChannelSettings(actor, channel, { isSparkChannel: true }).allow,
+    viewAsAdmin: canViewPrivateChannel(actor, channel).allow,
   };
 }
 
@@ -427,6 +463,9 @@ export function channelMemberActions(
     add: canAddMembers(actor, channel).allow,
     remove: canRemoveMembers(actor, channel).allow,
     setChannelAdmin: canSetChannelAdmins(actor, channel).allow,
+    makeSelfChannelAdmin:
+      stepsIntoPrivateChannel(actor, channel) ||
+      (!channel.isChannelAdmin && canSetChannelAdmins(actor, channel).allow),
   };
 }
 
@@ -481,4 +520,12 @@ export function requireCanListOwnChannels(actor: Actor): void {
 
 export function requireCanSeeChannel(actor: Actor, channel: SeeChannelAccess): void {
   requireAllowed(canSeeChannel(actor, channel));
+}
+
+export function requireCanViewPrivateChannel(actor: Actor, channel: ChannelAccess): void {
+  requireAllowed(canViewPrivateChannel(actor, channel));
+}
+
+export function requireCanListPrivateChannels(actor: Actor): void {
+  requireAllowed(canListPrivateChannels(actor));
 }

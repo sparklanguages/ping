@@ -24,6 +24,7 @@ export { createChannel } from './create-channel';
 export { deactivateStaffMember } from './deactivate-staff-member';
 export { fanOutPings } from './fan-out-pings';
 export { makeChannelPrivate } from './make-channel-private';
+export { listPrivateChannels, withAdminView } from './open-private-channel';
 export { pingNewlyShared } from './ping-newly-shared';
 export { setSparkChannel } from './set-spark-channel';
 

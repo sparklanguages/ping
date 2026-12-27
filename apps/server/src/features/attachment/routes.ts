@@ -23,6 +23,8 @@ import {
   requireCanDownloadAttachment,
   requireCanRemoveAttachment,
 } from '../../permissions/attachment';
+import { requireCanViewPrivateChannel } from '../../permissions/channel';
+import { withAdminView } from '../../system-actions';
 import { prepareFile } from './prepare-file';
 import {
   auditAdminRemoval,
@@ -107,20 +109,24 @@ export function attachmentRoutes({ auth, database, storage }: Options) {
   return (
     new Hono()
       // Open an Attachment: anyone who can read its Thread (a pending one, only its
-      // uploader). Redirects to a signed link that expires in under 5 minutes, served as a
+      // uploader), and a company Admin in a Private channel they aren't in, once it's recorded. Redirects to a signed link that expires in under 5 minutes, served as a
       // download, or inline for images, with the type the server detected.
       .get('/:attachmentId', signedIn(auth), validate('param', attachmentParams), async (c) => {
         const { attachmentId } = c.req.valid('param');
-        const link = await withActorTx(c, async (ctx) => {
-          const target = await findDownloadTarget(ctx, attachmentId);
-          if (!target) throw new NotFoundError();
-          requireCanDownloadAttachment(ctx.actor, target);
-          return requireStorage(storage).signedDownloadUrl(target.objectKey, {
-            filename: target.filename,
-            contentType: target.contentType,
-            inline: isImageType(target.contentType),
-          });
-        });
+        const link = await withActorTx(c, (ctx) =>
+          withAdminView(ctx, { attachmentId }, async (isAdminView) => {
+            const target = await findDownloadTarget(ctx, attachmentId);
+            if (!target) throw new NotFoundError();
+            if (isAdminView && target.channel) {
+              requireCanViewPrivateChannel(ctx.actor, target.channel);
+            } else requireCanDownloadAttachment(ctx.actor, target);
+            return requireStorage(storage).signedDownloadUrl(target.objectKey, {
+              filename: target.filename,
+              contentType: target.contentType,
+              inline: isImageType(target.contentType),
+            });
+          }),
+        );
         c.header('X-Content-Type-Options', 'nosniff');
         return c.redirect(link, 302);
       })
