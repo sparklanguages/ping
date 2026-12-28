@@ -160,7 +160,7 @@ Two accounts of the same AI app share one row, and Disconnect ends both.
 1. The token is valid, was issued for Ping's MCP address and carries `ping:read`.
 2. The connection still exists and is within its limits.
 3. The token was issued after that connection was first made. Otherwise a token from before a Disconnect would work again once the person reconnects. A token's `iat` is in whole seconds, so compare it with the consent's `created_at` rounded down to the second, or a brand new connection could be refused.
-4. The flags are on for this person and AI app.
+4. The AI app's flag is on for this person.
 5. The Staff member is active.
 
 - **A real "no" answers 401** with the `WWW-Authenticate` header, which is what makes an AI app offer to connect again.
@@ -205,7 +205,7 @@ A person's own email change also calls `cancelLinksAndSignIns`, but must not end
 
 Ping uses PostHog, on its EU Cloud, for feature flags in general; Connected apps is the first use ([ADR 0016](../adr/0016-posthog-for-feature-flags-and-the-usage-record.md)).
 
-- **Four flags:** `connected-apps`, and `connected-apps-claude`, `connected-apps-gemini` and `connected-apps-chatgpt`. An AI app works for someone only when the main flag and its own are both on for them. Everyone starts off, new Staff members included.
+- **Three flags, one for each AI app:** `connected-apps-claude`, `connected-apps-gemini` and `connected-apps-chatgpt`. An AI app works for someone when its flag is on for them. Everyone starts off, new Staff members included. There is no main flag, so switching everything off means switching off all three.
 - **One function answers on, off or unknown,** and all of Ping uses it. "Off" means `getFlag()` returned exactly `false`. A deleted flag, or flags that never loaded, are "unknown". `isEnabled()` can't tell these apart, so nothing uses it.
 - **Ping checks the flags on every call, and that's all.** On works, off is refused, and "unknown" is refused as temporary. A flag never ends a connection, and Ping keeps no record of flag changes.
 - **PostHog is asked every 30 seconds,** from memory, with no database query. If it can't be reached, Ping keeps its last copy.
