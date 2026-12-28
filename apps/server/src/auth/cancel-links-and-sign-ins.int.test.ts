@@ -38,6 +38,7 @@ function post(path: string, body: unknown = {}, cookie?: string) {
 /** Asks for a reset link and returns its token. */
 async function askForReset(member: StaffFixture): Promise<string> {
   await post('/api/auth/request-password-reset', { email: member.email });
+  await testApp.settled();
   return resetTokenFor(testApp.mailbox, member.email);
 }
 

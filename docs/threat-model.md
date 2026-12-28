@@ -67,7 +67,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 ## Surfaces
 
 ### S1 Sign-in and account links
-- paths: `apps/server/src/auth/**`, `apps/server/src/features/staff/accept-routes.ts`, `apps/server/src/features/staff/email-change-routes.ts`, `apps/server/src/system-actions/accept-invite.ts`, `apps/server/src/lib/invite.ts`, `apps/server/src/lib/password-reset.ts`, `apps/server/src/lib/email-change.ts`, `apps/server/src/lib/one-time-password.ts`, `apps/server/src/lib/rate-limit.ts`, `apps/server/src/lib/email.ts`
+- paths: `apps/server/src/auth/**`, `apps/server/src/features/staff/accept-routes.ts`, `apps/server/src/features/staff/email-change-routes.ts`, `apps/server/src/system-actions/accept-invite.ts`, `apps/server/src/lib/invite.ts`, `apps/server/src/lib/password-reset.ts`, `apps/server/src/lib/email-change.ts`, `apps/server/src/lib/one-time-password.ts`, `apps/server/src/lib/rate-limit.ts`, `apps/server/src/lib/tries.ts`, `apps/server/src/lib/email.ts`
 - reached by: P1, P5, P2, P4
 - input: email, password, One-time password, cookies, and invite, reset and email-change tokens
 - invariants:
@@ -76,7 +76,10 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
   - I3 An invite token works once, for an Invited person, and only its hash is stored. Enforced: `apps/server/src/system-actions/accept-invite.ts` `acceptInvite`, `apps/server/src/lib/invite.ts` `hashInviteToken`.
   - I4 Sending or checking a One-time password needs a live sign-in challenge, and nobody can turn One-time passwords off for themself. Enforced: `apps/server/src/auth/one-time-password.ts` `oneTimePasswordBeforeHook`, `UNUSED_TWO_FACTOR_PATHS`.
   - I5 An email changes only through a link that works once. An Admin's link also stops working if that Admin or the Member is Deactivated or changes role, and for 7 days after the Member stops being an Admin. Enforced: `apps/server/src/features/staff/email-change-routes.ts` `takeEmailChangeToken`, `canUseAdminEmailChangeLink`.
-  - I6 Rate limits key only on the IP that Fly sets. Enforced: `apps/server/src/auth/client-ip.ts` `CLIENT_IP_HEADERS`.
+  - I6 Per-client rate limits key only on the IP that Fly sets, and count one IPv6 /64 as one client. Enforced: `apps/server/src/auth/client-ip.ts` `CLIENT_IP_HEADERS`, `clientKey`.
+  - I41 Wrong passwords at sign-in are limited per email, 10 in 5 minutes from any IP, with the same answer whether or not anyone has the email. A Trusted device has a count of its own. Enforced: `apps/server/src/auth/sign-in-tries.ts` `signInTriesBeforeHook`.
+  - I42 One Staff member is sent at most 10 One-time passwords an hour and 20 in 24 hours, and can guess wrong 10 times in 15 minutes, over all their sign-in challenges. Each is counted before the send or the check. Enforced: `apps/server/src/auth/queries.ts` `takeOneTimePasswordSend`, `apps/server/src/auth/one-time-password.ts` `oneTimePasswordBeforeHook`.
+  - I43 Asking for a reset link answers without waiting for the email. Enforced: `apps/server/src/auth/index.ts` `sendResetPassword`.
   - I38 A changed password or email, and a Deactivation, cancel the Staff member's unused reset and email-change links and sign-ins in progress. Enforced: `apps/server/src/auth/queries.ts` `cancelLinksAndSignIns`.
   - I39 Changing your own email or a Member's, inviting someone, making someone an Admin and reactivating an Admin each need the Staff member's own password in the request, with at most 5 wrong tries in 15 minutes. Enforced: `apps/server/src/auth/confirm-password.ts` `confirmPassword`.
 - sinks: creating sessions, setting passwords, changing emails, sending email
@@ -111,6 +114,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - input: the session cookie and `Last-Event-ID`
 - invariants:
   - I17 Each event is checked for each receiver when it is sent, replayed events included. Enforced: `apps/server/src/lib/sse/routes.ts` `receive`, `apps/server/src/permissions/live.ts` `canReceiveLiveEvent`.
+  - I44 A stream delivers nothing once the session that opened it has ended or expired. Enforced: `apps/server/src/lib/sse/routes.ts` `receive`, `apps/server/src/lib/sse/hub.ts` `endSession`.
   - I18 An event carries a kind and IDs, never content. Enforced: `packages/shared/src/live.ts` `liveEvent`.
 - sinks: writing events to other people's open streams
 

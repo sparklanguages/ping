@@ -19,13 +19,13 @@ import type { Auth } from './index';
 import { findActiveStaffRole } from './queries';
 
 /** What signedIn leaves on the context, for route middleware that runs after it. */
-export type SessionEnv = { Variables: { session: { staffId: string } } };
+export type SessionEnv = { Variables: { session: { id: string; staffId: string } } };
 
 export function signedIn(auth: Auth) {
   return createMiddleware<SessionEnv>(async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) throw new UnauthenticatedError();
-    c.set('session', { staffId: session.user.id });
+    c.set('session', { id: session.session.id, staffId: session.user.id });
     await next();
   });
 }

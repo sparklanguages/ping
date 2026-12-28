@@ -640,8 +640,8 @@ export const sectionChannel = pgTable(
 
 /**
  * Why a sign_in_failed event failed: a wrong password, a wrong or used-up One-time
- * password (`code`), a Deactivated Staff member, an account locked after too many wrong
- * One-time passwords, a One-time password check with no sign-in in progress
+ * password (`code`), a Deactivated Staff member, a refusal without checking after too many
+ * wrong passwords or One-time passwords (`locked`), a One-time password check with no sign-in in progress
  * (`no_challenge`: never started, or timed out), or any other refusal.
  */
 export type SignInFailureReason =

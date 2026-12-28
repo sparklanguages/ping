@@ -9,6 +9,9 @@ export function signInErrorMessage(error: { status: number; code?: string | unde
   if (error.status === 403 && error.code === DEACTIVATED_CODE) {
     return 'You’ve been Deactivated in Ping. Ask a Ping Admin.';
   }
+  if (error.code === 'TOO_MANY_WRONG_PASSWORDS') {
+    return 'Too many wrong passwords. Wait 5 minutes, or reset your password.';
+  }
   if (error.status === 429) return 'Too many attempts. Wait a minute, then try again.';
   return 'Something went wrong. Try again.';
 }
@@ -73,6 +76,11 @@ const ONE_TIME_PASSWORD_REFUSALS: Record<string, OneTimePasswordRefusal> = {
   ONE_TIME_PASSWORD_SEND_LIMIT: {
     message: RESTART_MESSAGES['send-limit'],
     restart: 'send-limit',
+  },
+  ONE_TIME_PASSWORD_STAFF_LIMIT: {
+    message:
+      'We’ve sent you too many one-time passwords. Try again later, or reset your password to sign in now.',
+    restart: null,
   },
   INVALID_TWO_FACTOR_COOKIE: { message: RESTART_MESSAGES['timed-out'], restart: 'timed-out' },
 };

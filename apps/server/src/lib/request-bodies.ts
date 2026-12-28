@@ -2,7 +2,7 @@
 // client may have at once. This sits in front of Hono, so it covers every route, and a body
 // that no route reads.
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
-import { clientIp } from '../auth/client-ip';
+import { clientIp, clientKey } from '../auth/client-ip';
 import { errorResponse, TooManyRequestsError } from './errors';
 
 /** How long a body may take to arrive. The largest is 1 MiB, Attachments aside. */
@@ -11,23 +11,6 @@ const BODY_ARRIVAL_MS = 30_000;
 const MAX_ARRIVING_BODIES = 30;
 /** How long a refused client gets to read its answer before the connection closes. */
 const CLOSE_AFTER_MS = 500;
-
-/**
- * Who an address counts as. One IPv6 customer gets at least a /64, so its first four groups
- * count together.
- */
-export function clientKey(ip: string): string {
-  if (!ip.includes(':') || ip.includes('.')) return ip;
-  const [head = '', tail] = ip.toLowerCase().split('::');
-  const groups = (part: string) => (part ? part.split(':') : []);
-  const start = groups(head);
-  const end = tail === undefined ? [] : groups(tail);
-  const zeros = Array<string>(Math.max(0, 8 - start.length - end.length)).fill('0');
-  return [...start, ...zeros, ...end]
-    .slice(0, 4)
-    .map((group) => Number.parseInt(group, 16).toString(16))
-    .join(':');
-}
 
 /** What Hono's `c.env` holds. Set by @hono/node-server; a request made in-process has none. */
 function incomingOf(env: unknown): IncomingMessage | undefined {

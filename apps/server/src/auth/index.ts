@@ -8,6 +8,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { ServerConfig } from '../config';
 import { type Database, schema } from '../db';
+import type { BackgroundWork } from '../lib/background-work';
 import type { Mailer, SendResult } from '../lib/email';
 import { EMAIL_CHANGE_LIFETIME_SECONDS, emailChangeEmail } from '../lib/email-change';
 import {
@@ -16,6 +17,7 @@ import {
   resetEmail,
   resetEmailLimit,
 } from '../lib/password-reset';
+import { liveHub } from '../lib/sse/publish';
 import { CLIENT_IP_HEADERS } from './client-ip';
 import { recordEmailChangeLink, reportEmailChangeSend } from './email-change';
 import {
@@ -27,6 +29,7 @@ import {
 import { findStaffForSignIn, isActiveStaff } from './queries';
 import { signInAuditPlugin } from './sign-in-audit';
 import { DEACTIVATED_CODE } from './sign-in-failure';
+import { createSignInTries, givingBackTries, signInTriesBeforeHook } from './sign-in-tries';
 
 const SEVEN_DAYS = 60 * 60 * 24 * 7;
 
@@ -45,6 +48,8 @@ export type AuthEmailServices = {
    * daily total of reset emails.
    */
   reportError(error: unknown): void;
+  /** Where reset emails go out, after the answer. A shutdown waits for them. */
+  background: BackgroundWork;
 };
 
 /** Better Auth's answer to a dead reset link, used too for one Ping refuses. */
@@ -121,9 +126,11 @@ export function createAuth(
     }
   }
 
-  const oneTimePasswordCheck = oneTimePasswordBeforeHook(database);
+  const tries = createSignInTries();
+  const signInTriesCheck = signInTriesBeforeHook(database, tries);
+  const oneTimePasswordCheck = oneTimePasswordBeforeHook(database, tries);
 
-  return betterAuth({
+  const auth = betterAuth({
     appName: 'Ping',
     baseURL: config.baseUrl,
     basePath: '/api/auth',
@@ -148,7 +155,11 @@ export function createAuth(
       // link (see lib/password-reset.ts), never Better Auth's `url`.
       resetPasswordTokenExpiresIn: RESET_LIFETIME_SECONDS,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: ({ user, token }) => sendResetLink(user, token),
+      // The email goes out in the background, and the answer doesn't wait for it. Not Better
+      // Auth's `backgroundTasks`, which would also stop an email change from learning whether
+      // its link went.
+      sendResetPassword: async ({ user, token }) =>
+        services.background.add(sendResetLink(user, token)),
     },
     // Changing your email (product.md › Profiles): Better Auth's change-email flow, with
     // the link going straight to the new address (no confirmation from the old one, and
@@ -200,7 +211,7 @@ export function createAuth(
       ...(config.signInCodes
         ? [oneTimePasswordPlugin(database, { mailer: services.mailer, appUrl: services.appUrl })]
         : []),
-      signInAuditPlugin({ database, signInCodes: config.signInCodes }),
+      signInAuditPlugin({ database, signInCodes: config.signInCodes, tries }),
     ],
     databaseHooks: {
       session: {
@@ -220,10 +231,17 @@ export function createAuth(
             }
           },
         },
+        delete: {
+          // Signing out, a password reset and revoking a session close its live streams at
+          // once. Ping's own deletes go around this hook, so a stream also checks its session
+          // before every event (lib/sse/routes.ts).
+          after: async (session) => liveHub.endSession(session.id),
+        },
       },
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-in/email') await signInTriesCheck(ctx);
         if (config.signInCodes) await oneTimePasswordCheck(ctx);
         if (ctx.path !== '/reset-password') return;
         const token: unknown = ctx.body?.token ?? ctx.query?.token;
@@ -254,6 +272,8 @@ export function createAuth(
       }),
     },
   });
+  auth.handler = givingBackTries(auth.handler);
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

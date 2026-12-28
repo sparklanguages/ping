@@ -49,12 +49,14 @@ Sign-in is by email and password. Public sign-up is disabled: the only way in is
 
 A password must be at least 12 characters, and Better Auth's breached-password check refuses one that appears in a known breach.
 
+After 10 wrong passwords for one email in 5 minutes, whichever computers they come from, sign-in with that email is refused until the 5 minutes are over, even with the right password. The message says to wait 5 minutes or reset the password, and it's the same for an email nobody has. A Trusted device has 10 tries of its own, so wrong passwords typed elsewhere don't stop someone signing in there. Resetting the password starts the count again.
+
 ### One-time passwords
 
 Added after the MVP ([#129](https://github.com/sparklanguages/ping/issues/129), [ADR 0010](../adr/0010-email-one-time-passwords.md)), and switched on with `SIGN_IN_CODES=on`. With it off, sign-in is the password alone.
 
 - After a correct password, Ping emails every Staff member, Admins included, a 6-digit **One-time password** and asks for it. There is no authenticator app, no backup codes and no setup: every Staff member's email is already verified. Nobody is exempt, and nothing turns it off for one person.
-- A One-time password works once, for 10 minutes, and allows 5 wrong guesses. **Send a new one-time password** waits 60 seconds between sends, and allows 3 per sign-in. 10 wrong One-time passwords in a row lock the account for 15 minutes.
+- A One-time password works once, for 10 minutes, and allows 5 wrong guesses. **Send a new one-time password** waits 60 seconds between sends, and allows 3 per sign-in. 10 wrong One-time passwords in a row, over all their sign-ins, lock the account for 15 minutes. Each Staff member is sent at most 10 an hour and 20 in 24 hours, over all their sign-ins; an email that fails to send doesn't count. Past that, the page says to try again later or reset the password, which starts the count again.
 - **Trust this device** is ticked by default. On a **Trusted device** Ping doesn't ask again for 30 days, and each sign-in there renews the 30 days. Resetting the password forgets every Trusted device.
 - Resetting the password also cancels any other sign-in in progress and any unused reset or email-change link.
 - A Deactivated Staff member is refused at the password, before any One-time password is sent.
@@ -91,7 +93,7 @@ Added after the MVP ([#129](https://github.com/sparklanguages/ping/issues/129), 
 
 - Invite and reset emails are sent inline over SMTP (Resend), with no queue. Sender details are in [platform.md](platform.md#email).
 - If an invite email fails, the invite still exists, the Admin sees "Email not sent, Resend", and the failure is reported to Sentry.
-- If a reset email fails, the person still sees the generic reply, and the failure is reported to Sentry.
+- If a reset email fails, the person still sees the generic reply, and the failure is reported to Sentry. The reply never waits for the email.
 
 Source: [How do the first Admins get in, and how do invite and reset emails arrive?](https://github.com/sparklanguages/ping/issues/15#issuecomment-6863586131)
 
@@ -402,11 +404,12 @@ Sources: [What can search find in the MVP?](https://github.com/sparklanguages/pi
 - An event carries only IDs and a kind, never content. The browser then fetches what changed through the ordinary, permission-checked API, so the stream can't leak text a Staff member may not read.
 - Every user action is an ordinary request. The stream only pushes.
 - The server sends a heartbeat every 20–30 seconds. A client that reconnects resumes with `Last-Event-ID`; one that has fallen too far behind refetches.
+- The connection ends with the session that opened it. Signing out or resetting the password closes it at once. A session that ended any other way, such as by expiring, gets no more events, and its connection closes at the next one.
 
 Source: [Choose Ping's stack and hosting](https://github.com/sparklanguages/ping/issues/3) and [ADR 0001](../adr/0001-portable-low-cost-eu-stack.md).
 
 ## Audit log
 
-Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, and a success on a Trusted device says so), a wrong password when Ping [asks for it again](#your-password-again), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, an Admin turning a Channel's Spark setting on or off, sharing and unsharing a Private channel's Thread, an Admin [opening a Private channel](#admins-and-private-channels) they aren't in, and company Admins editing or deleting other people's content. No other reads are logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
+Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, or that there had been too many wrong ones, and a success on a Trusted device says so), a wrong password when Ping [asks for it again](#your-password-again), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, an Admin turning a Channel's Spark setting on or off, sharing and unsharing a Private channel's Thread, an Admin [opening a Private channel](#admins-and-private-channels) they aren't in, and company Admins editing or deleting other people's content. No other reads are logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
 
 Source: [How is Ping deployed, backed up and monitored?](https://github.com/sparklanguages/ping/issues/12#issuecomment-6862919205)
