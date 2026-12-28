@@ -73,6 +73,33 @@ export async function hasSharedThread({ tx, actor }: ActorTx, channelId: string)
 }
 
 /**
+ * Everyone who could open a Private channel: its members, the people its Threads are shared
+ * with, and company Admins, who can view it. They're told by name that it was deleted, because
+ * nobody can look it up afterwards. Read it before deleting.
+ */
+export async function listPrivateChannelAudience(
+  { tx }: ActorTx,
+  channelId: string,
+): Promise<string[]> {
+  const rows = await tx
+    .select({ staffId: staffMember.id })
+    .from(staffMember)
+    .where(
+      and(
+        isNull(staffMember.deactivatedAt),
+        sql`(${staffMember.role} = 'admin'
+          or exists (select 1 from ${channelMember}
+                      where ${channelMember.channelId} = ${channelId}
+                        and ${channelMember.staffId} = ${staffMember.id})
+          or exists (select 1 from ${threadShare}
+                      where ${threadShare.channelId} = ${channelId}
+                        and ${threadShare.staffId} = ${staffMember.id}))`,
+      ),
+    );
+  return rows.map(({ staffId }) => staffId);
+}
+
+/**
  * The sidebar: the Channels the actor is a member of, by name, except Archived ones.
  * Filtered on their own channel_member rows: row-level security alone would also return
  * every Public channel. An Archived channel keeps its Section placement, so unarchiving

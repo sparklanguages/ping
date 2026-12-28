@@ -6,6 +6,8 @@ import {
   channelMemberParams,
   channelParams,
   createChannelBody,
+  deleteChannelBody,
+  isChannelNameTyped,
   SPARK_IS_PUBLIC_MESSAGE,
   setChannelAdminBody,
   updateChannelBody,
@@ -272,5 +274,31 @@ describe('browseRouteSearch', () => {
 
   it.each(['  ', '', 3])('drops the filter %j', (find) => {
     expect(browseRouteSearch.parse({ find })).toEqual({ find: undefined });
+  });
+});
+
+describe('deleteChannelBody', () => {
+  it('asks for the Channel’s name when nothing was typed', () => {
+    for (const body of [{}, { name: '  ' }]) {
+      expect(deleteChannelBody.safeParse(body).error?.issues).toMatchObject([
+        { path: ['name'], message: 'Type the Channel’s name to confirm.' },
+      ]);
+    }
+  });
+});
+
+describe('isChannelNameTyped', () => {
+  it.each([
+    ['as shown', 'Front desk', 'Front desk'],
+    ['with spaces around it', ' Front desk ', 'Front desk'],
+    // A page shows two spaces as one, so nobody could tell.
+    ['for a name that holds two spaces', 'Front desk', 'Front  desk'],
+    ['with its accents written another way', 'Nin\u0303os', 'Ni\u00f1os'],
+  ])('accepts the name typed %s', (_how, typed, name) => {
+    expect(isChannelNameTyped(typed, name)).toBe(true);
+  });
+
+  it.each(['front desk', 'Front', 'Frontdesk', ''])('refuses %j for "Front desk"', (typed) => {
+    expect(isChannelNameTyped(typed, 'Front desk')).toBe(false);
   });
 });

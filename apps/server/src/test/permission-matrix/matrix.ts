@@ -13,8 +13,8 @@ import { type Actor, type ActorKind, CHANNEL_ROLE, STANDARD_ACTORS } from './act
 
 /**
  * The row's Channel. `archived` is an Archived Public channel, the Archived column every
- * action is checked in; `archivedPrivate` is an Archived Private one, for the archive and
- * unarchive rows only.
+ * action is checked in; `archivedPrivate` is an Archived Private one, for the archive,
+ * unarchive, delete and Admin-view rows only.
  */
 export type ChannelKind = 'public' | 'private' | 'archived' | 'archivedPrivate';
 
@@ -24,7 +24,7 @@ export type RouteKey = `${'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'} ${string}
 export type RowContext = {
   actor: Actor;
   /** The row's Channel, created by the Channel fixtures. Undefined when `channel` is null. */
-  channel: { id: string } | undefined;
+  channel: { id: string; name: string } | undefined;
   /** The row's target Staff member, when `target` asks for one. */
   target: { id: string } | undefined;
   /** The row's Thread, in the row's Channel, when `thread` asks for one. */
@@ -269,6 +269,18 @@ const setsArchived =
       : { allow: false, status: 403 };
   };
 
+/**
+ * Deleting a Channel (#223): company Admins, Archived or not. A Private channel the actor
+ * isn't in is hidden (404), Admins included; everyone else is refused.
+ */
+const deletesChannel =
+  (channel: ChannelKind) =>
+  (actor: ActorKind): MatrixRow['expect'] => {
+    const isPrivate = channel === 'private' || channel === 'archivedPrivate';
+    if (isPrivate && !CHANNEL_ROLE[actor]) return { allow: false, status: 404 };
+    return ADMINS.has(actor) ? { allow: true, status: 204 } : { allow: false, status: 403 };
+  };
+
 /** Another Staff member's Section: row-level security hides it from everyone (404). */
 const hiddenSection = (): MatrixRow['expect'] => ({ allow: false, status: 404 });
 
@@ -479,6 +491,7 @@ const shareeChannelRows = (): MatrixRow[] => {
       body: () => ({ title: 'Hello', body: doc('Hello.') }),
     }),
     at('PATCH', '', 'change its settings', 404, { body: () => ({ name: 'Mine now' }) }),
+    at('DELETE', '', 'delete it', 404, { body: (ctx) => ({ name: ctx.channel?.name }) }),
     at('POST', '/join', 'join it', 404),
     at('POST', '/leave', 'leave it', 404),
     at('GET', '/member-candidates', 'list who can be added', 404),
@@ -951,6 +964,24 @@ export const MATRIX: MatrixRow[] = [
         },
         setsArchived(channel, change),
       ),
+    ),
+  ),
+
+  // Delete a Channel: company Admins only, and in a Private one only as a member (#223). What
+  // goes with it is tested in features/channel/delete-routes.int.test.ts.
+  ...(['public', 'private', 'archived', 'archivedPrivate'] as const).flatMap((channel) =>
+    rowsFor(
+      {
+        route: 'DELETE /api/channels/:channelId',
+        action: `delete a ${CHANNEL_KIND_NAME[channel]} channel`,
+        channel,
+        request: (ctx) => ({
+          path: `/api/channels/${ctx.channel?.id}`,
+          method: 'DELETE',
+          body: { name: ctx.channel?.name },
+        }),
+      },
+      deletesChannel(channel),
     ),
   ),
 

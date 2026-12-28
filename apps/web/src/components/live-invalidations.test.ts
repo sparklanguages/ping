@@ -42,6 +42,17 @@ describe('liveInvalidations', () => {
     ]);
   });
 
+  it('refetches every view that could show a Channel when it’s deleted, Sections included', () => {
+    expect(liveInvalidations({ kind: 'channel.deleted', channelId })).toEqual([
+      ['channels'],
+      ['threads'],
+      ['sections', 'mine'],
+      ['pings'],
+      ['saved'],
+      ['shared-threads'],
+    ]);
+  });
+
   it('refetches the Channel’s Thread feed for a new Thread', () => {
     expect(liveInvalidations({ kind: 'thread.created', channelId, threadId })).toEqual([
       ['threads', 'list', channelId],
@@ -160,6 +171,15 @@ describe('liveRemovals', () => {
   it('drops Threads that aren’t on show when the viewer may have lost them', () => {
     expect(liveRemovals({ kind: 'membership.changed', staffId })).toEqual([['threads']]);
     expect(liveRemovals({ kind: 'share.changed', staffId })).toEqual([['threads']]);
+  });
+
+  it('drops a deleted Channel and its Threads', () => {
+    expect(liveRemovals({ kind: 'channel.deleted', channelId })).toEqual([
+      ['channels', 'detail', channelId],
+      ['threads', 'list', channelId],
+      ['threads', 'detail', channelId],
+      ['threads', 'responses', channelId],
+    ]);
   });
 
   it('drops nothing for a change that hides nothing', () => {

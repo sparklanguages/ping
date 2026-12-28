@@ -17,7 +17,7 @@ import type { SystemActions } from './index';
 
 const { attachment, auditEvent, pendingFileDeletion } = schema;
 
-/** How many queued files one sweep takes. */
+/** How many queued files one sweep takes, in one transaction. */
 const FILE_BATCH = 50;
 /** How much of a failure's message the queue keeps. */
 const ERROR_MAX = 1000;
@@ -60,6 +60,23 @@ export async function sweepFiles(
     }
     return { deleted, failed };
   });
+}
+
+/**
+ * Sweeps until the queue is empty, one batch at a time: a deleted Channel can leave far more
+ * files than one batch, and the job runs once a day. It stops when a whole batch fails, so
+ * files that can't be deleted wait for the next run rather than being tried for ever.
+ */
+export async function sweepAllFiles(
+  deps: Parameters<typeof sweepFiles>[0],
+): Promise<{ deleted: number; failed: number }> {
+  const total = { deleted: 0, failed: 0 };
+  for (;;) {
+    const { deleted, failed } = await sweepFiles(deps);
+    total.deleted += deleted;
+    total.failed += failed;
+    if (deleted === 0 || deleted + failed < FILE_BATCH) return total;
+  }
 }
 
 /**

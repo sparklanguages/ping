@@ -274,6 +274,13 @@
       "when": 1798451702941,
       "tag": "0038_admin_view",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798458505372,
+      "tag": "0039_delete_channel",
+      "breakpoints": true
     }
   ]
 }

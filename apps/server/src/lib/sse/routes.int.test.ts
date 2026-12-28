@@ -351,6 +351,56 @@ describe('GET /api/live', () => {
     expect(await receivedAbout(stream, channel.id, mark)).toEqual([]);
   });
 
+  async function deleteChannel(admin: StaffFixture, channel: { id: string; name: string }) {
+    const res = await testApp.app.request(`/api/channels/${channel.id}`, {
+      method: 'DELETE',
+      headers: jsonHeaders({ cookie: await signIn(testApp, admin) }),
+      body: JSON.stringify({ name: channel.name }),
+    });
+    expect(res.status).toBe(204);
+  }
+
+  it('tells everyone a Public channel was deleted, though nobody can look it up any more', async () => {
+    const [admin, outsider] = [
+      await createStaffMember({ role: 'admin' }),
+      await createStaffMember(),
+    ];
+    const channel = await insertChannel();
+    const mark = await sentinel();
+    const stream = await openStream(outsider);
+    await deleteChannel(admin, channel);
+    mark.publish();
+    expect(await receivedAbout(stream, channel.id, mark)).toEqual([
+      { kind: 'channel.deleted', channelId: channel.id },
+    ]);
+  });
+
+  it('tells only the people who could open a Private channel that it was deleted', async () => {
+    const [admin, member, sharee, outsider, viewer] = [
+      await createStaffMember({ role: 'admin' }),
+      await createStaffMember(),
+      await createStaffMember(),
+      await createStaffMember(),
+      await createStaffMember({ role: 'admin' }),
+    ];
+    const channel = await insertChannel({
+      visibility: 'private',
+      members: [{ staffId: member.id, channelAdmin: true }, { staffId: admin.id }],
+    });
+    const thread = await insertThread({ channelId: channel.id, authorId: member.id });
+    await insertThreadShare({ thread, staffId: sharee.id, sharedBy: member.id });
+    const mark = await sentinel();
+    const people = [member, sharee, viewer, outsider];
+    const streams = await Promise.all(people.map((staff) => openStream(staff)));
+    await deleteChannel(admin, channel);
+    mark.publish();
+    const heard = await Promise.all(streams.map((s) => receivedAbout(s, channel.id, mark)));
+    const told = ({ id: staffId }: StaffFixture) => [
+      { kind: 'channel.deleted', channelId: channel.id, staffId },
+    ];
+    expect(heard).toEqual([told(member), told(sharee), told(viewer), []]);
+  });
+
   it('sends changes to Staff members to everyone', async () => {
     const [watcher, changed] = await Promise.all([createStaffMember(), createStaffMember()]);
     const stream = await openStream(watcher);

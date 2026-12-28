@@ -1,7 +1,8 @@
 // RLS suite: channel and channel_member, as ping_app with raw SQL and no server code.
 //
 // channel: ping_app may only read, through the visibility rule (Public, or a member; no
-// Admin exception). create_channel is the only way to create one. Never deleted.
+// Admin exception). create_channel is the only way to create one. Only
+// delete_channel deletes one.
 // channel_member: reads follow the visibility rule; writes have their own rules
 // (ADR 0005). Company Admins get no exception anywhere.
 import { randomUUID } from 'node:crypto';
@@ -164,7 +165,7 @@ describe('channel INSERT, UPDATE and DELETE', () => {
     });
   });
 
-  it('refuses a delete: Channels are never deleted', async () => {
+  it('refuses a delete, even an Admin’s: only delete_channel deletes a Channel', async () => {
     const admin = await createStaffMember({ role: 'admin' });
     const channel = await insertChannel({
       visibility: 'public',

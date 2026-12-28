@@ -171,6 +171,23 @@ describe('housekeepingJobs', () => {
     expect(log.warn).not.toHaveBeenCalled();
   });
 
+  it('deletes every queued file in one run, however many a deleted Channel left', async () => {
+    const keys = Array.from({ length: 120 }, () => randomUUID());
+    await asOwner((query) =>
+      query('insert into pending_file_deletion (object_key) select unnest($1::uuid[])', [keys]),
+    );
+    const { storage: files, deleted } = fakeStorage();
+    const none = recordingHeartbeat();
+    const jobs = housekeepingJobs({
+      systemActions,
+      storage: { ...files, totalBytes: async () => 1000 },
+      heartbeats: { pendingUploadSweep: none, fileSweep: none, auditRetentionSweep: none },
+      log: { info: () => {}, warn: () => {} },
+    });
+    await jobs.find((job) => job.name === 'file-deletion-sweeper')?.run();
+    expect(deleted).toEqual(expect.arrayContaining(keys));
+  });
+
   it('warns when a file can’t be deleted, with counts and never the key or the error', async () => {
     const key = randomUUID();
     // The oldest in the queue, so this sweep takes it whatever else is queued.

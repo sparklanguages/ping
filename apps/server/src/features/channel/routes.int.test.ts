@@ -52,7 +52,13 @@ describe('Channel routes', () => {
         isChannelAdmin: true,
         isArchived: false,
         isAdminView: false,
-        can: { archive: true, unarchive: true, setSparkChannel: false, viewAsAdmin: false },
+        can: {
+          archive: true,
+          unarchive: true,
+          setSparkChannel: false,
+          viewAsAdmin: false,
+          delete: false,
+        },
       });
 
       const read = await request(`/api/channels/${channel.id}`);

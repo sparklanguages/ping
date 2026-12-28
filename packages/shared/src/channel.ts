@@ -76,6 +76,27 @@ export const updateChannelBody = z
   });
 export type UpdateChannelBody = z.input<typeof updateChannelBody>;
 
+/**
+ * DELETE /api/channels/:channelId: the Channel's name, typed to confirm. The server compares it
+ * with the name the Channel has now (`isChannelNameTyped`).
+ */
+export const deleteChannelBody = z.object({
+  name: z
+    .string({ error: 'Type the Channel’s name to confirm.' })
+    .trim()
+    .min(1, 'Type the Channel’s name to confirm.'),
+});
+export type DeleteChannelBody = z.input<typeof deleteChannelBody>;
+
+/**
+ * Whether someone typed the Channel's name as it shows on screen: capitals count, but not
+ * how many spaces separate two words, which a page shows as one, or how an accent is encoded.
+ */
+export function isChannelNameTyped(typed: string, name: string): boolean {
+  const shown = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+  return shown(typed) === shown(name);
+}
+
 /** The lists that GET /api/channels/browse can answer. */
 const BROWSE_LISTS = ['spark', 'public', 'archived'] as const;
 export type BrowseList = (typeof BROWSE_LISTS)[number];
@@ -197,6 +218,7 @@ export type ChannelView = {
     setSparkChannel: boolean;
     /** Whether asking for the Admin view (`channelViewQuery`) would show the whole Channel. */
     viewAsAdmin: boolean;
+    delete: boolean;
   };
 };
 

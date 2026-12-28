@@ -106,6 +106,17 @@ describe('canReceiveLiveEvent', () => {
     expect(canReceiveLiveEvent(admin, madePrivate, privateChannel)).toEqual(allow());
   });
 
+  it('tells everyone a Public channel was deleted, though nobody can look it up any more', () => {
+    const deleted: LiveEvent = { kind: 'channel.deleted', channelId };
+    expect(canReceiveLiveEvent(member, deleted, undefined)).toEqual(allow());
+  });
+
+  it('tells only the Staff member it names that a Private channel was deleted', () => {
+    const deleted: LiveEvent = { kind: 'channel.deleted', channelId, staffId: member.staffId };
+    expect(canReceiveLiveEvent(member, deleted, undefined)).toEqual(allow());
+    expect(canReceiveLiveEvent(admin, deleted, undefined)).toEqual(deny({ kind: 'hidden' }));
+  });
+
   it('sends changes to Staff members to everyone, since everyone can read them', () => {
     const changed: LiveEvent = { kind: 'staff.changed', staffId: admin.staffId };
     expect(canReceiveLiveEvent(member, changed, undefined)).toEqual(allow());

@@ -67,6 +67,9 @@ const SECURITY_DEFINER_FUNCTIONS = [
   // members) or unarchives it (#43).
   'archive_channel',
   'unarchive_channel',
+  // System function: a company Admin deletes a Public channel, or a Private one they're in,
+  // with everything in it, and records it (#223).
+  'delete_channel',
   // System function: the Ping fan-out for a new Thread or Thread Response (#46), and for
   // Mentions, including those an edit adds (#49), and for the authors a reaction
   // Pings (#208).

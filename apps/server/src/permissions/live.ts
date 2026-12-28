@@ -43,6 +43,12 @@ export function canReceiveLiveEvent(
   ) {
     return event.staffId === actor.staffId ? allow() : deny({ kind: 'hidden' });
   }
+  // The Channel is gone, so the event itself says who hears it.
+  if (event.kind === 'channel.deleted') {
+    return event.staffId === undefined || event.staffId === actor.staffId
+      ? allow()
+      : deny({ kind: 'hidden' });
+  }
   if (!channel) return deny({ kind: 'hidden' });
   return 'threadId' in event && event.threadId
     ? canReadThread(actor, channel, channel)

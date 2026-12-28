@@ -10,6 +10,8 @@ import {
   channelParams,
   channelViewQuery,
   createChannelBody,
+  deleteChannelBody,
+  isChannelNameTyped,
   setChannelAdminBody,
   updateChannelBody,
 } from '@ping/shared';
@@ -19,7 +21,7 @@ import { type ActorTx, createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
 import { lockChannelMembership } from '../../db/lock-channel-membership';
 import { listOutsideShares } from '../../db/thread-share';
-import { NotFoundError } from '../../lib/errors';
+import { NotFoundError, ValidationError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import {
@@ -31,6 +33,7 @@ import {
   requireCanBrowseChannels,
   requireCanChangeChannelSettings,
   requireCanCreateChannel,
+  requireCanDeleteChannel,
   requireCanJoinChannel,
   requireCanLeaveChannel,
   requireCanListOwnChannels,
@@ -46,6 +49,7 @@ import {
   archiveChannel,
   cleanUpLostAccess,
   createChannel,
+  deleteChannel,
   listPrivateChannels,
   makeChannelPrivate,
   setSparkChannel,
@@ -64,6 +68,7 @@ import {
   listChannelMembers,
   listMemberCandidates,
   listMemberChannels,
+  listPrivateChannelAudience,
   recordChannelMadePrivate,
   recordMembershipChange,
   recordSparkChannelChange,
@@ -71,6 +76,9 @@ import {
   setChannelAdminRole,
   updateChannelSettings,
 } from './queries';
+
+/** What was typed to confirm deleting a Channel isn't its name. */
+const WRONG_NAME_MESSAGE = 'That isn’t this Channel’s name. Type it exactly as shown.';
 
 export function channelRoutes({ auth, database }: { auth: Auth; database: Database }) {
   const withActorTx = createWithActorTx(database);
@@ -276,6 +284,46 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
             for (const staffId of result.sharedWith) publish({ kind: 'share.changed', staffId });
           }
           return c.json(result.channel);
+        },
+      )
+
+      // Delete a Channel for good, with everything in it: company Admins only, on a Public
+      // channel or a Private one they're in, Archived or not. They type its name to confirm.
+      // The membership lock comes first, so nobody joins it, or is told too late, meanwhile.
+      // Its files are deleted by the next file sweep.
+      .delete(
+        '/:channelId',
+        signedIn(auth),
+        validate('param', channelParams),
+        validate('json', deleteChannelBody),
+        async (c) => {
+          const { channelId } = c.req.valid('param');
+          const { name } = c.req.valid('json');
+          const audience = await withActorTx(c, async (ctx) => {
+            await lockChannelMembership(ctx.tx, channelId);
+            const found = await findChannel(ctx, channelId);
+            if (!found) throw new NotFoundError();
+            requireCanDeleteChannel(ctx.actor, found);
+            if (!isChannelNameTyped(name, found.name)) {
+              throw new ValidationError(WRONG_NAME_MESSAGE, [
+                { path: 'name', message: WRONG_NAME_MESSAGE },
+              ]);
+            }
+            const people =
+              found.visibility === 'private'
+                ? await listPrivateChannelAudience(ctx, channelId)
+                : undefined;
+            if (!(await deleteChannel(ctx.tx, channelId))) throw new NotFoundError();
+            return people;
+          });
+          // A Public channel's ID is no secret, so everyone hears it. A Private one's goes only
+          // to the people who could open it.
+          if (audience) {
+            for (const staffId of audience) {
+              publish({ kind: 'channel.deleted', channelId, staffId });
+            }
+          } else publish({ kind: 'channel.deleted', channelId });
+          return c.body(null, 204);
         },
       )
 

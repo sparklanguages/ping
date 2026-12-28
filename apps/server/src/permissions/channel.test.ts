@@ -9,6 +9,7 @@ import {
   canBrowseChannels,
   canChangeChannelSettings,
   canCreateChannel,
+  canDeleteChannel,
   canJoinChannel,
   canLeaveChannel,
   canListOwnChannels,
@@ -833,6 +834,7 @@ describe('channelActions', () => {
       unarchive: true,
       setSparkChannel: false,
       viewAsAdmin: false,
+      delete: false,
     });
   });
 
@@ -842,12 +844,19 @@ describe('channelActions', () => {
       unarchive: true,
       setSparkChannel: false,
       viewAsAdmin: false,
+      delete: false,
     });
   });
 
   it('offers neither to a plain member', () => {
     expect(channelActions(member, { ...access, isChannelAdmin: false, isArchived: false })).toEqual(
-      { archive: false, unarchive: false, setSparkChannel: false, viewAsAdmin: false },
+      {
+        archive: false,
+        unarchive: false,
+        setSparkChannel: false,
+        viewAsAdmin: false,
+        delete: false,
+      },
     );
   });
 
@@ -857,5 +866,33 @@ describe('channelActions', () => {
     expect(channelActions(admin, { ...outsider, isArchived: true }).setSparkChannel).toBe(false);
     const privateChannelAdmin = { ...access, visibility: 'private' as const, isArchived: false };
     expect(channelActions(admin, privateChannelAdmin).setSparkChannel).toBe(false);
+  });
+});
+
+// Deleting a Channel (#223).
+describe('canDeleteChannel', () => {
+  it.each([
+    ['a Public channel they aren’t in', place('public', null)],
+    ['an Archived Public channel', place('public', null, true)],
+    ['a Private channel they’re a plain member of', place('private', 'member')],
+    ['an Archived Private channel they’re in', place('private', 'member', true)],
+  ])('lets a company Admin delete %s', (_name, channel) => {
+    expect(canDeleteChannel(admin, channel)).toEqual(allow());
+    expect(channelActions(admin, channel).delete).toBe(true);
+  });
+
+  it('hides a Private channel from a company Admin who isn’t in it, viewing it or not', () => {
+    expect(canDeleteChannel(admin, place('private', null))).toEqual(deny({ kind: 'hidden' }));
+    expect(channelActions(admin, place('private', null)).delete).toBe(false);
+  });
+
+  it.each([
+    ['a non-member', place('public', null)],
+    ['a plain member', place('private', 'member')],
+    ['a Channel admin', place('public', 'channelAdmin')],
+  ])('refuses %s who isn’t a company Admin', (_name, channel) => {
+    expect(canDeleteChannel(member, channel)).toEqual(
+      deny({ kind: 'refused', message: 'Only Admins can delete a Channel.' }),
+    );
   });
 });

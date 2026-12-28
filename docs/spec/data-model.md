@@ -55,6 +55,7 @@ Password-reset tokens use Better Auth's own `verification` table.
 - `last_thread_number`: the highest Thread number handed out in the Channel, 0 before its first Thread. Only the `thread_assign_number` trigger moves it (see `thread.number`).
 - Search: a generated `search` tsvector (English) over name (weight A) and description (weight D), so a match in the name ranks higher, with a GIN index.
 - Created only through the `create_channel` system function, which inserts the Channel and its first Channel admin together. `ping_app` can't insert a Channel directly, so no Channel is ever made without a Channel admin or with a made-up `created_by`. See [permissions.md](permissions.md#system-functions).
+- Deleted only through the `delete_channel` system function. It's a real delete: the Channel's Threads go with all that hangs off them, and so do its `channel_member` and `section_channel` rows. Its file objects go through `pending_file_deletion`.
 
 **`channel_member`**
 
@@ -158,11 +159,12 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 **`pending_file_deletion`**
 
 - `object_key`, `requested_at`, `attempts`, `last_error`.
-- Written in the same transaction as any Thread delete, Thread Response delete, Attachment removal and pending-upload sweep. An in-app sweeper deletes the storage objects and retries until they're gone, because a database transaction can't include object storage.
+- Written in the same transaction as any Channel delete, Thread delete, Thread Response delete, Attachment removal and pending-upload sweep. An in-app sweeper deletes the storage objects and retries until they're gone, because a database transaction can't include object storage.
 
 **`audit_event`**
 
 - `id`, `created_at`, `actor_id` (null for system actions and failed sign-ins), `kind`, and target columns: `target_staff_id`, and `channel_id` for Channel membership changes (joining, leaving, adding and removing members, appointing and removing Channel admins) for a Channel turning Private, for an Admin turning a Channel's Spark setting on or off (`channel_made_spark`, `channel_unmade_spark`; rows written before Spark channels keep `channel_made_communal` and `channel_made_local`), for sharing in a Private channel, and for an Admin opening a Private channel they aren't in (`admin_opened_private_channel`, at most one per Admin and Channel in 24 hours; a partial index finds the latest).
+- `channel_name` is set on `channel_deleted`, and only there (a check), because the Channel's row is gone. `channel_id` has no foreign key, so earlier records about a deleted Channel stay.
 - `thread_id` is set on `thread_shared` and `thread_unshared`, which record who added or removed whom in a Private channel's Thread. It has no foreign key, so the record outlives the Thread. Sharing in a Public channel isn't recorded.
 - `reason` on `sign_in_failed`: `password` (a wrong password), `code` (a wrong, expired or used-up One-time password), `deactivated` (the right password from a Deactivated Staff member, or the right One-time password when they're Deactivated at that same moment), `locked` (refused without checking, after too many wrong passwords or One-time passwords), `no_challenge` (a One-time password check with no sign-in in progress: never started, timed out, or cancelled by a password reset, an email change or a Deactivation; `target_staff_id` names the Staff member only when the timed-out challenge is still stored) or `other` (any other refusal, such as a server error). `trusted_device` is true on a `sign_in_succeeded` that skipped the One-time password on a Trusted device. With One-time passwords on, `sign_in_succeeded` is recorded only after the One-time password. `pnpm staff:change-email` records `email_changed` with no actor.
 - Never holds message bodies or email addresses. A failed sign-in records the matched Staff member's ID when there is one, and the request IP.
