@@ -57,6 +57,22 @@ async function privateChannel(options: { archived?: boolean; author?: string } =
       channel.id,
     ]),
   );
+  // Rows of the Admin's own there, which losing access normally clears.
+  await asOwner(async (query) => {
+    const own = [admin.id, channel.id];
+    await query('insert into ping (staff_id, channel_id, thread_id) values ($1, $2, $3)', [
+      ...own,
+      thread.id,
+    ]);
+    await query('insert into saved_thread (staff_id, channel_id, thread_id) values ($1, $2, $3)', [
+      ...own,
+      thread.id,
+    ]);
+    await query(
+      'insert into saved_thread_response (staff_id, channel_id, thread_response_id) values ($1, $2, $3)',
+      [...own, response.id],
+    );
+  });
   return { admin, member, outsider, channel, thread, response, file };
 }
 
@@ -226,6 +242,25 @@ describe('app.opened_channel_id set by hand', () => {
     });
   });
 
+  it('lets nobody write that record themselves', async () => {
+    const { admin, channel } = await privateChannel();
+    for (const actorId of [admin.id, null]) {
+      await expect(
+        asPingApp(admin.id, (query) =>
+          query(
+            `insert into audit_event (actor_id, kind, channel_id)
+             values ($1, 'admin_opened_private_channel', $2)`,
+            [actorId, channel.id],
+          ),
+        ),
+      ).rejects.toMatchObject(RLS);
+    }
+    // Any other record is still theirs to write.
+    await asPingApp(admin.id, (query) =>
+      query(`insert into audit_event (actor_id, kind) values ($1, 'channel_left')`, [admin.id]),
+    );
+  });
+
   it('gives a Member nothing, even with a record from when they were an Admin', async () => {
     const { channel } = await privateChannel();
     const formerAdmin = await createStaffMember({ adminUntil: new Date() });
@@ -367,6 +402,9 @@ describe('writing through the Admin view', () => {
       'delete from reaction where channel_id = $1',
       'delete from mention where channel_id = $1',
       'delete from thread_share where channel_id = $1',
+      'delete from ping where channel_id = $1',
+      'delete from saved_thread where channel_id = $1',
+      'delete from saved_thread_response where channel_id = $1',
     ];
     for (const sql of statements) {
       expect((await writing(admin.id, channel.id, sql, [channel.id])).rowCount, sql).toBe(0);

@@ -46,11 +46,11 @@ Someone who is both an Admin and has the Thread shared with them uses the share 
 **Admins.** The exception is read-only, and it is off until the request opens one Channel.
 
 - **`open_private_channel`** is a new system function. For an active Admin who isn't a member, it records the opening in `audit_event` and sets `app.opened_channel_id` for that transaction only.
-- **The helper returns that Channel's ID** only if the acting Staff member is an active Admin and has a record of opening that Channel in the last 24 hours. So a stray `set_config` opens nothing for a Member, and nothing unrecorded for an Admin.
+- **The helper returns that Channel's ID** only if the acting Staff member is an active Admin and has a record of opening that Channel in the last 24 hours. So a stray `set_config` opens nothing for a Member, and nothing unrecorded for an Admin. A restrictive policy on `audit_event` means only `open_private_channel` can write that record.
 - **The policies are `FOR SELECT` only,** on `channel`, `channel_member`, `thread`, `thread_response`, `reaction`, `mention`, `thread_share` and attached `attachment` rows. `ping`, `saved_thread` and `saved_thread_response` get none.
 - **`pending_file_deletion_insert` must stay narrower than reading.** It accepts only a file the Staff member removed, or one on a Thread they may delete, and for a company Admin's Threads it names the Channels they can read as a member or because they're Public. A read-only exception on `attachment` must not widen it.
 - **The "See Private channels" list is its own system function,** returning each Private channel's name and members to an active Admin. It opens nothing, so the policies never need an "all Private channels" case.
-- **`admin_set_channel_admin`** is extended to Private channels, for the acting Admin only, and works while the Channel is Archived ([amendment](#amendment-2026-12-27-the-admin-view)).
+- **`admin_set_channel_admin`** is extended to Private channels, for the acting Admin only, and works while the Channel is Archived. It writes its own audit records, so nobody steps in without one ([amendment](#amendment-2026-12-27-the-admin-view)).
 
 ### Permissions module
 

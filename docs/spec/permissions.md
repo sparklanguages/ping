@@ -120,7 +120,7 @@ Some ordinary requests must touch rows the acting Staff member can't. Those step
 - **`make_channel_private`** turns a Public channel Private for one of its Channel admins, stops it being a Spark channel, deletes every share in it, starts its System thread and Pings the Channel's other active members for it. Nothing makes a Channel Public.
 - **`set_channel_communal`** makes a Public channel that isn't Archived a Spark channel, or stops it being one, for a company Admin. For anyone else it changes nothing. It starts no System thread and Pings nobody. It keeps its old name until a later release.
 - **`archive_channel`** archives a Channel for one of its Channel admins, or for a company Admin on a Public channel or a Private channel they're a member of, starts its System thread and Pings the Channel's other active members for it. **`unarchive_channel`** clears `archived_at/by` for the same people, starts its System thread and Pings the Channel's other active members for it.
-- **`admin_set_channel_admin`** lets a company Admin appoint anyone, themself included, as Channel admin of a Public channel (adding them if they aren't a member), or remove the role, never leaving the Channel without an active Channel admin. In a Private channel, Archived or not, it only makes the acting Admin its Channel admin.
+- **`admin_set_channel_admin`** lets a company Admin appoint anyone, themself included, as Channel admin of a Public channel (adding them if they aren't a member), or remove the role, never leaving the Channel without an active Channel admin. In a Private channel, Archived or not, it only makes the acting Admin its Channel admin. It writes its own audit records.
 - **`open_private_channel`** opens one Private channel for reading until the transaction ends, for an active Admin who isn't in it, and records it in the audit log unless they've opened it in the last 24 hours. **`open_private_channel_of_attachment`** does the same for a link that names only an Attachment. Both answer false for everyone else and for what doesn't exist.
 - **`list_private_channels`** returns every Private channel's name and members to an active Admin, and nothing to anyone else. It opens none of them and records nothing.
 
@@ -161,7 +161,7 @@ Every one of Ping's tables has RLS enabled and forced, with an explicit policy. 
 | `staff_member` | Read: every signed-in Staff member. Insert and update: an Admin only. The policy checks the current Staff member's `role` through a helper function, because a `staff_member` policy that queried `staff_member` directly would recurse, like `channel_member`. Delete: an Admin, for an Invited person only. On their own row an Admin may only demote themself to Member, and only while another active Admin is left, so nobody promotes or Deactivates themself and Spark always keeps an Admin. `ping_app` may update only `role`, `deactivated_at` and `deactivated_by`. A trigger sets `admin_until` when an Admin becomes a Member. |
 | `staff_invite` | Every command: Admins only. Accepting an invite runs as `ping_system`. |
 | `pending_file_deletion` | Insert only, of a file whose Attachment or Thread Response the Staff member removed or deleted in the same transaction, or one on a Thread they may delete: one they started or, as a company Admin, one in a Channel they're a member of or a Public channel. A Thread's files are queued before it's deleted, so the policy can't check that it then is; the server does both in one transaction. Only `ping_system` reads, updates and deletes (the file-deletion sweeper), and it also inserts (the pending-upload sweeper). |
-| `audit_event` | Insert only. Nothing reads it through the app. |
+| `audit_event` | Insert only, in the acting Staff member's name or nobody's. Nothing reads it through the app. A restrictive policy keeps an Admin's opening of a Private channel to `open_private_channel`, because that record is what lets them read it. |
 
 Search runs through the same policies.
 
@@ -192,13 +192,13 @@ They call two helpers, `current_staff_private_shared_thread_ids()` and `current_
 
 An active Admin reads one Private channel they aren't in at a time, read-only ([ADR 0015](../adr/0015-access-to-private-channels-from-outside.md), [#131](https://github.com/sparklanguages/ping/issues/131)). It's off until the request calls `open_private_channel`, which records the opening and sets `app.opened_channel_id` for that transaction.
 
-One helper, `current_staff_opened_channel_ids()`, returns that Channel's ID, and only if the acting Staff member is an active Admin with a record of opening it in the last 24 hours. So setting `app.opened_channel_id` by itself opens nothing.
+One helper, `current_staff_opened_channel_ids()`, returns that Channel's ID, and only if the acting Staff member is an active Admin with a record of opening it in the last 24 hours. So setting `app.opened_channel_id` by itself opens nothing, and `ping_app` can't write that record itself.
 
 | Policy | What it allows |
 | --- | --- |
 | `channel_admin_view`, `channel_member_admin_view`, `thread_admin_view`, `thread_response_admin_view`, `reaction_admin_view`, `mention_admin_view`, `thread_share_admin_view`, `attachment_admin_view` | Reading the open Channel's rows |
 
-All are `FOR SELECT TO ping_app`, and the catalog guard fails if one isn't. `ping` and `saved_thread` have none, and `ping_reader` gets none of it. `pending_file_deletion` names the Channels itself, so an open Channel's files can't be queued for deletion.
+All are `FOR SELECT TO ping_app`, and the catalog guard fails if one isn't. `ping`, `saved_thread` and `saved_thread_response` have none, and `ping_reader` gets none of it. `pending_file_deletion` names the Channels itself, so an open Channel's files can't be queued for deletion.
 
 The server never widens "can read a Channel" for this. It runs a read as the Staff member's own first, and opens the Channel only if that finds nothing.
 

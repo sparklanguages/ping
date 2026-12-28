@@ -46,7 +46,55 @@ const rowsOf = async (channelId: string, query?: Query) => {
   return Object.fromEntries(result.rows.map((r) => [r.staff_id, r.is_channel_admin]));
 };
 
+/** What audit_event has for the Channel, by kind, read as the owner. */
+const recordsOf = async (channelId: string) =>
+  (
+    await asOwner((query) =>
+      query<{ kind: string; actor_id: string; target_staff_id: string }>(
+        'select kind, actor_id, target_staff_id from audit_event where channel_id = $1 order by kind',
+        [channelId],
+      ),
+    )
+  ).rows;
+
 describe('admin_set_channel_admin', () => {
+  it.each(['public', 'private'] as const)(
+    'records what it did in a %s channel, and nothing when it changed nothing',
+    async (visibility) => {
+      const admin = await createStaffMember({ role: 'admin' });
+      const channelAdmin = await createStaffMember();
+      const channel = await insertChannel({
+        visibility,
+        members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+      });
+      await asPingApp(admin.id, async (query) => {
+        await setChannelAdmin(query, channel.id, admin.id, true);
+        await setChannelAdmin(query, channel.id, admin.id, true);
+        await query('commit');
+      });
+      const recorded = [
+        { kind: 'channel_admin_appointed', actor_id: admin.id, target_staff_id: admin.id },
+        { kind: 'channel_member_added', actor_id: admin.id, target_staff_id: admin.id },
+      ];
+      expect(await recordsOf(channel.id)).toEqual(recorded);
+
+      // Removing the role works in a Public channel only, and a refusal records nothing.
+      await asPingApp(admin.id, async (query) => {
+        await setChannelAdmin(query, channel.id, admin.id, false);
+        await query('commit');
+      });
+      expect(await recordsOf(channel.id)).toEqual(
+        visibility === 'public'
+          ? [
+              ...recorded.slice(0, 1),
+              { kind: 'channel_admin_removed', actor_id: admin.id, target_staff_id: admin.id },
+              ...recorded.slice(1),
+            ]
+          : recorded,
+      );
+    },
+  );
+
   it('lets a company Admin who is not a member make themself Channel admin of a Public channel', async () => {
     const admin = await createStaffMember({ role: 'admin' });
     const channelAdmin = await createStaffMember();

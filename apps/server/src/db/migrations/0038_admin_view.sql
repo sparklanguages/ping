@@ -32,6 +32,12 @@ CREATE FUNCTION public.current_staff_opened_channel_ids() RETURNS SETOF uuid
 REVOKE ALL ON FUNCTION public.current_staff_opened_channel_ids() FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.current_staff_opened_channel_ids() TO ping_app;--> statement-breakpoint
 
+-- That record now opens a Channel, so only open_private_channel writes it: ping_app could
+-- otherwise insert one itself, dated years ahead. The function runs as the owner, so this
+-- doesn't hold it back.
+CREATE POLICY audit_event_no_forged_opening ON "audit_event" AS RESTRICTIVE FOR INSERT TO ping_app
+  WITH CHECK (kind <> 'admin_opened_private_channel');--> statement-breakpoint
+
 -- System function: opens a Private channel for the acting Admin, who isn't a member, until the
 -- transaction ends, and records it unless they've opened it in the last 24 hours. Returns
 -- whether it's open. A page asks for several things at once, so the lock keeps that to one
@@ -193,7 +199,9 @@ CREATE POLICY pending_file_deletion_insert ON "pending_file_deletion" FOR INSERT
 
 -- "Make me Channel admin" (0006's function) now works in a Private channel too, Archived or not,
 -- so that a stranded one can be recovered: for the acting Admin only, and only to appoint. In a
--- Public channel nothing changes. The grants and the pinned search_path carry over.
+-- Public channel the same people may do the same things. It now writes its own audit records,
+-- which the route used to, so nobody steps in without one. The grants and the pinned
+-- search_path carry over.
 CREATE OR REPLACE FUNCTION public.admin_set_channel_admin(
   target_channel_id uuid,
   target_staff_id uuid,
@@ -202,6 +210,9 @@ CREATE OR REPLACE FUNCTION public.admin_set_channel_admin(
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog
   AS $$
+  DECLARE
+    actor uuid := public.current_staff_id();
+    was_member boolean;
   BEGIN
     IF NOT public.current_staff_is_admin() THEN
       RETURN false;
@@ -228,11 +239,24 @@ CREATE OR REPLACE FUNCTION public.admin_set_channel_admin(
       ) THEN
         RETURN false;
       END IF;
+      was_member := EXISTS (
+        SELECT 1 FROM public.channel_member
+         WHERE channel_id = target_channel_id AND staff_id = target_staff_id
+      );
       INSERT INTO public.channel_member (channel_id, staff_id, is_channel_admin)
         VALUES (target_channel_id, target_staff_id, true)
         ON CONFLICT (channel_id, staff_id) DO UPDATE SET is_channel_admin = true
         WHERE NOT public.channel_member.is_channel_admin;
-      RETURN FOUND;
+      IF NOT FOUND THEN
+        RETURN false;
+      END IF;
+      IF NOT was_member THEN
+        INSERT INTO public.audit_event (actor_id, kind, channel_id, target_staff_id)
+          VALUES (actor, 'channel_member_added', target_channel_id, target_staff_id);
+      END IF;
+      INSERT INTO public.audit_event (actor_id, kind, channel_id, target_staff_id)
+        VALUES (actor, 'channel_admin_appointed', target_channel_id, target_staff_id);
+      RETURN true;
     END IF;
 
     IF NOT EXISTS (
@@ -247,6 +271,11 @@ CREATE OR REPLACE FUNCTION public.admin_set_channel_admin(
     END IF;
     UPDATE public.channel_member SET is_channel_admin = false
      WHERE channel_id = target_channel_id AND staff_id = target_staff_id AND is_channel_admin;
-    RETURN FOUND;
+    IF NOT FOUND THEN
+      RETURN false;
+    END IF;
+    INSERT INTO public.audit_event (actor_id, kind, channel_id, target_staff_id)
+      VALUES (actor, 'channel_admin_removed', target_channel_id, target_staff_id);
+    RETURN true;
   END
   $$;
