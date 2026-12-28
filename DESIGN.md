@@ -163,8 +163,8 @@ A cool, low-chroma navy family carries the whole frame, so the four signal colou
 - **Alarm Red** (danger-red, on danger-surface; night-danger in dark): destructive buttons, field errors and form errors. Deliberately deeper and more orange than Ping Pink, so "needs you" never reads as "something broke".
 
 ### Neutral
-- **Ink Navy Chrome** (ink-navy-chrome): the top bar, the page behind the inset panel, the Spark board on Browse channels and the Admin view banner.
-- **Ink Navy Sidebar** (ink-navy-sidebar): the sidebar, one step lighter than the top bar. Its rows use Sidebar Text (10.4:1), Section labels use Sidebar Text too, hover uses Sidebar Hover, and the current Channel uses Sidebar Active with white text (6.0:1).
+- **Ink Navy Chrome** (ink-navy-chrome): the top bar, the page behind the inset panel, and the Spark board on Browse channels.
+- **Ink Navy Sidebar** (ink-navy-sidebar): the sidebar, one step lighter than the top bar. Its rows use Sidebar Text (10.4:1), Section labels use Sidebar Text too, hover uses Sidebar Hover, and the current Channel uses Sidebar Active with white text (6.0:1), as does the Admin view banner.
 - **Panel White** (panel-white; night-panel in dark): the Channel bar, cards, dialogs and menus.
 - **Feed Mist** (feed-mist; night-feed in dark): the feed behind Thread rows and empty states.
 - **Ink Text** (ink-text; night-text in dark): all body text (16.5:1 on white).
@@ -177,7 +177,7 @@ A cool, low-chroma navy family carries the whole frame, so the four signal colou
 - It is lighter and yellower than Alarm Red, and it never appears inside the work surface, so it can't be read as an error. Night Danger is the nearest colour (about 34 degrees of hue away, at a similar lightness), so keep the two apart: never put the mark next to an error.
 
 ### Named Rules
-**The Signal Rule.** Pink, green, indigo and red each mean one thing. Never use Ping Pink for decoration, a brand moment or an error, and never use a signal colour as a large fill. Faint 5% tints that mark one thing are the exception: what's new in the Thread view in Ping Pink, and a linked Thread Response in indigo.
+**The Signal Rule.** Pink, green, indigo and red each mean one thing. Never use Ping Pink for decoration, a brand moment or an error, and never use a signal colour as a large fill. Faint 5% tints that mark one thing are the exception: what's new in the Thread view in Ping Pink, and a linked Thread Response in indigo. So is the Admin view banner, a solid Sidebar Active fill: Patrick picked it from live variants (#131), because it has to be impossible to miss. Nothing else on the work surface takes a solid fill.
 
 **The Logo-Only Rule.** Spark Orange is the logo mark's colour. Never use it for text, buttons, fills, borders, badges or any state.
 
@@ -261,7 +261,7 @@ Soft, compact and plain.
 - **Dialog:** Panel White, 14px corners, 24px padding, an 18px bold title, actions bottom-right with Cancel before the primary action.
 
 ### Spark board
-One of two places the chrome comes inside the work surface (the other is the [Admin view banner](#admin-view-banner)), and only on Browse channels: it sets the Spark channels, which Spark's Admins choose for all staff, apart from the rest.
+The one place the chrome comes inside the work surface, and only on Browse channels: it sets the Spark channels, which Spark's Admins choose for all staff, apart from the rest.
 - **Surface:** Ink Navy Chrome (Night Chrome in dark) with chrome text, 10px corners, no shadow. In dark it takes a Hairline border, because it is close to Night Panel.
 - **Muted text:** the line under the heading and "Joined" are chrome text at 75%. Slate Muted isn't used on the board.
 - **Rows:** in columns, divided by a line of chrome text at 15%. Join is the Chrome button. A failed Join's message is chrome text on a 10% chrome-text wash, not the red box.
@@ -269,9 +269,10 @@ One of two places the chrome comes inside the work surface (the other is the [Ad
 - **No Spark Orange and no bolt** (The Logo-Only Rule).
 
 ### Admin view banner
-Across the top of a Private channel an Admin isn't in, above the Channel bar and any open Thread. It has to be impossible to miss, and none of the signal colours means "you're only reading", so it's the chrome.
-- **Surface:** Ink Navy Chrome (Night Chrome in dark) with chrome text, full width, no radius and no shadow. In dark it takes a Hairline border below it.
-- **Content:** an eye icon, one semibold line, one 14px line at 75%, and Make me Channel admin as the Chrome button with a 40% border. On a phone the button takes a row of its own, full width.
+Across the top of a Private channel an Admin isn't in, above the Channel bar and any open Thread. It has to be impossible to miss, and never read as part of the navy top bar right above it.
+- **Surface:** Sidebar Active, the solid indigo of the sidebar's current Channel, with white text (6.0:1). The same in both themes. Full width, with no border, radius or shadow.
+- **Content:** a 28px eye icon, an 18px bold line, one 15px line, and Make me Channel admin as a solid button: chrome text colour with Ink Navy Chrome text. On a phone the button takes a row of its own, full width.
+- **Focus and errors:** the button's focus ring is the chrome text colour, and a failure's message is chrome text on Ink Navy Chrome, because the panel's ring and red don't show on the indigo.
 
 ### Tooltips
 - **Default** (`components/ui/tooltip.tsx`): dark on light, light on dark, with an arrow, 12px text.
