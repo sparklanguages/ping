@@ -4,6 +4,8 @@
 export const PROSE = [
   // anywhere, not break-word: a long URL or word must not widen its container.
   'text-base leading-[1.45] [overflow-wrap:anywhere]',
+  // Repeated spaces show as typed. A <pre> sets its own white-space, so it isn't affected.
+  'whitespace-break-spaces',
   '[&>*+*]:mt-2 [&_li>*+*]:mt-1',
   // The editor's h1–h3. The view renders them two levels down, marked with data-level,
   // and an attribute outranks a tag, so the view's h3 still looks like an h1.
