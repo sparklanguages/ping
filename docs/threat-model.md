@@ -22,6 +22,7 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - P5 Deactivated or Invited Staff member: may hold an old cookie, Trusted device, invite, reset link or open live stream. Trusted for: nothing.
 - P6 Operator: Patrick, with the vendor accounts, the migration credential and `.env.local`. Trusted for: everything.
 - P7 Pull request or dependency author: controls code that CI, or a build after merge, runs. Trusted for: nothing until Patrick merges.
+- P8 (planned, not built) Connected app: an AI app a Staff member has linked to Ping. Controls: every argument of a tool call, and what happens to the results afterwards. Trusted for: reading what that Staff member can read, never the Admin view, and changing nothing.
 
 ## Assets
 
@@ -53,6 +54,10 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
 - N6 A failed One-time password email still answers that it was sent. Reason: known behaviour of the plugin, with a resend as the fallback. Source: ADR 0010.
 - N7 Every active Staff member can read every Public channel and see the names of active and Deactivated Staff members. Reason: intended. Source: `docs/spec/permissions.md`.
 - N8 Everyone hears `channel.made_private` with the Channel's ID. Reason: they could read that Channel a moment before, and must drop it. Source: `packages/shared/src/live.ts`.
+- N9 (planned, not built) An AI app obeys text in a Thread, and misuses what its Staff member can read or its own other tools. Reason: accepted risk, because the AI app decides whether to follow what it reads. Text that makes Ping return more than that person can read, change anything in Ping, fake an author or date, or lose its Private channel label is still wanted. Source: `docs/spec/connected-apps.md` › Text that tries to steer the AI app.
+- N10 (planned, not built) After a connection is stolen, nobody can say which Threads it read. Reason: accepted risk; what a Connected app reads isn't recorded against a person. Source: `docs/spec/connected-apps.md` › The audit log.
+- N11 (planned, not built) Two accounts of one AI app, or Claude and Claude Code, share one connection. Reason: Ping can't reliably tell them apart. Source: `docs/spec/connected-apps.md` › Connecting.
+- N12 (planned, not built) What a Connected app reads reaches its AI vendor, and search wordings and reasons reach PostHog without the Staff member's name. Reason: intended, once Doug has approved it. Any other field reaching PostHog, or the wordings reaching logs or Sentry, is still wanted under W8. Source: `docs/spec/connected-apps.md` › The usage record.
 
 ## Validation
 
@@ -172,6 +177,18 @@ Ping is an internal tool for about 20 Staff members of one company: Channels, Th
   - I36 Prod takes only a commit on `master`'s first-parent history that passed staging when it was pushed to `master`. Enforced: `.github/workflows/promote.yml` `Pick the commit`, `Refuse unless staging passed on this commit`.
   - I37 The running app never holds the migration credential. Enforced: `apps/server/src/config.ts` `migrationDatabaseUrl` (read only by the migration and seed CLIs).
 - sinks: migrations as the database owner, deploys, publishing images
+
+### S10 Connected apps (planned, not built)
+- paths: none yet. The design is `docs/spec/connected-apps.md`. The slices that build it add the paths, and where each invariant is enforced.
+- reached by: P1, P5, P8
+- input: OAuth requests, client documents, tokens, tool arguments
+- planned invariants:
+  - I45 Every call checks the token, the connection, the flags and that the Staff member is active, and refuses a token issued before the connection was made.
+  - I46 A tool reads as its Staff member, in a read-only transaction, and never opens a Private channel through the Admin view.
+  - I47 Whatever signs a Staff member out everywhere also ends their Connected apps, unused authorization codes included.
+  - I48 Only Claude's, Claude Code's and ChatGPT's own client documents, and a client Patrick created, may ask for access. Nobody else can register one.
+  - I49 Nobody is connected without seeing the connect screen, and it's recorded before the connection exists.
+- sinks: issuing tokens, sending Threads to AI vendors, fetching client documents, events to PostHog
 
 ## Global invariants
 
