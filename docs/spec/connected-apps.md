@@ -121,7 +121,7 @@ A connection ends 30 days after its last use, and 90 days after it was last appr
 | Deactivation | Yes. Reactivating doesn't bring it back |
 | Password reset | Yes |
 | Email changed by an Admin, or with `pnpm staff:change-email` | Yes |
-| The flag is switched off, for the person or the AI app | Yes, within about 30 seconds. Switching it on again doesn't bring it back |
+| The flag is switched off, for the person or the AI app | No, but nothing can be read while it's off, from about 30 seconds after the switch. Switched on again, the connection works as before if it's still within its limits. The AI app may ask the person to connect again |
 | Gemini's client secret is replaced | Yes, every Gemini connection |
 | Ordinary sign-out | No |
 | Changing your own email | No. It doesn't sign you out either |
@@ -196,7 +196,6 @@ It is called, in the same transaction where there is one, from:
 | `signOutAndRecord` (`features/staff/email-change-routes.ts`) | An Admin's email change |
 | `changeStaffEmail` (`auth/queries.ts`) | `pnpm staff:change-email` |
 | The `/reset-password` hook (`auth/sign-in-audit.ts`) | Password reset. Better Auth deletes the sessions itself here |
-| The flag check | A flag switched off |
 
 A person's own email change also calls `cancelLinksAndSignIns`, but must not end connections, so the call doesn't belong inside that function. A new place that signs someone out everywhere has to add it.
 
@@ -208,18 +207,11 @@ Ping uses PostHog, on its EU Cloud, for feature flags in general; Connected apps
 
 - **Four flags:** `connected-apps`, and `connected-apps-claude`, `connected-apps-gemini` and `connected-apps-chatgpt`. An AI app works for someone only when the main flag and its own are both on for them. Everyone starts off, new Staff members included.
 - **One function answers on, off or unknown,** and all of Ping uses it. "Off" means `getFlag()` returned exactly `false`. A deleted flag, or flags that never loaded, are "unknown". `isEnabled()` can't tell these apart, so nothing uses it.
-- **Only "off" ends connections.** "Unknown" hides the feature and changes nothing. To retire a flag, switch it off before deleting it.
+- **Ping checks the flags on every call, and that's all.** On works, off is refused, and "unknown" is refused as temporary. A flag never ends a connection, and Ping keeps no record of flag changes.
 - **PostHog is asked every 30 seconds,** from memory, with no database query. If it can't be reached, Ping keeps its last copy.
 - **Only the Staff member's internal ID is used,** never a name or email. `strictLocalEvaluation: true` and `sendFeatureFlagEvent: false` keep even that from being sent. PostHog holds only the IDs Patrick types into a rule.
 - **The browser gets its flags from Ping's own API,** so the content security policy doesn't change. The server still checks on every protected call.
 - **No PostHog key means no Connected apps:** the plugins and routes aren't registered. Local development and tests set flags in code, which is refused outside `PING_ENVIRONMENT=local`.
-
-**Noticing a change.** Ping keeps a row for each person and AI app it has seen switched on (`connected_app_access`), and a copy in memory.
-
-- **Switched on** is noticed when that person next uses Ping or tries to connect. Their own request adds the row and the audit event, as `ping_app`.
-- **Switched off** is noticed at the next refresh, by checking the copy in memory. Ping first ends the connection and records it, in one transaction on Better Auth's connection, as `pnpm staff:change-email` does. `ping_system` deletes the row last. If Ping stops in between, the row is still there and the next check finishes the job, without recording it twice.
-- **After a restart** Ping reads the rows once and compares them with the first flags it loads, so a flag switched off while Ping was down still ends the connections.
-- A flag switched off and on again between two refreshes isn't noticed.
 
 **To check in a real PostHog project before building on it:** whether a rule accepts an ID PostHog has never seen. If not, ConfigCat is the fallback.
 
@@ -270,8 +262,7 @@ It isn't anonymous: a wording or a reason can hold a student's name. One person'
 | Kind | When | Detail |
 | --- | --- | --- |
 | `connected_app_connected` | **I understand, connect** is pressed. Written first, so no connection exists without proof that the person saw the screen | Who, and which AI app |
-| `connected_app_disconnected` | A connection is ended | Who, which AI app and why: `self`, `admin`, `flag`, `signed_out_everywhere`, `deactivated` or `client_replaced` |
-| `connected_app_switched_on`, `connected_app_switched_off` | Ping notices a flag change for someone | Whom, and which AI app. No actor: only Patrick can change flags |
+| `connected_app_disconnected` | A connection is ended | Who, which AI app and why: `self`, `admin`, `signed_out_everywhere`, `deactivated` or `client_replaced` |
 
 Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn't recorded against a person,** so if a connection is stolen, Spark can't say which Threads it read. Patrick accepted this.
 
@@ -280,7 +271,6 @@ Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn
 - **Eight Better Auth tables:** `oauth_client`, `oauth_resource`, `oauth_client_resource`, `oauth_refresh_token`, `oauth_access_token`, `oauth_consent`, `oauth_client_assertion` and `jwks`. Like Better Auth's others, they have no row-level security, so they join that allowlist in the catalog guard. `ping_app` gets the grants; `ping_system` and `ping_reader` get none.
 - **A connection is a consent row** in `oauth_consent`. There is no table of Ping's own for it. "Connected" is its `updated_at`, and "last used" is the newest refresh token, which needs no write on each call. That holds only if an AI app refreshes when it's used and not while idle, which nobody has checked. If it refreshes while idle, the 30-day limit would never apply, so Ping would store its own last-used time instead, written at most once an hour.
 - **AI app:** `claude`, `gemini` or `chatgpt`. The code maps the three known client addresses to their AI app, and a client with a secret is Gemini's, because only the command creates one.
-- **`connected_app_access`:** `staff_id`, `ai_app`, `noticed_at`, with primary key `(staff_id, ai_app)`. Forced row-level security: `ping_app` reads and inserts the Staff member's own rows, and `ping_system` reads and deletes any, through the system-actions module.
 - **`audit_event`** gains `ai_app` and the kinds above, and `reason` accepts the values above.
 - **The password asked for again** is remembered only for the session that gave it, as a `verification` row that lasts 10 minutes and holds the Staff member's ID, so whatever cancels their sign-ins cancels it too.
 - **Daily housekeeping** also deletes ended connections, expired tokens and expired `oauth_client_assertion` rows, which Better Auth never clears.
@@ -288,7 +278,7 @@ Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn
 ## Platform and cost
 
 - **Memory:** prod has 256 MB. Measure the flag package, the usage record package and the MCP server on staging before prod.
-- **PostHog:** $0 expected. Prod plus an always-on staging would use about 172,800 of the 1 million free flag requests a month. Going over empties the flags, which hides every flagged feature but ends no connections, so check the usage page in the first week. Staging has its own project.
+- **PostHog:** $0 expected. Prod plus an always-on staging would use about 172,800 of the 1 million free flag requests a month. Going over empties the flags, which hides every flagged feature, so check the usage page in the first week. Staging has its own project.
 - **Neon:** normal use adds at most about $4 a month. These are estimates, not measurements.
 - **Slow search is fixed.** Eight wordings took 10 seconds locally because of Postgres's JIT compilation, which is now off for Ping's role ([#292](https://github.com/sparklanguages/ping/issues/292)). Time one such search on staging to confirm it on Neon.
 - **Slow starts:** Claude gives discovery and token requests 10 seconds, and Neon may have to wake first.
@@ -301,14 +291,13 @@ Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn
 - the whole flow: authorize, password, One-time password, connect screen, token, tool call, refresh;
 - the password step after 10 minutes, and the three refusal pages;
 - each row of [How long a connection lasts](#how-long-a-connection-lasts), including that an access token from before a Disconnect stays refused after reconnecting, that a token issued in the same second as the approval works, and that an unused code stops working;
-- on, off and unknown flags: 503 for unknown, 401 for off, and a flag switched off while Ping was down;
+- on, off and unknown flags: 503 for unknown, 401 for off, and the same connection working once the flag is on again;
 - both limits, and what the AI app is told;
 - that the usage filter drops every field not on the list.
 
 **Permission matrix and RLS suite:**
 
 - rows for every new route, and for each tool as every standard actor, including someone a Private channel's Thread is shared with, and an Admin who isn't in the Private channel. That Admin finds nothing, even after opening the Channel in Ping, and no opening is recorded;
-- raw SQL cases for `connected_app_access`;
 - the eight tables on the catalog guard's allowlist and `/.well-known/*` on the route allowlist, both listed under **Permission changes** in the PR.
 
 **By hand, on staging with fake data,** Patrick checks each real AI app before its flag goes on for anyone, and again after a major upgrade of the sign-in or MCP packages:
@@ -332,7 +321,7 @@ The switch stays off for real Threads until Doug has signed off this list. It is
 
 Then:
 
-- [ ] **At go-live, Patrick's own flag goes off.** `go-live.md` doesn't list this. Everything below then applies to everyone, Patrick included.
+- [ ] **At go-live, Patrick's own flag goes off, and he disconnects his AI apps.** `go-live.md` doesn't list this. Everything below then applies to everyone, Patrick included.
 
 ### First
 
@@ -401,7 +390,7 @@ One server feature can't import another, so slice 3 first moves the reads that t
 | [product.md](product.md) | A Connected apps section, "Your password, again", Deactivation and Audit log |
 | [screens.md](screens.md) | User settings, Staff members and the connect pages |
 | [data-model.md](data-model.md) | The tables and columns above |
-| [permissions.md](permissions.md) | The actions, the tables without row-level security and the `connected_app_access` policy |
+| [permissions.md](permissions.md) | The actions, and the tables without row-level security |
 | [platform.md](platform.md) | PostHog, limits, secrets and housekeeping |
 | [threat-model.md](../threat-model.md) | S10's planned invariants become real ones, with where each is enforced |
 | `README.md`, `docs/testing.md` | New environment settings and commands |
@@ -428,7 +417,6 @@ The tickets didn't settle these, so the spec proposes an answer for each. They'r
 - The connect screen's wording outside the usage record line, and the text of the refusal pages.
 - 503, not 401, while the flags can't be loaded.
 - Refusing tokens issued before the current connection was made, and deleting unused authorization codes.
-- The `connected_app_access` table, for noticing flag changes without waking the database.
 - Taking "last used" from the newest refresh token, once staging shows it can be trusted.
 - Remembering the password asked for again for 10 minutes, for connecting an AI app only.
 - Replacing Gemini's secret is recorded as its own reason, `client_replaced`.
