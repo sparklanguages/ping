@@ -1,6 +1,6 @@
 // The auth module's queries. Each takes a transaction from withStaffTx or
 // withAnonymousTx, except the user lookup, which reads Better Auth's own table.
-import { and, eq, inArray, isNotNull, isNull, like, notLike, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, like, notLike, or, sql } from 'drizzle-orm';
 import { type Database, schema, type Tx } from '../db';
 import type { Actor } from '../permissions/actor';
 
@@ -97,6 +97,15 @@ export async function listOtherActiveAdmins(
 /** Signs a Staff member out everywhere. */
 export async function deleteSessions(tx: Tx, staffId: string): Promise<void> {
   await tx.delete(session).where(eq(session.userId, staffId));
+}
+
+/** Whether a session is still there and hasn't expired. */
+export async function isSessionLive(tx: Tx, sessionId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: session.id })
+    .from(session)
+    .where(and(eq(session.id, sessionId), gt(session.expiresAt, sql`now()`)));
+  return rows.length > 0;
 }
 
 export async function insertAuditEvent(
@@ -196,11 +205,18 @@ export async function deleteTrustedDevices(
  * row goes, a kind added later included. Only Trusted devices stay: deleteTrustedDevices
  * forgets those. The rows that hang off a challenge (its One-time password, wrong guesses
  * and Ping's send count) hold no user ID, so they're found by the challenge's identifier.
+ * The Staff member's own count of One-time password sends goes too, so they can sign in
+ * again right away.
  */
 export async function cancelLinksAndSignIns(tx: Tx, staffId: string): Promise<void> {
   const cancelled = await tx
     .delete(verification)
-    .where(and(eq(verification.value, staffId), notLike(verification.identifier, 'trust-device-%')))
+    .where(
+      or(
+        and(eq(verification.value, staffId), notLike(verification.identifier, 'trust-device-%')),
+        eq(verification.identifier, staffSendsIdentifier(staffId)),
+      ),
+    )
     .returning({ identifier: verification.identifier });
   const challengeRows = cancelled
     .filter(({ identifier }) => identifier.startsWith('2fa-'))
@@ -217,64 +233,122 @@ export async function cancelLinksAndSignIns(tx: Tx, staffId: string): Promise<vo
 export type OneTimePasswordSend =
   | { allowed: true }
   | { allowed: false; reason: 'wait'; retryAfterSeconds: number }
-  | { allowed: false; reason: 'limit' };
+  | { allowed: false; reason: 'challenge-limit' | 'staff-limit' };
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** The verification row holding when each of a Staff member's recent sends was, in ms. */
+const staffSendsIdentifier = (staffId: string) => `one-time-password-sends-${staffId}`;
+
+async function findVerification(tx: Tx, identifier: string) {
+  const rows = await tx
+    .select({ id: verification.id, value: verification.value })
+    .from(verification)
+    .where(eq(verification.identifier, identifier));
+  return rows[0];
+}
+
+async function saveVerification(
+  tx: Tx,
+  row: { id: string } | undefined,
+  values: { identifier: string; value: string; expiresAt: Date },
+): Promise<void> {
+  if (row) await tx.update(verification).set(values).where(eq(verification.id, row.id));
+  else await tx.insert(verification).values(values);
+}
+
+/** Makes concurrent sends and give-backs for one Staff member queue, until `tx` ends. */
+async function lockStaffSends(tx: Tx, staffId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${staffSendsIdentifier(staffId)}))`);
+}
+
+const parseSends = (value: string | undefined) => (value ? value.split(',').map(Number) : []);
 
 /**
- * Counts a One-time password send against its sign-in challenge: at most `max` sends, at
- * least `gapMs` apart. The count is a verification row, `2fa-sends-<challenge>`, valued
- * `<count>:<last send in ms>` and expiring with the challenge, so a restart keeps it. A
- * transaction-scoped advisory lock makes concurrent sends for one challenge queue.
+ * Counts a One-time password send, against its sign-in challenge (at most `max` sends, at
+ * least `gapMs` apart) and against the Staff member, whichever sign-in it's for (at most
+ * `maxPerHour` and `maxPerDay`, over rolling windows). A refusal counts nothing.
+ *
+ * Both counts are verification rows, so a restart keeps them. The challenge's,
+ * `2fa-sends-<challenge>`, is valued `<count>:<last send in ms>` and expires with the
+ * challenge. A transaction-scoped advisory lock makes one Staff member's sends queue.
  */
 export async function takeOneTimePasswordSend(
   authDb: Database['authDb'],
-  input: { challenge: string; expiresAt: Date; max: number; gapMs: number; now: number },
+  input: {
+    challenge: string;
+    staffId: string;
+    expiresAt: Date;
+    max: number;
+    gapMs: number;
+    maxPerHour: number;
+    maxPerDay: number;
+    now: number;
+  },
 ): Promise<OneTimePasswordSend> {
+  const { now, staffId } = input;
   const identifier = `2fa-sends-${input.challenge}`;
   return authDb.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${identifier}))`);
-    const rows = await tx
-      .select({ id: verification.id, value: verification.value })
-      .from(verification)
-      .where(eq(verification.identifier, identifier));
-    const row = rows[0];
+    await lockStaffSends(tx, staffId);
+    const row = await findVerification(tx, identifier);
     const [count = 0, last = 0] = (row?.value ?? '0:0').split(':').map(Number);
-    if (count >= input.max) return { allowed: false, reason: 'limit' };
-    const wait = last + input.gapMs - input.now;
+    if (count >= input.max) return { allowed: false, reason: 'challenge-limit' };
+    const wait = last + input.gapMs - now;
     // `last`, not `count`: a send given back after a failed email still starts the gap.
     if (last > 0 && wait > 0) {
       return { allowed: false, reason: 'wait', retryAfterSeconds: Math.ceil(wait / 1000) };
     }
-    const value = `${count + 1}:${input.now}`;
-    if (row) {
-      await tx.update(verification).set({ value }).where(eq(verification.id, row.id));
-    } else {
-      await tx.insert(verification).values({ identifier, value, expiresAt: input.expiresAt });
+
+    const staffRow = await findVerification(tx, staffSendsIdentifier(staffId));
+    const lastDay = parseSends(staffRow?.value).filter((at) => now - at < DAY_MS);
+    const lastHour = lastDay.filter((at) => now - at < HOUR_MS);
+    if (lastDay.length >= input.maxPerDay || lastHour.length >= input.maxPerHour) {
+      return { allowed: false, reason: 'staff-limit' };
     }
+
+    await saveVerification(tx, row, {
+      identifier,
+      value: `${count + 1}:${now}`,
+      expiresAt: input.expiresAt,
+    });
+    await saveVerification(tx, staffRow, {
+      identifier: staffSendsIdentifier(staffId),
+      value: [...lastDay, now].join(','),
+      expiresAt: new Date(now + DAY_MS),
+    });
     return { allowed: true };
   });
 }
 
 /**
  * Gives back a send that takeOneTimePasswordSend counted, when the email then failed to go
- * out: the count drops by one, never below 0. The time of the last send stays, so the gap
- * before the next send still applies. Does nothing when no send was counted.
+ * out: the challenge's count drops by one, never below 0, and the Staff member's loses that
+ * send. The time of the challenge's last send stays, so the gap before the next one still
+ * applies. Does nothing when no send was counted.
  */
 export async function giveBackOneTimePasswordSend(
   authDb: Database['authDb'],
-  challenge: string,
+  input: { challenge: string; staffId: string },
 ): Promise<void> {
-  const identifier = `2fa-sends-${challenge}`;
   await authDb.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${identifier}))`);
-    const rows = await tx
-      .select({ id: verification.id, value: verification.value })
-      .from(verification)
-      .where(eq(verification.identifier, identifier));
-    const row = rows[0];
+    await lockStaffSends(tx, input.staffId);
+    const row = await findVerification(tx, `2fa-sends-${input.challenge}`);
     if (!row) return;
     const [count = 0, last = 0] = row.value.split(':').map(Number);
-    const value = `${Math.max(count - 1, 0)}:${last}`;
-    await tx.update(verification).set({ value }).where(eq(verification.id, row.id));
+    await tx
+      .update(verification)
+      .set({ value: `${Math.max(count - 1, 0)}:${last}` })
+      .where(eq(verification.id, row.id));
+
+    const staffRow = await findVerification(tx, staffSendsIdentifier(input.staffId));
+    const sends = parseSends(staffRow?.value);
+    const given = sends.indexOf(last);
+    if (!staffRow || given === -1) return;
+    await tx
+      .update(verification)
+      .set({ value: sends.toSpliced(given, 1).join(',') })
+      .where(eq(verification.id, staffRow.id));
   });
 }
 

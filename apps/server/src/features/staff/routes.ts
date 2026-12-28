@@ -23,7 +23,7 @@ import {
 } from '@ping/shared';
 import { type Context, Hono } from 'hono';
 import type { Auth } from '../../auth';
-import { type ActorTx, createWithActorTx, signedIn } from '../../auth/actor';
+import { type ActorTx, createWithActorTx, type SessionEnv, signedIn } from '../../auth/actor';
 import { confirmPassword, passwordError } from '../../auth/confirm-password';
 import {
   mintAdminEmailChangeToken,
@@ -165,7 +165,7 @@ export function staffRoutes(options: {
    * deliberate exception to "one withActorTx per route".
    */
   async function sendInvite(
-    c: Context<{ Variables: { session: { staffId: string } } }>,
+    c: Context<SessionEnv>,
     person: { staffId: string; name: string; email: string; token: string },
   ): Promise<boolean> {
     let result: SendResult;

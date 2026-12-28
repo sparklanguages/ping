@@ -9,8 +9,11 @@
 import { randomUUID } from 'node:crypto';
 import type { LiveEvent } from '@ping/shared';
 
-/** What a client's Staff member may do with an event: get it, not get it, or (Deactivated) be cut off. */
-export type Receive = (event: LiveEvent) => Promise<'deliver' | 'skip' | 'gone'>;
+/**
+ * What a client's Staff member may do with an event: get it, not get it, or be cut off
+ * (`gone`: Deactivated; `signed-out`: the session that opened the stream has ended).
+ */
+export type Receive = (event: LiveEvent) => Promise<'deliver' | 'skip' | 'gone' | 'signed-out'>;
 
 /**
  * One frame down a stream, each with the ID a reconnect resumes from: a change; a resync
@@ -26,6 +29,8 @@ export type LiveFrame =
 export type LiveClient = {
   /** Who it belongs to in the log, by ID only: `staff <id>`. */
   label?: string;
+  /** The session that opened it, for endSession. */
+  sessionId?: string;
   receive: Receive;
   send(frame: LiveFrame): Promise<void> | void;
   heartbeat(): Promise<void> | void;
@@ -43,7 +48,7 @@ type Entry = { seq: number; event: LiveEvent };
 type Connection = { client: LiveClient; queue: Promise<void>; open: boolean };
 
 /** Why a stream closed, for its log line. */
-type CloseReason = 'the browser left' | 'Deactivated' | 'a check or write failed';
+type CloseReason = 'the browser left' | 'Deactivated' | 'signed out' | 'a check or write failed';
 
 export function createLiveHub(
   options: {
@@ -84,6 +89,12 @@ export function createLiveHub(
     }
   }
 
+  /** Closes a stream from the server's end. */
+  function cutOff(connection: Connection, reason: CloseReason) {
+    drop(connection, reason);
+    connection.client.close();
+  }
+
   /** Runs `step` after everything already queued for this client, never throwing. */
   function enqueue(connection: Connection, step: () => Promise<void> | void) {
     connection.queue = connection.queue.then(async () => {
@@ -92,8 +103,7 @@ export function createLiveHub(
         await step();
       } catch (error) {
         reportError(error);
-        drop(connection, 'a check or write failed');
-        connection.client.close();
+        cutOff(connection, 'a check or write failed');
       }
     });
   }
@@ -103,8 +113,9 @@ export function createLiveHub(
       const decision = await connection.client.receive(entry.event);
       if (!connection.open) return;
       if (decision === 'gone') {
-        drop(connection, 'Deactivated');
-        connection.client.close();
+        cutOff(connection, 'Deactivated');
+      } else if (decision === 'signed-out') {
+        cutOff(connection, 'signed out');
       } else if (decision === 'deliver') {
         await connection.client.send({
           type: 'change',
@@ -165,6 +176,13 @@ export function createLiveHub(
       }, HEARTBEAT_MS);
       heartbeat.unref?.();
       return () => drop(connection, 'the browser left');
+    },
+
+    /** Closes the streams a session opened, now that it has ended. */
+    endSession(sessionId: string): void {
+      for (const connection of connections) {
+        if (connection.client.sessionId === sessionId) cutOff(connection, 'signed out');
+      }
     },
 
     /** Calls `watcher` with every published event: the publish-coverage check. Returns stop. */

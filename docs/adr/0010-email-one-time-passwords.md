@@ -16,7 +16,7 @@ Doug asked for more security at sign-in, "like a code received by email". Staff 
   - Better Auth keeps a Trusted device after a password change or reset, so Ping deletes it.
   - Ping cancels a Staff member's unused links and sign-in challenges on a password reset, an email change or a Deactivation (`cancelLinksAndSignIns`).
   - The sign-in audit moves into a Ping plugin listed after `twoFactor`. Better Auth runs the `hooks.after` option before plugin hooks, where a correct password would look like a finished sign-in.
-- **Limits.** A One-time password works for 10 minutes, stored hashed, with 5 guesses. The account lockout stays on (10 failures, 15 minutes), with a `two_factor` row per Staff member so it works. Better Auth's database-backed rate limiter adds per-IP limits on sending and verifying, which survive a restart.
+- **Limits.** A One-time password works for 10 minutes, stored hashed, with 5 guesses. The account lockout stays on (10 failures, 15 minutes), with a `two_factor` row per Staff member so it works. Better Auth's database-backed rate limiter adds per-IP limits on sending and verifying, which survive a restart. Ping adds limits per Staff member over all their sign-ins: 10 sends an hour and 20 in 24 hours, and 10 wrong guesses in 15 minutes, counted before each guess is checked.
 
 ## Consequences
 

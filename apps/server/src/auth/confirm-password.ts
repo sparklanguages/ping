@@ -6,54 +6,14 @@ import { isAPIError } from 'better-auth/api';
 import type { Context } from 'hono';
 import type { Database } from '../db';
 import { TooManyRequestsError, UnauthenticatedError, ValidationError } from '../lib/errors';
+import { createTries } from '../lib/tries';
 import type { SessionEnv } from './actor';
 import { clientIp } from './client-ip';
 import type { Auth } from './index';
 import { insertAuditEvent } from './queries';
 
-type Tries = { start: number; count: number };
-
-/**
- * Counts wrong passwords per Staff member, `max` in each window. A try is taken before the
- * password is checked and given back when it turns out right, so requests sent at once
- * can't get more tries than one after another. Counts live in memory, like lib/rate-limit.ts.
- */
-export function createPasswordTries(options: {
-  max: number;
-  windowMs: number;
-  now?: () => number;
-}) {
-  const now = options.now ?? Date.now;
-  const windows = new Map<string, Tries>();
-  return {
-    /** Takes a try, or answers undefined when none is left. Call the result to give it back. */
-    take(staffId: string): (() => void) | undefined {
-      const time = now();
-      let current = windows.get(staffId);
-      if (!current || time - current.start >= options.windowMs) {
-        // Forget finished windows so the map can't grow without bound.
-        for (const [other, tries] of windows) {
-          if (time - tries.start >= options.windowMs) windows.delete(other);
-        }
-        current = { start: time, count: 0 };
-        windows.set(staffId, current);
-      }
-      if (current.count >= options.max) return undefined;
-      const taken = current;
-      taken.count += 1;
-      return () => {
-        taken.count -= 1;
-      };
-    },
-    /** Forgets a Staff member's wrong tries: they have a new password. */
-    clear(staffId: string): void {
-      windows.delete(staffId);
-    },
-  };
-}
-
-/** 5 wrong tries in 15 minutes. One count per process, like the live-update hub. */
-export const passwordTries = createPasswordTries({ max: 5, windowMs: 15 * 60 * 1000 });
+/** Wrong passwords per Staff member: 5 in 15 minutes. One count per process, like the live-update hub. */
+export const passwordTries = createTries({ max: 5, windowMs: 15 * 60 * 1000 });
 
 /** A field error on the password, as a form shows it. */
 export function passwordError(message: string): ValidationError {
