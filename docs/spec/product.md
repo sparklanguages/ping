@@ -160,7 +160,7 @@ Source: decided while writing this spec. Leaving the sidebar: [#136](https://git
 
 - Only company Admins delete a Channel: any Public one, and any Private one they're a member of. Archived ones count too. [Viewing a Private channel](#admins-and-private-channels) isn't enough, nor is having one of its Threads shared with them: they make themself its Channel admin first.
 - **It removes everything,** for everyone: the Channel's Threads and Thread Responses, their reactions, Mentions and Attachments (the stored files too), every Ping and Saved entry for them, who they were shared with, its place in people's Sections and its members. The files go at the next daily clean-up, as with any other deletion.
-- **It can't be undone,** and Ping says so first. The Admin types the Channel's name to confirm: capitals and accents count, extra spaces don't. If someone renames the Channel meanwhile, the old name no longer works.
+- **It can't be undone,** and Ping says so first. The Admin types the Channel's name to confirm: capitals and accents count, but extra spaces, curly or straight quotes and the kind of dash don't. If someone renames the Channel meanwhile, the old name no longer works.
 - **Anyone with the Channel or one of its Threads open** is taken to [Browse channels](screens.md#browse-channels) and told that it was deleted. It leaves everyone's sidebar, Pings and Saved at once. Nobody gets a Ping, and there's no System thread, as there's nowhere left to put one. An old link says "Channel not found".
 - **The record:** the [audit log](#audit-log) keeps who deleted which Channel, by name, and when, but none of its content. What it had already recorded about the Channel stays too, until it's a year old.
 

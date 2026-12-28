@@ -18,6 +18,7 @@ import { Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
+import { lockChannelMembership } from '../../db/lock-channel-membership';
 import { ConflictError, NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
@@ -137,6 +138,8 @@ export function placementRoutes({ auth, database }: Options) {
       const { channelId } = c.req.valid('param');
       const { sectionId, position } = c.req.valid('json');
       const staffId = await withActorTx(c, async (ctx) => {
+        // The lock first, so it isn't placed while it's being deleted.
+        await lockChannelMembership(ctx.tx, channelId);
         const found = await findPlacementChannel(ctx, channelId);
         if (!found) throw new NotFoundError();
         requireCanPlaceChannel(ctx.actor, found);

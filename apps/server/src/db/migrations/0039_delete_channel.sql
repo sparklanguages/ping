@@ -69,4 +69,107 @@ GRANT EXECUTE ON FUNCTION public.delete_channel(uuid) TO ping_app;--> statement-
 -- Nothing is left of a deleted Channel but its record, so only delete_channel writes one. The
 -- function runs as the owner, so this doesn't hold it back.
 CREATE POLICY audit_event_no_forged_deletion ON "audit_event" AS RESTRICTIVE FOR INSERT TO ping_app
-  WITH CHECK (kind <> 'channel_deleted');
+  WITH CHECK (kind <> 'channel_deleted');--> statement-breakpoint
+
+-- As in 0037, but it takes the membership lock of each of the person's Channels first.
+CREATE OR REPLACE FUNCTION public.deactivate_staff_member(target uuid)
+  RETURNS TABLE (channel_id uuid, promoted_staff_id uuid, archived boolean, shared_with uuid[])
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog
+  AS $$
+  #variable_conflict use_column
+  DECLARE
+    actor uuid := public.current_staff_id();
+    lost record;
+    promoted uuid;
+    was_archived boolean;
+    member_of uuid;
+  BEGIN
+    IF actor IS NULL
+      OR NOT EXISTS (
+        SELECT 1 FROM public.staff_member a
+         WHERE a.id = actor AND a.role = 'admin' AND a.deactivated_at IS NULL
+      )
+      OR NOT EXISTS (
+        SELECT 1 FROM public.staff_member t
+         WHERE t.id = target AND t.deactivated_by = actor AND t.deactivated_at = now()
+      )
+    THEN
+      RAISE EXCEPTION 'deactivate_staff_member refused: app.staff_id must be an active Admin who Deactivated this Staff member in this transaction';
+    END IF;
+
+    -- Each of their Channels' membership lock (lock-channel-membership.ts), before touching
+    -- anything in them. Deleting a Channel takes it, then the Channel, then its Pings, which is
+    -- the other way round from here: without this, the two could deadlock.
+    FOR member_of IN
+      SELECT m.channel_id FROM public.channel_member m
+       WHERE m.staff_id = target ORDER BY m.channel_id
+    LOOP
+      PERFORM pg_advisory_xact_lock(
+        hashtext('ping.channel_membership'), hashtext(member_of::text));
+    END LOOP;
+
+    -- Their Pings, Saved list and Section placement go with their access
+    -- (data-model.md › The clean-up routine). Reactivating them back-fills nothing.
+    DELETE FROM public.ping p WHERE p.staff_id = target;
+    DELETE FROM public.saved_thread st WHERE st.staff_id = target;
+    DELETE FROM public.saved_thread_response sr WHERE sr.staff_id = target;
+    DELETE FROM public.section_channel sc WHERE sc.staff_id = target;
+
+    FOR lost IN
+      SELECT m.channel_id AS id, m.is_channel_admin, c.archived_at
+        FROM public.channel_member m
+        JOIN public.channel c ON c.id = m.channel_id
+       WHERE m.staff_id = target
+       ORDER BY m.channel_id
+    LOOP
+      promoted := NULL;
+      was_archived := false;
+
+      IF lost.is_channel_admin AND NOT EXISTS (
+        SELECT 1 FROM public.channel_member m
+          JOIN public.staff_member s ON s.id = m.staff_id
+         WHERE m.channel_id = lost.id AND m.is_channel_admin AND s.deactivated_at IS NULL
+      ) THEN
+        SELECT m.staff_id INTO promoted
+          FROM public.channel_member m
+          JOIN public.staff_member s ON s.id = m.staff_id
+         WHERE m.channel_id = lost.id AND s.deactivated_at IS NULL
+         ORDER BY m.joined_at, s.created_at, s.id
+         LIMIT 1;
+        IF promoted IS NOT NULL THEN
+          UPDATE public.channel_member m SET is_channel_admin = true
+           WHERE m.channel_id = lost.id AND m.staff_id = promoted;
+        END IF;
+      END IF;
+
+      IF lost.archived_at IS NULL AND NOT EXISTS (
+        SELECT 1 FROM public.channel_member m
+          JOIN public.staff_member s ON s.id = m.staff_id
+         WHERE m.channel_id = lost.id AND s.deactivated_at IS NULL
+      ) THEN
+        UPDATE public.channel c SET archived_at = now(), archived_by = actor WHERE c.id = lost.id;
+        was_archived := true;
+      END IF;
+
+      IF promoted IS NOT NULL OR was_archived THEN
+        channel_id := lost.id;
+        promoted_staff_id := promoted;
+        archived := was_archived;
+        shared_with := ARRAY(
+          SELECT DISTINCT ts.staff_id
+            FROM public.thread_share ts
+            JOIN public.channel c ON c.id = ts.channel_id
+           WHERE was_archived
+             AND ts.channel_id = lost.id
+             AND c.visibility = 'private'
+             AND NOT EXISTS (
+               SELECT 1 FROM public.channel_member m
+                WHERE m.channel_id = ts.channel_id AND m.staff_id = ts.staff_id
+             )
+        );
+        RETURN NEXT;
+      END IF;
+    END LOOP;
+  END
+  $$;

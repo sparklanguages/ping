@@ -91,9 +91,19 @@ export type DeleteChannelBody = z.input<typeof deleteChannelBody>;
 /**
  * Whether someone typed the Channel's name as it shows on screen: capitals count, but not
  * how many spaces separate two words, which a page shows as one, or how an accent is encoded.
+ * Nor do curly or straight quotes, the kind of dash, or an ellipsis for three dots: phones and
+ * Macs change those while someone types.
  */
 export function isChannelNameTyped(typed: string, name: string): boolean {
-  const shown = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const shown = (text: string) =>
+    text
+      .normalize('NFC')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201c\u201d]/g, '"')
+      .replace(/[-\u2010-\u2015]+/g, '-')
+      .replace(/\u2026/g, '...')
+      .replace(/\s+/g, ' ')
+      .trim();
   return shown(typed) === shown(name);
 }
 

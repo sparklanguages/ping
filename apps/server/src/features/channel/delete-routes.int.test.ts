@@ -313,4 +313,153 @@ describe('DELETE /api/channels/:channelId', () => {
     );
     expect(queued.rowCount).toBe(1);
   });
+
+  /** Until `count` connections wait for a lock. On a connection of its own, as above. */
+  const waitForLocks = (count: number) =>
+    expect
+      .poll(() =>
+        asOwner(
+          async (query) =>
+            (
+              await query(
+                `select 1 from pg_stat_activity
+                  where datname = current_database() and wait_event_type = 'Lock'`,
+              )
+            ).rowCount,
+        ),
+      )
+      .toBe(count);
+
+  /** The Channel's membership lock, as lockChannelMembership takes it. */
+  const MEMBERSHIP_LOCK = `select pg_advisory_xact_lock(hashtext('ping.channel_membership'), hashtext($1))`;
+
+  it.each([
+    ['saving its settings', 'PATCH', '', { description: 'Who covers when.' }],
+    [
+      'starting a Thread',
+      'POST',
+      '/threads',
+      {
+        title: 'Cover',
+        body: {
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Who?' }] }],
+        },
+      },
+    ],
+    ['placing it in a Section', 'PUT', '/section', 'section'],
+    ['reacting to a Thread', 'PUT', '/threads/THREAD/reactions/%F0%9F%91%8D', undefined],
+    [
+      'reacting to a Thread Response',
+      'PUT',
+      '/threads/THREAD/responses/RESPONSE/reactions/%F0%9F%91%8D',
+      undefined,
+    ],
+  ])('answers 404 to %s while it’s being deleted', async (_what, method, path, body) => {
+    const [admin, member, author] = [
+      await createStaffMember({ role: 'admin' }),
+      await createStaffMember(),
+      await createStaffMember(),
+    ];
+    const channel = await insertChannel({
+      members: [{ staffId: member.id, channelAdmin: true }, { staffId: author.id }],
+    });
+    const thread = await insertThread({ channelId: channel.id, authorId: author.id });
+    const response = await insertThreadResponse({
+      channelId: channel.id,
+      threadId: thread.id,
+      authorId: author.id,
+    });
+    const section = await asOwner((query) =>
+      query<{ id: string }>(
+        `insert into section (staff_id, name, position) values ($1, 'Mornings', 0) returning id`,
+        [member.id],
+      ),
+    );
+    const cookie = await signIn(testApp, member);
+    const url = path.replace('THREAD', thread.id).replace('RESPONSE', response.id);
+    const sent = body === 'section' ? { sectionId: section.rows[0]?.id, position: 0 } : body;
+    let answer: Response | Promise<Response> | undefined;
+    await asOwner(async (query) => {
+      await query('begin');
+      // As the route does: the lock, then the function, as the Admin.
+      await query(MEMBERSHIP_LOCK, [channel.id]);
+      await query(`select set_config('app.staff_id', $1, true)`, [admin.id]);
+      await query('select public.delete_channel($1)', [channel.id]);
+      answer = testApp.app.request(`/api/channels/${channel.id}${url}`, {
+        method,
+        headers: jsonHeaders({ cookie }),
+        ...(sent ? { body: JSON.stringify(sent) } : {}),
+      });
+      await waitForLocks(1);
+      await query('commit');
+    });
+    expect((await answer)?.status).toBe(404);
+  });
+
+  it('refuses the old name when a rename was already being saved', async () => {
+    const [admin, channelAdmin] = [
+      await createStaffMember({ role: 'admin' }),
+      await createStaffMember(),
+    ];
+    const channel = await insertChannel({
+      members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+    });
+    const cookie = await signIn(testApp, channelAdmin);
+    let renaming: Response | Promise<Response> | undefined;
+    let deleting: Promise<Response> | undefined;
+    await asOwner(async (query) => {
+      await query('begin');
+      // Holds the rename just before it saves.
+      await query('select 1 from channel where id = $1 for update', [channel.id]);
+      renaming = testApp.app.request(`/api/channels/${channel.id}`, {
+        method: 'PATCH',
+        headers: jsonHeaders({ cookie }),
+        body: JSON.stringify({ name: 'Summer rota' }),
+      });
+      await waitForLocks(1);
+      deleting = deleteAs(admin, channel.id, { name: channel.name });
+      await waitForLocks(2);
+      await query('commit');
+    });
+    expect((await renaming)?.status).toBe(200);
+    expect((await deleting)?.status).toBe(400);
+    expect((await rowsOf(channel.id)).channel).toBe(1);
+  });
+
+  it('doesn’t deadlock with Deactivating its only Channel admin', async () => {
+    const [admin, leaver, member] = [
+      await createStaffMember({ role: 'admin' }),
+      await createStaffMember(),
+      await createStaffMember(),
+    ];
+    const channel = await insertChannel({
+      members: [{ staffId: leaver.id, channelAdmin: true }, { staffId: member.id }],
+    });
+    const thread = await insertThread({ channelId: channel.id, authorId: member.id });
+    const cookie = await signIn(testApp, admin);
+    let deactivating: Response | Promise<Response> | undefined;
+    await asOwner(async (query) => {
+      await query('insert into ping (staff_id, channel_id, thread_id) values ($1, $2, $3)', [
+        leaver.id,
+        channel.id,
+        thread.id,
+      ]);
+      await query('begin');
+      await query(MEMBERSHIP_LOCK, [channel.id]);
+      // Where delete_channel stands when it has taken the Channel but not yet its Pings.
+      await query('select 1 from channel where id = $1 for update', [channel.id]);
+      await query('select 1 from channel_member where channel_id = $1 for update', [channel.id]);
+      deactivating = testApp.app.request(`/api/staff/${leaver.id}/deactivate`, {
+        method: 'POST',
+        headers: jsonHeaders({ cookie }),
+      });
+      await waitForLocks(1);
+      await query(`select set_config('app.staff_id', $1, true)`, [admin.id]);
+      await query('select public.delete_channel($1)', [channel.id]);
+      await query('commit');
+    });
+    expect((await deactivating)?.status).toBe(200);
+    expect((await rowsOf(channel.id)).channel).toBe(0);
+  });
 });

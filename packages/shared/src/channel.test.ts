@@ -294,6 +294,13 @@ describe('isChannelNameTyped', () => {
     // A page shows two spaces as one, so nobody could tell.
     ['for a name that holds two spaces', 'Front desk', 'Front  desk'],
     ['with its accents written another way', 'Nin\u0303os', 'Ni\u00f1os'],
+    // Phones and Macs change these while someone types.
+    ['with a curly apostrophe', 'Doug\u2019s class', "Doug's class"],
+    ['with a straight apostrophe', "Doug's class", 'Doug\u2019s class'],
+    ['with curly quotation marks', '\u201cB2\u201d group', '"B2" group'],
+    ['with a hyphen for a dash', 'Rota - May', 'Rota \u2013 May'],
+    ['with two hyphens turned into a dash', 'Rota\u2014May', 'Rota--May'],
+    ['with an ellipsis for three dots', 'Later\u2026', 'Later...'],
   ])('accepts the name typed %s', (_how, typed, name) => {
     expect(isChannelNameTyped(typed, name)).toBe(true);
   });

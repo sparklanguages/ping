@@ -185,9 +185,10 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
           const change = c.req.valid('json');
           const { visibility, isSparkChannel, ...settings } = change;
           const result = await withActorTx(c, async (ctx) => {
-            // Turning Private changes who may be in it, so it takes the membership lock:
-            // a join or add racing it waits, then finds the Channel Private.
-            if (visibility === 'private') await lockChannelMembership(ctx.tx, channelId);
+            // The membership lock first. Turning Private changes who may be in it, so a join or
+            // add racing it waits, then finds the Channel Private. And deleting it compares its
+            // name, so a rename finishes first, or finds it gone.
+            await lockChannelMembership(ctx.tx, channelId);
             const found = await findChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
             requireCanChangeChannelSettings(ctx.actor, found, change);
