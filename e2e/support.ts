@@ -89,6 +89,28 @@ export async function joinAs(page: Page, admin: Page, name: string, email: strin
   await expect(page.getByRole('button', { name: `Account: ${name}` })).toBeVisible();
 }
 
+/** Creates a Public channel from the sidebar, which opens it. Returns its ID. */
+export async function createChannel(page: Page, name: string): Promise<string> {
+  await page.getByRole('button', { name: 'Create channel' }).click();
+  const create = page.getByRole('dialog', { name: 'Create a Channel' });
+  await create.getByLabel('Name').fill(name);
+  await create.getByRole('button', { name: 'Create channel' }).click();
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  return new URL(page.url()).pathname.split('/')[2] ?? '';
+}
+
+/**
+ * Opens the Channel settings dialog from the bar's Settings button. It's icon-only on a
+ * phone. Exact, because the Channel name's button is "<name>, Channel settings".
+ */
+export async function openSettings(page: Page): Promise<Locator> {
+  await page
+    .getByRole('region', { name: 'Channel' })
+    .getByRole('button', { name: 'Settings', exact: true })
+    .click();
+  return page.getByRole('dialog', { name: 'Channel settings' });
+}
+
 /**
  * Starts a Thread through the composer, in Front desk unless another Channel is given, and
  * returns its panel. A description, if given, is typed into the Description field.

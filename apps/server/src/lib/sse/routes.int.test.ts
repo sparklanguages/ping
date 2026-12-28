@@ -401,6 +401,22 @@ describe('GET /api/live', () => {
     expect(heard).toEqual([told(member), told(sharee), told(viewer), []]);
   });
 
+  it('tells nobody through a share that an Archived Private channel was deleted', async () => {
+    const [admin, sharee] = [await createStaffMember({ role: 'admin' }), await createStaffMember()];
+    const channel = await insertChannel({
+      visibility: 'private',
+      archived: true,
+      members: [{ staffId: admin.id, channelAdmin: true }],
+    });
+    const thread = await insertThread({ channelId: channel.id, authorId: admin.id });
+    await insertThreadShare({ thread, staffId: sharee.id, sharedBy: admin.id });
+    const mark = await sentinel();
+    const stream = await openStream(sharee);
+    await deleteChannel(admin, channel);
+    mark.publish();
+    expect(await receivedAbout(stream, channel.id, mark)).toEqual([]);
+  });
+
   it('sends changes to Staff members to everyone', async () => {
     const [watcher, changed] = await Promise.all([createStaffMember(), createStaffMember()]);
     const stream = await openStream(watcher);

@@ -11,7 +11,7 @@ import type {
   PrivateChannel,
   UpdateChannelBody,
 } from '@ping/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { call, callNoContent } from '../../lib/api-client';
 import { sortByName } from './browse-directory';
@@ -294,16 +294,20 @@ export function useUnarchiveChannel(channelId: string) {
 
 /**
  * Deletes a Channel with everything in it (company Admins, on a Public channel or a Private one
- * they're in). `onDeleted` runs first and moves the screen off it; then it's dropped, and
+ * they're in). `onDeleted` runs first, with the cache still holding the Channel, and moves the
+ * screen off it; then it's dropped, and
  * everything on screen refetches, since its Threads could show anywhere.
  */
-export function useDeleteChannel(channelId: string, { onDeleted }: { onDeleted(): Promise<void> }) {
+export function useDeleteChannel(
+  channelId: string,
+  { onDeleted }: { onDeleted(queryClient: QueryClient): Promise<void> },
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: DeleteChannelBody): Promise<void> =>
       callNoContent(() => channels[':channelId'].$delete({ param: { channelId }, json: body })),
     onSuccess: async () => {
-      await onDeleted();
+      await onDeleted(queryClient);
       queryClient.removeQueries({ queryKey: channelKeys.detail(channelId), type: 'inactive' });
       return queryClient.invalidateQueries();
     },

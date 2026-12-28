@@ -9,7 +9,6 @@ import {
   updateChannelBody,
 } from '@ping/shared';
 import { revalidateLogic } from '@tanstack/react-form';
-import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { ArchiveIcon, ArchiveRestoreIcon, LockIcon, Trash2Icon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -513,9 +512,8 @@ function LeaveDialog({ channel, onDone, onBack }: ConfirmProps) {
  */
 function DeleteDialog({ channel, onBack }: Omit<ConfirmProps, 'onDone'>) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const remove = useDeleteChannel(channel.id, {
-    onDeleted: () => leaveDeletedChannel(router, queryClient, channel.id),
+    onDeleted: (queryClient) => leaveDeletedChannel(router, queryClient, channel.id),
   });
   // A failure the field doesn't explain: the network, or a refusal.
   const [formError, setFormError] = useState<string | null>(null);

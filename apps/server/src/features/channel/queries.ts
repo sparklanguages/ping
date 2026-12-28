@@ -73,9 +73,9 @@ export async function hasSharedThread({ tx, actor }: ActorTx, channelId: string)
 }
 
 /**
- * Everyone who could open a Private channel: its members, the people its Threads are shared
- * with, and company Admins, who can view it. They're told by name that it was deleted, because
- * nobody can look it up afterwards. Read it before deleting.
+ * Everyone who can open a Private channel: its members, company Admins, who can view it, and,
+ * unless it's Archived, the people its Threads are shared with. Each is sent word that it was
+ * deleted, because nobody can look it up afterwards. Read it before deleting.
  */
 export async function listPrivateChannelAudience(
   { tx }: ActorTx,
@@ -93,7 +93,10 @@ export async function listPrivateChannelAudience(
                         and ${channelMember.staffId} = ${staffMember.id})
           or exists (select 1 from ${threadShare}
                       where ${threadShare.channelId} = ${channelId}
-                        and ${threadShare.staffId} = ${staffMember.id}))`,
+                        and ${threadShare.staffId} = ${staffMember.id}
+                        and not exists (select 1 from ${channel}
+                                         where ${channel.id} = ${channelId}
+                                           and ${channel.archivedAt} is not null)))`,
       ),
     );
   return rows.map(({ staffId }) => staffId);
