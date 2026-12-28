@@ -21,6 +21,17 @@ export function requireCanOpenLiveStream(actor: Actor): void {
 }
 
 /**
+ * Whether `event` is word of a deleted Channel for someone other than `staffId`. One goes out
+ * per person who could open a Private channel, so the stream drops the others before spending a
+ * transaction on each.
+ */
+export function isDeletionForSomeoneElse(event: LiveEvent, staffId: string): boolean {
+  return (
+    event.kind === 'channel.deleted' && event.staffId !== undefined && event.staffId !== staffId
+  );
+}
+
+/**
  * Whether `actor` may receive `event`. `channel` is the event's Channel as the actor's own
  * transaction sees it, or undefined when row-level security hid it. Someone with one Thread
  * shared with them in a Private channel hears nothing that names another.
@@ -45,9 +56,7 @@ export function canReceiveLiveEvent(
   }
   // The Channel is gone, so the event itself says who hears it.
   if (event.kind === 'channel.deleted') {
-    return event.staffId === undefined || event.staffId === actor.staffId
-      ? allow()
-      : deny({ kind: 'hidden' });
+    return isDeletionForSomeoneElse(event, actor.staffId) ? deny({ kind: 'hidden' }) : allow();
   }
   if (!channel) return deny({ kind: 'hidden' });
   return 'threadId' in event && event.threadId

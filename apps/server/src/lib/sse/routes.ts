@@ -12,7 +12,11 @@ import type { Auth } from '../../auth';
 import { createWithActorTx, findActor, signedIn } from '../../auth/actor';
 import { isSessionLive } from '../../auth/queries';
 import type { Database } from '../../db';
-import { canReceiveLiveEvent, requireCanOpenLiveStream } from '../../permissions/live';
+import {
+  canReceiveLiveEvent,
+  isDeletionForSomeoneElse,
+  requireCanOpenLiveStream,
+} from '../../permissions/live';
 import { validate } from '../validate';
 import type { LiveFrame, Receive } from './hub';
 import { liveHub } from './publish';
@@ -32,8 +36,9 @@ export function liveRoutes({ auth, database }: { auth: Auth; database: Database 
     // Per event, as this Staff member, in a short transaction of its own (the one exception
     // to "one withActorTx per route": the stream outlives the request's): still signed in,
     // still active, and able to read the Thread, or see the Channel.
-    const receive: Receive = (event) =>
-      database.withStaffTx(staffId, async (tx) => {
+    const receive: Receive = async (event) => {
+      if (isDeletionForSomeoneElse(event, staffId)) return 'skip';
+      return database.withStaffTx(staffId, async (tx) => {
         const actor = await findActor(tx, staffId);
         if (!actor) return 'gone';
         if (!(await isSessionLive(tx, sessionId))) return 'signed-out';
@@ -47,6 +52,7 @@ export function liveRoutes({ auth, database }: { auth: Auth; database: Database 
             : undefined;
         return canReceiveLiveEvent(actor, event, channel).allow ? 'deliver' : 'skip';
       });
+    };
 
     return streamSSE(c, (stream) => {
       const open = () => !stream.closed && !stream.aborted;
