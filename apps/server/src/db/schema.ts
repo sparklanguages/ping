@@ -554,6 +554,32 @@ export const savedThread = pgTable(
 );
 
 /**
+ * A Thread Response on a Staff member's Saved list (data-model.md › Attention). Its Thread
+ * isn't stored: it's read from the Thread Response, so the two can't disagree. Deleting the
+ * Thread Response keeps its row, so drop_deleted_thread_response_saves drops these.
+ */
+export const savedThreadResponse = pgTable(
+  'saved_thread_response',
+  {
+    staffId: uuid('staff_id')
+      .notNull()
+      .references(() => staffMember.id),
+    threadResponseId: uuid('thread_response_id').notNull(),
+    channelId: uuid('channel_id').notNull(),
+    savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.staffId, t.threadResponseId] }),
+    index('saved_thread_response_staff_id_saved_at_idx').on(t.staffId, t.savedAt),
+    foreignKey({
+      name: 'saved_thread_response_thread_response_fk',
+      columns: [t.threadResponseId, t.channelId],
+      foreignColumns: [threadResponse.id, threadResponse.channelId],
+    }).onDelete('cascade'),
+  ],
+);
+
+/**
  * A Shared Thread: one Thread shared with one Staff member who isn't in its Channel
  * (data-model.md › Threads, ADR 0014). `shared_by` is who added them: themself when they
  * started it, or added themself in a Public channel. In a Private channel it's their only way

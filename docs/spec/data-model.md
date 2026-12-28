@@ -98,7 +98,7 @@ Both tables are visible only to their owner.
 **`thread_response`**
 
 - `id`, `thread_id`, `channel_id` (composite foreign key), `author_id`, `body` (`jsonb`), `body_text`, `created_at`, `edited_at/by`, `deleted_at/by`.
-- Deleting a Thread Response keeps the row as the "Thread Response deleted" placeholder: its `body` and `body_text` are nulled (check: deleted ⇒ both are null), which also empties its `search` vector, and its Attachments, reactions and Mentions are removed.
+- Deleting a Thread Response keeps the row as the "Thread Response deleted" placeholder: its `body` and `body_text` are nulled (check: deleted ⇒ both are null), which also empties its `search` vector, and its Attachments, reactions, Mentions and Saved rows are removed.
 - Search: a generated `search` tsvector over `body_text` with its Mentions taken out, like `thread`'s and at the same weight as its text, with a GIN index. Search excludes deleted Thread Responses.
 - Index: `(thread_id, created_at)`.
 
@@ -139,6 +139,13 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 - Primary key `(staff_id, thread_id)`, with an index on `(staff_id, saved_at)`.
 - Removing a Thread from Saved deletes the row.
 
+**`saved_thread_response`**
+
+- `staff_id`, `thread_response_id`, `channel_id` (composite foreign key), `saved_at`. Its Thread is read from the Thread Response, not stored.
+- Primary key `(staff_id, thread_response_id)`, with an index on `(staff_id, saved_at)`.
+- Removing a Thread Response from Saved deletes the row. Deleting the Thread cascades to it. Deleting the Thread Response keeps that row as the placeholder, so `drop_deleted_thread_response_saves` deletes everyone's Saved rows for it in the same transaction.
+- The Saved list and its count read both tables together, and leave out deleted Thread Responses.
+
 **`thread_share`**: who a Thread is shared with ([ADR 0014](../adr/0014-shared-threads.md)). In a Private channel, the row is also what lets that person read the Thread ([ADR 0015](../adr/0015-access-to-private-channels-from-outside.md)).
 
 - `thread_id`, `channel_id`, `staff_id`, `shared_by`, `shared_at`.
@@ -165,7 +172,7 @@ Ping and Saved rows belong to one Staff member, and `ping_app` can only touch th
 
 ## The clean-up routine
 
-One routine handles every way someone loses access. It deletes other people's Ping, Saved and Section placement rows, which `ping_app` can't touch, so it is a system function, called inside the same transaction as the change that caused it:
+One routine handles every way someone loses access. It deletes other people's Ping, Saved (`saved_thread` and `saved_thread_response`) and Section placement rows, which `ping_app` can't touch, so it is a system function, called inside the same transaction as the change that caused it:
 
 | Case | Pings | Saved | Section placement | Shares |
 | --- | --- | --- | --- | --- |

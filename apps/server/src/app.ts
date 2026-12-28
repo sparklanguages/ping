@@ -14,7 +14,7 @@ import { channelRoutes } from './features/channel/routes';
 import { mentionRoutes } from './features/mention/routes';
 import { markReadRoutes, pingRoutes } from './features/ping/routes';
 import { reactionRoutes } from './features/reaction/routes';
-import { savedRoutes, saveRoutes } from './features/saved/routes';
+import { savedRoutes, saveRoutes, saveThreadResponseRoutes } from './features/saved/routes';
 import { searchRoutes } from './features/search/routes';
 import { placementRoutes, sectionRoutes } from './features/section/routes';
 import { sharedThreadRoutes, shareRoutes } from './features/shared-thread/routes';
@@ -160,6 +160,10 @@ export function createApp(options: AppOptions) {
     .route('/api/channels/:channelId/threads/:threadId/ping', markReadRoutes(options))
     .route('/api/channels/:channelId/mention-candidates', mentionRoutes(options))
     .route('/api/channels/:channelId/threads/:threadId/saved', saveRoutes(options))
+    .route(
+      '/api/channels/:channelId/threads/:threadId/responses/:threadResponseId/saved',
+      saveThreadResponseRoutes(options),
+    )
     .route('/api/pings', pingRoutes(options))
     .route('/api/saved', savedRoutes(options))
     .route('/api/channels/:channelId/threads/:threadId/share', shareRoutes(options))

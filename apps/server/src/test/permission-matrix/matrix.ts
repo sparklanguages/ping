@@ -354,6 +354,15 @@ const SHAREE_REQUESTS: ShareeRequest[] = [
   onThread('DELETE', '/share/:staffId', 'remove someone from it', 403, { target: 'active' }),
   onThread('PUT', '/saved', 'Save it', 204),
   onThread('DELETE', '/saved', 'remove it from Saved', 204),
+  ...(['PUT', 'DELETE'] as const).map((method) =>
+    onThread(
+      method,
+      '/responses/:threadResponseId/saved',
+      `${method === 'PUT' ? 'Save' : 'remove from Saved'} a Thread Response to it`,
+      204,
+      { response: true },
+    ),
+  ),
   onThread('DELETE', '/ping', 'Acknowledge its Ping', 204),
   {
     route: 'GET /api/attachments/:attachmentId',
@@ -1376,7 +1385,7 @@ export const MATRIX: MatrixRow[] = [
   ...rowsFor(
     {
       route: 'GET /api/saved',
-      action: 'list their own Saved Threads',
+      action: 'list their own Saved list',
       channel: null,
       request: () => ({ path: '/api/saved' }),
     },
@@ -1385,7 +1394,7 @@ export const MATRIX: MatrixRow[] = [
   ...rowsFor(
     {
       route: 'GET /api/saved/summary',
-      action: 'count their own Saved Threads',
+      action: 'count their own Saved list',
       channel: null,
       request: () => ({ path: '/api/saved/summary' }),
     },
@@ -1453,6 +1462,34 @@ export const MATRIX: MatrixRow[] = [
           channel,
           thread: true,
           request: (ctx) => ({ path: `${threadPath(ctx)}/${segment}`, method }),
+        },
+        (actor) => {
+          const read = readsChannel(channel)(actor);
+          return read.allow ? { allow: true, status: 204 } : read;
+        },
+      ),
+    ),
+  ),
+
+  // Save a Thread Response, and remove it from Saved: the same people as its Thread.
+  ...(
+    [
+      ['PUT', 'Save a Thread Response'],
+      ['DELETE', 'remove a Thread Response from Saved'],
+    ] as const
+  ).flatMap(([method, action]) =>
+    CHANNEL_KINDS.flatMap((channel) =>
+      rowsFor(
+        {
+          route: `${method} /api/channels/:channelId/threads/:threadId/responses/:threadResponseId/saved`,
+          action: `${action} in a ${CHANNEL_KIND_NAME[channel]} channel`,
+          channel,
+          thread: true,
+          response: true,
+          request: (ctx) => ({
+            path: `${threadPath(ctx)}/responses/${ctx.response?.id}/saved`,
+            method,
+          }),
         },
         (actor) => {
           const read = readsChannel(channel)(actor);
@@ -1892,6 +1929,15 @@ export const MATRIX: MatrixRow[] = [
           },
           readsThen204,
         ),
+      ),
+      ...rowsFor(
+        {
+          route: 'PUT /api/channels/:channelId/threads/:threadId/responses/:threadResponseId/saved',
+          action: `Save a Thread Response ${where}`,
+          ...onResponse,
+          request: (ctx) => ({ path: `${responsePath(ctx)}/saved`, method: 'PUT' }),
+        },
+        readsThen204,
       ),
       ...rowsFor(
         {

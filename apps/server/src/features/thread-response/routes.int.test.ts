@@ -111,6 +111,7 @@ describe('Thread Response routes', () => {
         attachments: [],
         removedAttachments: [],
         reactions: [],
+        isSaved: false,
         canReact: true,
         canEdit: true,
         canDelete: true,

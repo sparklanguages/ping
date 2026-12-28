@@ -34,8 +34,8 @@ export function HomePage() {
           icon={<BookmarkIcon aria-hidden="true" />}
           tone="text-saved"
           state={homeCountState({ error: saved.error, data: saved.data?.count })}
-          unit={(count) => (count === 1 ? 'Saved Thread' : 'Saved Threads')}
-          empty="Save a Thread to come back to it"
+          unit={(count) => (count === 1 ? 'Saved item' : 'Saved items')}
+          empty="Save a Thread or Thread Response to come back to it"
           onRetry={() => void saved.refetch()}
         />
       </div>
