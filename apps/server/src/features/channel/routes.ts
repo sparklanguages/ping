@@ -442,16 +442,20 @@ export function channelRoutes({ auth, database }: { auth: Auth; database: Databa
               if (!found) throw new NotFoundError();
               const target = await findMemberTarget(ctx, channelId, staffId);
               requireCanSetChannelAdmin(ctx.actor, found, target, isChannelAdmin);
-              if (needsCompanyAdminPower(found, target)) {
-                // Adds someone who isn't a member too, and records what it did itself.
-                return adminSetChannelAdmin(ctx.tx, {
-                  channelId,
-                  staffId,
-                  makeChannelAdmin: isChannelAdmin,
-                });
-              }
-              const done = await setChannelAdminRole(ctx, channelId, staffId, isChannelAdmin);
-              if (done) {
+              const viaCompanyAdmin = needsCompanyAdminPower(found, target);
+              const done = viaCompanyAdmin
+                ? await adminSetChannelAdmin(ctx.tx, {
+                    channelId,
+                    staffId,
+                    makeChannelAdmin: isChannelAdmin,
+                  })
+                : await setChannelAdminRole(ctx, channelId, staffId, isChannelAdmin);
+              // In a Private channel the system function has recorded it already.
+              if (done && !(viaCompanyAdmin && found.visibility === 'private')) {
+                // A company Admin appointing someone outside the Channel adds them too.
+                if (!target.isMember) {
+                  await recordMembershipChange(ctx, 'channel_member_added', channelId, staffId);
+                }
                 await recordMembershipChange(
                   ctx,
                   isChannelAdmin ? 'channel_admin_appointed' : 'channel_admin_removed',

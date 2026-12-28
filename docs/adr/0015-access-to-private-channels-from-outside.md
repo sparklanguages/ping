@@ -50,7 +50,7 @@ Someone who is both an Admin and has the Thread shared with them uses the share 
 - **The policies are `FOR SELECT` only,** on `channel`, `channel_member`, `thread`, `thread_response`, `reaction`, `mention`, `thread_share` and attached `attachment` rows. `ping`, `saved_thread` and `saved_thread_response` get none.
 - **`pending_file_deletion_insert` must stay narrower than reading.** It accepts only a file the Staff member removed, or one on a Thread they may delete, and for a company Admin's Threads it names the Channels they can read as a member or because they're Public. A read-only exception on `attachment` must not widen it.
 - **The "See Private channels" list is its own system function,** returning each Private channel's name and members to an active Admin. It opens nothing, so the policies never need an "all Private channels" case.
-- **`admin_set_channel_admin`** is extended to Private channels, for the acting Admin only, and works while the Channel is Archived. It writes its own audit records, so nobody steps in without one ([amendment](#amendment-2026-12-27-the-admin-view)).
+- **`admin_set_channel_admin`** is extended to Private channels, for the acting Admin only, and works while the Channel is Archived. There it writes the audit records itself, so nobody steps in without one ([amendment](#amendment-2026-12-27-the-admin-view)).
 
 ### Permissions module
 

@@ -199,9 +199,9 @@ CREATE POLICY pending_file_deletion_insert ON "pending_file_deletion" FOR INSERT
 
 -- "Make me Channel admin" (0006's function) now works in a Private channel too, Archived or not,
 -- so that a stranded one can be recovered: for the acting Admin only, and only to appoint. In a
--- Public channel the same people may do the same things. It now writes its own audit records,
--- which the route used to, so nobody steps in without one. The grants and the pinned
--- search_path carry over.
+-- Public channel nothing changes. In a Private one it writes its own audit records, so nobody
+-- steps in without one. The route still records Public ones: the release before this one does
+-- too, and runs on this schema for a while. The grants and the pinned search_path carry over.
 CREATE OR REPLACE FUNCTION public.admin_set_channel_admin(
   target_channel_id uuid,
   target_staff_id uuid,
@@ -213,6 +213,7 @@ CREATE OR REPLACE FUNCTION public.admin_set_channel_admin(
   DECLARE
     actor uuid := public.current_staff_id();
     was_member boolean;
+    is_private boolean;
   BEGIN
     IF NOT public.current_staff_is_admin() THEN
       RETURN false;
@@ -232,6 +233,9 @@ CREATE OR REPLACE FUNCTION public.admin_set_channel_admin(
       RETURN false;
     END IF;
 
+    is_private := EXISTS (
+      SELECT 1 FROM public.channel WHERE id = target_channel_id AND visibility = 'private'
+    );
     IF make_channel_admin THEN
       IF NOT EXISTS (
         SELECT 1 FROM public.staff_member
@@ -250,12 +254,14 @@ CREATE OR REPLACE FUNCTION public.admin_set_channel_admin(
       IF NOT FOUND THEN
         RETURN false;
       END IF;
-      IF NOT was_member THEN
+      IF is_private AND NOT was_member THEN
         INSERT INTO public.audit_event (actor_id, kind, channel_id, target_staff_id)
           VALUES (actor, 'channel_member_added', target_channel_id, target_staff_id);
       END IF;
-      INSERT INTO public.audit_event (actor_id, kind, channel_id, target_staff_id)
-        VALUES (actor, 'channel_admin_appointed', target_channel_id, target_staff_id);
+      IF is_private THEN
+        INSERT INTO public.audit_event (actor_id, kind, channel_id, target_staff_id)
+          VALUES (actor, 'channel_admin_appointed', target_channel_id, target_staff_id);
+      END IF;
       RETURN true;
     END IF;
 
@@ -271,11 +277,6 @@ CREATE OR REPLACE FUNCTION public.admin_set_channel_admin(
     END IF;
     UPDATE public.channel_member SET is_channel_admin = false
      WHERE channel_id = target_channel_id AND staff_id = target_staff_id AND is_channel_admin;
-    IF NOT FOUND THEN
-      RETURN false;
-    END IF;
-    INSERT INTO public.audit_event (actor_id, kind, channel_id, target_staff_id)
-      VALUES (actor, 'channel_admin_removed', target_channel_id, target_staff_id);
-    RETURN true;
+    RETURN FOUND;
   END
   $$;

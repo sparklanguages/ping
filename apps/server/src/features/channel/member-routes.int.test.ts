@@ -369,6 +369,12 @@ describe('Channel member routes', () => {
       });
       expect(demote.status).toBe(204);
       expect(await rowsOf(channel.id)).toMatchObject({ [target.id]: false });
+      // Each change is recorded once, by the route or the system function but not both.
+      expect((await auditOf(channel.id)).map((e) => e.kind).sort()).toEqual([
+        'channel_admin_appointed',
+        'channel_admin_removed',
+        'channel_member_added',
+      ]);
     });
 
     it('refuses a Channel admin appointing someone who is not in the Channel', async () => {

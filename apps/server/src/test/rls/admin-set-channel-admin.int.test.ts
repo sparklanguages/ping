@@ -58,42 +58,34 @@ const recordsOf = async (channelId: string) =>
   ).rows;
 
 describe('admin_set_channel_admin', () => {
-  it.each(['public', 'private'] as const)(
-    'records what it did in a %s channel, and nothing when it changed nothing',
-    async (visibility) => {
-      const admin = await createStaffMember({ role: 'admin' });
-      const channelAdmin = await createStaffMember();
-      const channel = await insertChannel({
-        visibility,
-        members: [{ staffId: channelAdmin.id, channelAdmin: true }],
-      });
-      await asPingApp(admin.id, async (query) => {
-        await setChannelAdmin(query, channel.id, admin.id, true);
-        await setChannelAdmin(query, channel.id, admin.id, true);
-        await query('commit');
-      });
-      const recorded = [
-        { kind: 'channel_admin_appointed', actor_id: admin.id, target_staff_id: admin.id },
-        { kind: 'channel_member_added', actor_id: admin.id, target_staff_id: admin.id },
-      ];
-      expect(await recordsOf(channel.id)).toEqual(recorded);
+  it('records stepping into a Private channel, and nothing when it changed nothing', async () => {
+    const admin = await createStaffMember({ role: 'admin' });
+    const channel = await insertChannel({ visibility: 'private' });
+    await asPingApp(admin.id, async (query) => {
+      expect(await setChannelAdmin(query, channel.id, admin.id, true)).toBe(true);
+      expect(await setChannelAdmin(query, channel.id, admin.id, true)).toBe(false);
+      expect(await setChannelAdmin(query, channel.id, admin.id, false)).toBe(false);
+      await query('commit');
+    });
+    expect(await recordsOf(channel.id)).toEqual([
+      { kind: 'channel_admin_appointed', actor_id: admin.id, target_staff_id: admin.id },
+      { kind: 'channel_member_added', actor_id: admin.id, target_staff_id: admin.id },
+    ]);
+  });
 
-      // Removing the role works in a Public channel only, and a refusal records nothing.
-      await asPingApp(admin.id, async (query) => {
-        await setChannelAdmin(query, channel.id, admin.id, false);
-        await query('commit');
-      });
-      expect(await recordsOf(channel.id)).toEqual(
-        visibility === 'public'
-          ? [
-              ...recorded.slice(0, 1),
-              { kind: 'channel_admin_removed', actor_id: admin.id, target_staff_id: admin.id },
-              ...recorded.slice(1),
-            ]
-          : recorded,
-      );
-    },
-  );
+  it('records nothing in a Public channel: the route does, in the release before this too', async () => {
+    const admin = await createStaffMember({ role: 'admin' });
+    const channelAdmin = await createStaffMember();
+    const channel = await insertChannel({
+      members: [{ staffId: channelAdmin.id, channelAdmin: true }],
+    });
+    await asPingApp(admin.id, async (query) => {
+      expect(await setChannelAdmin(query, channel.id, admin.id, true)).toBe(true);
+      expect(await setChannelAdmin(query, channel.id, admin.id, false)).toBe(true);
+      await query('commit');
+    });
+    expect(await recordsOf(channel.id)).toEqual([]);
+  });
 
   it('lets a company Admin who is not a member make themself Channel admin of a Public channel', async () => {
     const admin = await createStaffMember({ role: 'admin' });
