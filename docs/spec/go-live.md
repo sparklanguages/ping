@@ -16,7 +16,7 @@ The pilot runs after [Phase 4](https://github.com/sparklanguages/ping/issues/25)
 - [ ] A processing agreement with Spark is in place, or Spark confirms it isn't needed now that Spark holds every vendor contract directly.
 - [ ] A record of processing activities for Ping is written. It lists Claude (Anthropic) as a processor, because `pnpm thread:read` passes "Development of Ping" Threads through it, and Resend, which holds each email's text and the Staff member's address in the US under its DPA.
 - [ ] Every vendor DPA is accepted in Spark's name: Neon, Fly (signed at fly.io/compliance), Cloudflare, Resend, Sentry and Better Stack. The move does this in Phase 2.
-- [ ] Neon confirms in writing that its DPA covers Ping's plan.
+- [x] Neon's DPA covers Ping's plan. Its standard terms include the DPA on every plan, so Patrick decided on 2026-12-18 not to ask for written confirmation.
 - [ ] A DPIA screening is done, and a full DPIA if the screening calls for one. Ping holds children's data.
 - [ ] A written procedure covers access and erasure requests. Patrick carries them out by hand in the database.
 - [ ] A retention statement says how long Threads, Attachments, audit events and backups are kept.
@@ -33,7 +33,7 @@ The pilot runs after [Phase 4](https://github.com/sparklanguages/ping/issues/25)
 
 ## Storage
 
-- [ ] On Spark's Cloudflare account's R2 usage or billing page, confirm that EU-jurisdiction bucket usage counts against the R2 free allowance. The docs list no exclusion, but nobody has checked billing.
+- [x] On Spark's Cloudflare account's R2 usage or billing page, confirm that EU-jurisdiction bucket usage counts against the R2 free allowance. Confirmed by Patrick.
 - [ ] Revoke the test R2 token created for the `ping-r2-eu-check` bucket. The move does this in Phase 7.
 - [ ] The prod and staging buckets exist with jurisdiction `eu`. The move does this in Phase 2, in Spark's Cloudflare account.
 
@@ -42,12 +42,12 @@ The pilot runs after [Phase 4](https://github.com/sparklanguages/ping/issues/25)
 - [ ] The daily snapshot schedule and the 7-day history window are on ([backup runbook](../backup-runbook.md#set-up-the-schedule-once-at-go-live)), and the first scheduled snapshot exists.
 - [ ] The first restore drill is done and written up in the backup runbook.
 - [ ] A copy outside Neon and backups of Attachments are either set up or ruled out, and the retention statement says which ([platform.md › Backups](platform.md#backups-prod-only)).
-- [ ] Every monitoring heartbeat (both sweepers, quota check) has been green for a week.
+- [x] Every monitoring heartbeat (both sweepers, quota check) has been green for a week.
 
 ## Email
 
-- [ ] A test invite sent to a real Spark address reaches the inbox. The move does this in Phase 5. If it doesn't, ask Spark's IT to allowlist the sender.
-- [ ] Change `_dmarc.ping` to `v=DMARC1; p=quarantine;` (no `rua`) at WordPress.com (a code from Doug). Gmail's first DMARC report (2026-12-20) showed only Resend sending, with DKIM, SPF and DMARC all passing, so the planned 2–4 weeks of reports were dropped.
+- [x] A test invite sent to a real Spark address reaches the inbox. The move does this in Phase 5. If it doesn't, ask Spark's IT to allowlist the sender.
+- [x] Change `_dmarc.ping` to `v=DMARC1; p=quarantine;` (no `rua`) at WordPress.com (a code from Doug). Gmail's first DMARC report (2026-12-20) showed only Resend sending, with DKIM, SPF and DMARC all passing, so the planned 2–4 weeks of reports were dropped.
 
 ## Sources
 
