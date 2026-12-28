@@ -1,12 +1,10 @@
 // A fixed-window rate limiter for Ping's own routes, keyed by the client's IP. Better
-// Auth's limiter covers only /api/auth/*. Counts live in memory, so a restart resets them:
-// Ping runs exactly one Machine (fly.prod.toml). Better Auth's limiter keeps its counts in
-// the rate_limit table instead (#129).
+// Auth's limiter covers only /api/auth/*. Counts live in memory (lib/tries.ts), so a restart
+// resets them. Better Auth's limiter keeps its counts in the rate_limit table instead (#129).
 import { createMiddleware } from 'hono/factory';
-import { clientIp } from '../auth/client-ip';
+import { clientIp, clientKey } from '../auth/client-ip';
 import { TooManyRequestsError } from './errors';
-
-type Window = { start: number; count: number };
+import { createTries } from './tries';
 
 export function rateLimit(options: {
   /** Separates one route's counts from another's. */
@@ -15,25 +13,13 @@ export function rateLimit(options: {
   windowMs: number;
   now?: () => number;
 }) {
-  const now = options.now ?? Date.now;
-  const windows = new Map<string, Window>();
+  const tries = createTries(options);
 
   return createMiddleware(async (c, next) => {
-    const time = now();
+    const ip = clientIp(c.req.raw.headers);
     // Without a trusted IP header (local development), everyone shares one bucket.
-    const key = `${options.name}:${clientIp(c.req.raw.headers) ?? 'unknown'}`;
-    const current = windows.get(key);
-    if (!current || time - current.start >= options.windowMs) {
-      // Forget finished windows so the map can't grow without bound.
-      for (const [other, window] of windows) {
-        if (time - window.start >= options.windowMs) windows.delete(other);
-      }
-      windows.set(key, { start: time, count: 1 });
-    } else if (current.count >= options.max) {
-      throw new TooManyRequestsError();
-    } else {
-      current.count += 1;
-    }
+    const key = `${options.name}:${ip ? clientKey(ip) : 'unknown'}`;
+    if (!tries.take(key)) throw new TooManyRequestsError();
     await next();
   });
 }

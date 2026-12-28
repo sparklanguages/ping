@@ -28,6 +28,12 @@ describe('signInErrorMessage', () => {
     );
   });
 
+  it('offers a password reset after too many wrong passwords', () => {
+    expect(signInErrorMessage({ status: 429, code: 'TOO_MANY_WRONG_PASSWORDS' })).toBe(
+      'Too many wrong passwords. Wait 5 minutes, or reset your password.',
+    );
+  });
+
   it('falls back to a general message', () => {
     expect(signInErrorMessage({ status: 500 })).toBe('Something went wrong. Try again.');
   });
@@ -42,6 +48,12 @@ describe('oneTimePasswordError', () => {
       400,
       'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE',
       'Send a new one-time password.',
+    ],
+    [
+      'the last send for this Staff member',
+      429,
+      'ONE_TIME_PASSWORD_STAFF_LIMIT',
+      'reset your password to sign in now',
     ],
     ['a locked account', 429, 'ACCOUNT_TEMPORARILY_LOCKED', 'locked for 15 minutes'],
   ])('explains %s and stays on the step', (_, status, code, message) => {

@@ -14,7 +14,13 @@ import {
   insertThreadShare,
   type StaffFixture,
 } from '../../db/test-support';
-import { createTestApp, jsonHeaders, signIn, type TestApp } from '../../test/test-app';
+import {
+  createTestApp,
+  jsonHeaders,
+  resetTokenFor,
+  signIn,
+  type TestApp,
+} from '../../test/test-app';
 import { publish } from './publish';
 
 type Frame = { event: string; id?: string; data: string };
@@ -71,7 +77,7 @@ describe('GET /api/live', () => {
     staff: StaffFixture | null,
     headers: Record<string, string> = {},
   ): Promise<Stream> {
-    const cookie = staff ? await signIn(testApp, staff) : undefined;
+    const cookie = headers.cookie ?? (staff ? await signIn(testApp, staff) : undefined);
     const res = await testApp.app.request('/api/live', {
       headers: jsonHeaders({ ...(cookie ? { cookie } : {}), ...headers }),
     });
@@ -368,6 +374,53 @@ describe('GET /api/live', () => {
     );
     publish({ kind: 'staff.changed', staffId: staff.id });
     await stream.ended();
+  });
+
+  describe('when its session ends', () => {
+    const post = (path: string, body: unknown, cookie?: string) =>
+      testApp.app.request(path, {
+        method: 'POST',
+        headers: jsonHeaders(cookie ? { cookie } : {}),
+        body: JSON.stringify(body),
+      });
+
+    it('closes at sign-out with nothing published, and leaves their other sessions’ open', async () => {
+      const staff = await createStaffMember();
+      const cookie = await signIn(testApp, staff);
+      const stream = await openStream(staff, { cookie });
+      const elsewhere = await openStream(staff);
+      expect((await post('/api/auth/sign-out', {}, cookie)).status).toBe(200);
+      await stream.ended();
+      const mark = await sentinel();
+      mark.publish();
+      await elsewhere.readUntil(mark.is);
+    });
+
+    it('closes on every device after a password reset, with nothing published', async () => {
+      const staff = await createStaffMember();
+      const streams = [await openStream(staff), await openStream(staff)];
+      await post('/api/auth/request-password-reset', { email: staff.email });
+      await testApp.settled();
+      const res = await post('/api/auth/reset-password', {
+        token: resetTokenFor(testApp.mailbox, staff.email),
+        newPassword: 'a-new-password-for-ping',
+      });
+      expect(res.status).toBe(200);
+      await Promise.all(streams.map((stream) => stream.ended()));
+    });
+
+    it.each([
+      ['has expired', `update session set expires_at = now() - interval '1 second'`],
+      ['was deleted in the database', 'delete from session'],
+    ])('closes instead of sending the next event once it %s', async (_, change) => {
+      const staff = await createStaffMember();
+      const stream = await openStream(staff);
+      await stream.readUntil((frame) => frame.id !== undefined);
+      await asOwner((query) => query(`${change} where user_id = $1`, [staff.id]));
+      const mark = await sentinel();
+      mark.publish();
+      await expect(stream.readUntil(mark.is)).rejects.toThrow('The stream ended first');
+    });
   });
 
   describe('resuming with Last-Event-ID', () => {

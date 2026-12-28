@@ -87,6 +87,8 @@ export function RichTextEditor({
   const editor = useEditor({
     extensions,
     content: defaultValue,
+    // The CSP blocks the <style> TipTap would inject; tiptap.css holds the same rules.
+    injectCSS: false,
     editorProps: {
       attributes: {
         ...attributes,

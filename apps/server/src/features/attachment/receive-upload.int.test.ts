@@ -20,7 +20,7 @@ afterEach(() => {
 async function start({ hold = Promise.resolve(), maxWaitMs = 2000, stallMs = 2000 } = {}) {
   const slots = createUploadSlots({ total: 1, perStaff: 1, waitingPerStaff: 5, maxWaitMs });
   const signedInAs = createMiddleware<SessionEnv>(async (c, next) => {
-    c.set('session', { staffId: 'marta' });
+    c.set('session', { id: 'session', staffId: 'marta' });
     await next();
   });
   let entered = 0;

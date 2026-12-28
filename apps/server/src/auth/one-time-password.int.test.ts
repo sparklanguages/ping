@@ -386,6 +386,115 @@ describe('sending a new One-time password', () => {
   });
 });
 
+describe('One-time passwords across a Staff member’s sign-ins', () => {
+  /** Signs in from an IP of its own and asks for a One-time password. */
+  async function send(member: { email: string; password: string }) {
+    const browser = openBrowser();
+    await browser.signIn(member);
+    return { browser, res: await browser.sendOtp() };
+  }
+  const sentTo = (email: string) => testApp.mailbox.sent.filter((mail) => mail.to === email);
+
+  /** Moves every counted send for the Staff member `ms` into the past. */
+  async function ageStaffSends(staffId: string, ms: number) {
+    await asOwner((query) =>
+      query(
+        `update verification set value = (
+           select string_agg((at::bigint - $2::bigint)::text, ',')
+             from unnest(string_to_array(value, ',')) as at)
+         where identifier = $1`,
+        [`one-time-password-sends-${staffId}`, ms],
+      ),
+    );
+  }
+
+  it('are sent at most 10 times an hour, even at once', async () => {
+    const member = await createStaffMember();
+    const browsers = Array.from({ length: 13 }, () => openBrowser());
+    // One after another: passwords being checked at once count towards the limit on wrong ones.
+    for (const browser of browsers) await browser.signIn(member);
+    const answers = await Promise.all(browsers.map((browser) => browser.sendOtp()));
+    expect(answers.filter((res) => res.status === 200)).toHaveLength(10);
+    const refused = answers.filter((res) => res.status === 429);
+    expect(refused).toHaveLength(3);
+    for (const res of refused) {
+      expect(await errorCode(res)).toBe('ONE_TIME_PASSWORD_STAFF_LIMIT');
+    }
+    expect(sentTo(member.email)).toHaveLength(10);
+
+    const other = await createStaffMember();
+    expect((await send(other)).res.status).toBe(200);
+
+    await ageStaffSends(member.id, 60 * 60 * 1000);
+    expect((await send(member)).res.status).toBe(200);
+  });
+
+  it('are sent at most 20 times in 24 hours', async () => {
+    const member = await createStaffMember();
+    for (let hour = 0; hour < 2; hour++) {
+      for (let i = 0; i < 10; i++) expect((await send(member)).res.status).toBe(200);
+      await ageStaffSends(member.id, 60 * 60 * 1000);
+    }
+    expect((await send(member)).res.status).toBe(429);
+    await ageStaffSends(member.id, 22 * 60 * 60 * 1000);
+    expect((await send(member)).res.status).toBe(200);
+  });
+
+  it('give back a send whose email failed', async () => {
+    const member = await createStaffMember();
+    testApp.mailbox.failingTo = member.email;
+    try {
+      for (let i = 0; i < 10; i++) await send(member);
+    } finally {
+      testApp.mailbox.failingTo = undefined;
+    }
+    expect((await send(member)).res.status).toBe(200);
+  });
+
+  it('start again after a password reset', async () => {
+    const member = await createStaffMember();
+    for (let i = 0; i < 10; i++) await send(member);
+    const browser = openBrowser();
+    await browser.post('/request-password-reset', { email: member.email });
+    await testApp.settled();
+    const password = 'a-new-password-for-ping';
+    await browser.post('/reset-password', {
+      token: resetTokenFor(testApp.mailbox, member.email),
+      newPassword: password,
+    });
+    expect((await send({ email: member.email, password })).res.status).toBe(200);
+  });
+
+  it('allow 10 wrong guesses in all, even at once on different sign-ins', async () => {
+    const member = await createStaffMember();
+    const sends = await Promise.all(Array.from({ length: 6 }, () => send(member)));
+    const otps = testApp.mailbox.sent
+      .filter((mail) => mail.to === member.email)
+      .map((mail) => mail.text.match(/^\d{6}$/m)?.[0]);
+    const guess = ['000000', '111111', '222222'].find((code) => !otps.includes(code)) ?? '';
+    const codes: (string | undefined)[] = [];
+    // Two at once would race for one sign-in's One-time password, so one each per round.
+    for (let round = 0; round < 3; round++) {
+      const answers = await Promise.all(sends.map(({ browser }) => browser.verifyOtp(guess)));
+      codes.push(...(await Promise.all(answers.map(errorCode))));
+    }
+    expect(codes.filter((code) => code === 'INVALID_CODE')).toHaveLength(10);
+    expect(codes.filter((code) => code === 'ACCOUNT_TEMPORARILY_LOCKED')).toHaveLength(8);
+  });
+
+  it('count wrong guesses again from none after a right one', async () => {
+    const member = await createStaffMember();
+    for (let round = 0; round < 3; round++) {
+      const { browser } = await send(member);
+      const otp = latestOtp(member.email);
+      for (let i = 0; i < 4; i++) {
+        expect((await browser.verifyOtp(wrong(otp))).status).toBe(401);
+      }
+      expect((await browser.verifyOtp(otp)).status).toBe(200);
+    }
+  });
+});
+
 describe('a One-time password email that fails to send', () => {
   it('gives the send back, so it doesn’t use up the sign-in’s 3 sends', async () => {
     const member = await createStaffMember();
@@ -450,6 +559,7 @@ describe('trusted devices', () => {
     const member = await createStaffMember();
     const browser = await signedIn(member, true);
     await browser.post('/request-password-reset', { email: member.email });
+    await testApp.settled();
     const res = await browser.post('/reset-password', {
       token: resetTokenFor(testApp.mailbox, member.email),
       newPassword: 'a-new-password-for-ping',

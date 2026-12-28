@@ -89,7 +89,7 @@ export function EditThreadDialog({
     >
       <DialogContent className="sm:max-w-2xl">
         <form.AppForm>
-          <form.Form className="grid gap-5">
+          <form.Form className="grid grid-cols-[minmax(0,1fr)] gap-5">
             <DialogHeader>
               <DialogTitle>Edit Thread</DialogTitle>
             </DialogHeader>
