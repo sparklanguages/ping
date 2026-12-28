@@ -50,19 +50,19 @@ Every tool is marked read-only (`readOnlyHint: true`, `openWorldHint: false`). C
 
 | Tool | Takes | Returns |
 | --- | --- | --- |
-| `search_threads` | 1 to 8 `wordings`; optionally `from` (a person), `channel`, and `status` (default all) | Each matching Thread once, newest activity first, with the text that matched, who wrote it and when, and which wordings found it |
+| `search_threads` | 1 to 8 `wordings`; optionally `from` (a person), `channel`, and `status` (default all) | Each matching Thread once, newest activity first, with the text that matched, who wrote it and when, and which wordings found it. At most 20 Threads for each wording, and a flag that says when there are more |
 | `list_threads` | `channel`, `status` (default open), `after` (a cursor) | The Channel's Threads, newest activity first, 50 at a time, each with its latest Thread Response |
 | `read_thread` | `threadId`, `after` (a cursor) | The full text and every Thread Response, oldest first |
-| `list_pings` | Nothing | The Threads with a Ping, each with its count and latest Thread Response |
+| `list_pings` | `after` (a cursor) | The Threads with a Ping, 50 at a time, each with its count and latest Thread Response |
 
 - **Several wordings per search is what makes keyword search good enough.** With one wording per call, 0 of 6 test runs found the broken aircon; with several, 6 of 6 did. Each wording is searched on its own, in every Channel the person can read, and the results are merged. Ping's search itself doesn't change.
 - **The tool descriptions do real work.** Start from the ones in the [sign-in prototype](https://github.com/sparklanguages/ping/blob/prototype/connected-app-sign-in/apps/server/src/prototype-connect/connect.ts). They tell the AI app to pass abbreviations, full terms and everyday words in English and Spanish, to put names in `from`, and to read an open Thread before calling it outstanding.
 - **People and Channels are given by name,** so the AI app never needs an ID first.
-  - Several people match: Ping returns those names, so the AI app can ask which. Nobody matches: it says so, and lists no names. Invited people never match.
+  - Several people match: Ping returns those names, so the AI app can ask which. With more than 5 it gives none and asks for a fuller name, so a search for "a" doesn't list the staff. `%` and `_` count as ordinary characters. Nobody matches: it says so, and lists no names. Invited people never match.
   - Several Channels match, or none: Ping returns the names of the matching Channels, or of the Channels the person can read.
 - **Every result says whose Ping it is.** In the prototype, Claude read a Ping addressed to the person it was working for and told them to check that he had seen it.
 - **With each Thread and Thread Response, where it applies:** title, Thread number, Channel name, text, author name, dates, "Resolved", "Archived" and "Private" labels, Attachment filenames and a Thread link. Deleted Thread Responses and removed Attachments are left out.
-- **Size:** a result stops at about 100,000 characters and gives a cursor for the rest. Claude's own limit is about 150,000.
+- **Size:** a result stops at about 100,000 characters and says there is more. The two lists and `read_thread` give a cursor for the rest. Search has none: the AI app narrows it with a person, a Channel or other wordings. Claude's own limit is about 150,000.
 
 ### Text that tries to steer the AI app
 
@@ -159,7 +159,7 @@ Two accounts of the same AI app share one row, and Disconnect ends both.
 
 1. The token is valid, was issued for Ping's MCP address and carries `ping:read`.
 2. The connection still exists and is within its limits.
-3. The token was issued after that connection was first made. Otherwise a token from before a Disconnect would work again once the person reconnects.
+3. The token was issued after that connection was first made. Otherwise a token from before a Disconnect would work again once the person reconnects. A token's `iat` is in whole seconds, so compare it with the consent's `created_at` rounded down to the second, or a brand new connection could be refused.
 4. The flags are on for this person and AI app.
 5. The Staff member is active.
 
@@ -216,8 +216,8 @@ Ping uses PostHog, on its EU Cloud, for feature flags in general; Connected apps
 
 **Noticing a change.** Ping keeps a row for each person and AI app it has seen switched on (`connected_app_access`), and a copy in memory.
 
-- **Switched on** is noticed, and recorded, when that person next uses Ping or tries to connect.
-- **Switched off** is noticed at the next refresh, by checking the copy in memory. Ping ends the connection, records it and deletes the row.
+- **Switched on** is noticed when that person next uses Ping or tries to connect. Their own request adds the row and the audit event, as `ping_app`.
+- **Switched off** is noticed at the next refresh, by checking the copy in memory. Ping first ends the connection and records it, in one transaction on Better Auth's connection, as `pnpm staff:change-email` does. `ping_system` deletes the row last. If Ping stops in between, the row is still there and the next check finishes the job, without recording it twice.
 - **After a restart** Ping reads the rows once and compares them with the first flags it loads, so a flag switched off while Ping was down still ends the connections.
 - A flag switched off and on again between two refreshes isn't noticed.
 
@@ -278,11 +278,11 @@ Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn
 ## Data model
 
 - **Eight Better Auth tables:** `oauth_client`, `oauth_resource`, `oauth_client_resource`, `oauth_refresh_token`, `oauth_access_token`, `oauth_consent`, `oauth_client_assertion` and `jwks`. Like Better Auth's others, they have no row-level security, so they join that allowlist in the catalog guard. `ping_app` gets the grants; `ping_system` and `ping_reader` get none.
-- **A connection is a consent row** in `oauth_consent`. There is no table of Ping's own for it. "Connected" is its `updated_at`, and "last used" is the newest refresh token, which is right to within an hour and needs no write on each call.
+- **A connection is a consent row** in `oauth_consent`. There is no table of Ping's own for it. "Connected" is its `updated_at`, and "last used" is the newest refresh token, which needs no write on each call. That holds only if an AI app refreshes when it's used and not while idle, which nobody has checked. If it refreshes while idle, the 30-day limit would never apply, so Ping would store its own last-used time instead, written at most once an hour.
 - **AI app:** `claude`, `gemini` or `chatgpt`. The code maps the three known client addresses to their AI app, and a client with a secret is Gemini's, because only the command creates one.
-- **`connected_app_access`:** `staff_id`, `ai_app`, `noticed_at`, with primary key `(staff_id, ai_app)`. Forced row-level security, with a policy for `ping_system` only, through the system-actions module.
+- **`connected_app_access`:** `staff_id`, `ai_app`, `noticed_at`, with primary key `(staff_id, ai_app)`. Forced row-level security: `ping_app` reads and inserts the Staff member's own rows, and `ping_system` reads and deletes any, through the system-actions module.
 - **`audit_event`** gains `ai_app` and the kinds above, and `reason` accepts the values above.
-- **The password asked for again** is remembered for that sign-in only, as a `verification` row that lasts 10 minutes and holds the Staff member's ID, so whatever cancels their sign-ins cancels it too.
+- **The password asked for again** is remembered only for the session that gave it, as a `verification` row that lasts 10 minutes and holds the Staff member's ID, so whatever cancels their sign-ins cancels it too.
 - **Daily housekeeping** also deletes ended connections, expired tokens and expired `oauth_client_assertion` rows, which Better Auth never clears.
 
 ## Platform and cost
@@ -300,7 +300,7 @@ Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn
 
 - the whole flow: authorize, password, One-time password, connect screen, token, tool call, refresh;
 - the password step after 10 minutes, and the three refusal pages;
-- each row of [How long a connection lasts](#how-long-a-connection-lasts), including that an access token from before a Disconnect stays refused after reconnecting, and that an unused code stops working;
+- each row of [How long a connection lasts](#how-long-a-connection-lasts), including that an access token from before a Disconnect stays refused after reconnecting, that a token issued in the same second as the approval works, and that an unused code stops working;
 - on, off and unknown flags: 503 for unknown, 401 for off, and a flag switched off while Ping was down;
 - both limits, and what the AI app is told;
 - that the usage filter drops every field not on the list.
@@ -314,6 +314,7 @@ Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn
 **By hand, on staging with fake data,** Patrick checks each real AI app before its flag goes on for anyone, and again after a major upgrade of the sign-in or MCP packages:
 
 - connect, wait for a refresh, use it on a phone, disconnect, and see what the AI app shows;
+- leave a connection idle for a day, and check that no refresh token was issued meanwhile;
 - ask the three questions at the top of this file;
 - see what it does with a 503 and with a limit;
 - ask about fake Threads that hold planted instructions. If it obeys one, it stays off until Doug and Patrick decide. A pass is evidence, not a guarantee.
@@ -322,7 +323,14 @@ Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn
 
 The switch stays off for real Threads until Doug has signed off this list. It is separate from [go-live.md](go-live.md): go-live never waits for Connected apps. Patrick prepares each item and Doug approves for Spark. The DPIA, Doug's written approvals and any advice are kept outside this public repo, and only ticked off here. This isn't legal advice.
 
-**Until go-live,** Patrick may switch Connected apps on in prod for himself only, with a company account, after telling Doug and the pilot group. The pilot rule keeps child data and real staff issues out of prod until then. PostHog's data processing agreement and the settings under [How](#the-usage-record) come before even that.
+**Until go-live,** Patrick may switch Connected apps on in prod for himself only, with a company account, after telling Doug and the pilot group. The pilot rule keeps child data and real staff issues out of prod until then. First:
+
+- [ ] PostHog's data processing agreement is accepted in Spark's name.
+- [ ] PostHog's events retention is 1 month, and its AI features and training are off.
+- [ ] Doug and the pilot group have been told.
+- [ ] Patrick's check of that AI app on staging has passed ([Testing](#testing)).
+
+Then:
 
 - [ ] **At go-live, Patrick's own flag goes off.** `go-live.md` doesn't list this. Everything below then applies to everyone, Patrick included.
 
@@ -345,7 +353,7 @@ The switch stays off for real Threads until Doug has signed off this list. It is
 - [ ] The DPIA is written and reviewed. It covers children's data, Private channels, transfers outside the EU, planted text, and the usage record with its reasons.
 - [ ] The reviewer has said whether the usage record brings any employee-monitoring duties.
 - [ ] The record of processing lists each AI vendor with its transfer safeguards, and PostHog for the flags and the usage record.
-- [ ] PostHog's data processing agreement is accepted in Spark's name. Its third-party AI setting is confirmed off, and events retention is 1 month.
+- [ ] PostHog's third-party AI setting is still off, and its events retention still 1 month.
 - [ ] Spark's privacy notice to families and students covers AI vendors.
 - [ ] The erasure procedure and retention statement say that deleting something in Ping doesn't delete copies in AI chats, and who clears those. They cover the usage record: about two months, plus about two weeks in backups, with no way to pick out one person's calls.
 - [ ] The breach procedure covers a stolen connection, including that Spark can't say which Threads it read. It also covers an AI app that obeyed planted text: disconnect it, tell Patrick, keep the Thread as evidence, and check what was sent.
@@ -356,6 +364,7 @@ The switch stays off for real Threads until Doug has signed off this list. It is
 
 - [ ] Ping is on Neon's Launch plan, with a spending alert.
 - [ ] A search with eight wordings is fast on Neon.
+- [ ] Staff members have setup help for the AI apps that are on.
 
 ### Once for each AI app: Claude, Gemini, ChatGPT
 
@@ -420,9 +429,11 @@ The tickets didn't settle these, so the spec proposes an answer for each. They'r
 - 503, not 401, while the flags can't be loaded.
 - Refusing tokens issued before the current connection was made, and deleting unused authorization codes.
 - The `connected_app_access` table, for noticing flag changes without waking the database.
+- Taking "last used" from the newest refresh token, once staging shows it can be trusted.
+- Remembering the password asked for again for 10 minutes, for connecting an AI app only.
 - Replacing Gemini's secret is recorded as its own reason, `client_replaced`.
 - The day for the 500-call limit starts at midnight in Madrid.
-- A result stops at about 100,000 characters.
+- A result stops at about 100,000 characters, a search returns at most 20 Threads for each wording, and at most 5 matching people are named.
 - When no Channel matches a name, the AI app is told the names of the Channels the person can read. People get no such list.
 - No Connected apps without a PostHog key.
 
