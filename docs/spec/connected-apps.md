@@ -78,9 +78,8 @@ Ping doesn't scan Threads for suspicious text, and the connect screen says nothi
 
 1. The Staff member copies Ping's address from **Connected apps** in User settings and adds it in their AI app. Sign-in always starts there.
 2. They sign in to Ping if they need to: password, then One-time password, unless it's a Trusted device.
-3. If they were already signed in, and that was more than 10 minutes ago, Ping asks for their [password again](product.md#your-password-again). It doesn't ask for another One-time password.
-4. They see the connect screen, every time, and press **I understand, connect**.
-5. Ping emails them: "Claude was connected to your Ping account", with a link to User settings. A failed email doesn't undo the connection.
+3. They see the connect screen, every time, enter their [password again](product.md#your-password-again) and press **I understand, connect**.
+4. Ping emails them: "Claude was connected to your Ping account", with a link to User settings. A failed email doesn't undo the connection.
 
 **The connect screen**, on its own page like sign-in:
 
@@ -95,7 +94,11 @@ Ping doesn't scan Threads for suspicious text, and the connect screen says nothi
 > - Don't pass on what is in a Private channel.
 > - Ping records what your AI app searches for, why, and which Threads it finds, without your name, for about two months. We use this to improve search.
 >
+> Your password: ______
+>
 > **I understand, connect** · Cancel
+
+**Why the password:** a connection keeps reading for up to 90 days, from anywhere. Without the password, anyone at an unlocked laptop could link their own AI app to that person's Ping. It works like Ping's other password checks: it goes with the request, nothing remembers it, and 5 wrong tries in 15 minutes is the limit. A route of Ping's checks it before passing the approval to Better Auth. Cancel needs no password.
 
 The AI app's name and web address show as text; its logo doesn't load. The second line changes if Doug allows personal accounts.
 
@@ -113,11 +116,11 @@ The AI app's name and web address show as text; its logo doesn't load. The secon
 
 ## How long a connection lasts
 
-A connection ends 30 days after its last use, and 90 days after it was last approved, however much it's used. The person then connects again and sees the screen again. The limit has to stay under a year, because the audit event that proves they saw the screen is deleted after a year.
+A connection ends 90 days after it was last approved, however much it's used. It ends sooner if the AI app doesn't renew its access for 30 days, which is Better Auth's default. The person then connects again and sees the screen again. The limit has to stay under a year, because the audit event that proves they saw the screen is deleted after a year.
 
 | What happens | Ends the connection? |
 | --- | --- |
-| Disconnect, by the person or an Admin | Yes |
+| Disconnect, by the person | Yes |
 | Deactivation | Yes. Reactivating doesn't bring it back |
 | Password reset | Yes |
 | Email changed by an Admin, or with `pnpm staff:change-email` | Yes |
@@ -135,12 +138,10 @@ The rule: whatever signs a person out everywhere also ends their connections. En
 
 - Ping's address, with a copy button;
 - the AI apps you may connect;
-- a row for each connected AI app, with when it was connected and last used, and **Disconnect**;
+- a row for each connected AI app, with when it was connected, and **Disconnect**;
 - the line "Removing Ping in your AI app may not end the connection. Disconnect it here too."
 
 Two accounts of the same AI app share one row, and Disconnect ends both.
-
-**Staff members › Manage › Connected apps…**, for Admins who have Connected apps on themselves, shows which AI apps that person has connected and since when, with **Disconnect**. It doesn't show when each was last used, or anything that was asked.
 
 **Everywhere else, off means invisible:** no section, no menu item and no hint that the feature exists.
 
@@ -150,7 +151,6 @@ Two accounts of the same AI app share one row, and Disconnect ends both.
 | --- | --- |
 | See the Connected apps section, connect an AI app | A Staff member with the flag on for that AI app |
 | See and disconnect your own Connected apps | The same |
-| See and disconnect someone else's | An Admin with Connected apps on themself |
 | Call a tool | A Connected app whose flag is on, whose connection is live and whose Staff member is active |
 | Read through a tool | Exactly what [What a Connected app can read](#what-a-connected-app-can-read) says |
 | Switch it on or off | Patrick, in PostHog |
@@ -191,7 +191,7 @@ It is called, in the same transaction where there is one, from:
 
 | Where | Case |
 | --- | --- |
-| The Disconnect routes | The person, or an Admin |
+| The Disconnect route | The person |
 | `deactivate` (`features/staff/queries.ts`) | Deactivation |
 | `signOutAndRecord` (`features/staff/email-change-routes.ts`) | An Admin's email change |
 | `changeStaffEmail` (`auth/queries.ts`) | `pnpm staff:change-email` |
@@ -224,9 +224,9 @@ Ping uses PostHog, on its EU Cloud, for feature flags in general; Connected apps
 | Token requests for each IP address | 300 a minute (Better Auth's default is 20) |
 | `authorize` requests for each IP address | 120 a minute (default 30) |
 
-- Tool calls count by Staff member, because AI apps call from their vendor's servers. The counts are in memory, like Ping's other limits, so a deploy resets them. The day starts at midnight in Madrid.
+- Tool calls count by Staff member, because AI apps call from their vendor's servers. The counts are in memory, like Ping's other limits, so a deploy resets them. Both use `createTries` (`lib/tries.ts`), so each window starts at the person's first call: a minute, and 24 hours. It gains one thing, how long until the window ends.
 - There is no limit for all of Spark, because one person's heavy use would block everyone else.
-- At a limit, the AI app gets a tool error it can explain (`isError: true`), not an HTTP 429: "Ping's limit for this person is reached. Don't retry now. Tell them they can ask again in 40 seconds." For the daily limit it says "tomorrow".
+- At a limit, the AI app gets a tool error it can explain (`isError: true`), not an HTTP 429: "Ping's limit for this person is reached. Don't retry now. Tell them they can ask again in 40 seconds." For the daily limit it gives the hours left.
 - The existing limit of 30 request bodies arriving at once for each IP address also covers `/api/mcp`. Watch it, because everyone's Claude shares a few addresses.
 
 ## What Ping records
@@ -262,17 +262,16 @@ It isn't anonymous: a wording or a reason can hold a student's name. One person'
 | Kind | When | Detail |
 | --- | --- | --- |
 | `connected_app_connected` | **I understand, connect** is pressed. Written first, so no connection exists without proof that the person saw the screen | Who, and which AI app |
-| `connected_app_disconnected` | A connection is ended | Who, which AI app and why: `self`, `admin`, `signed_out_everywhere`, `deactivated` or `client_replaced` |
+| `connected_app_disconnected` | A connection is ended | Who, which AI app and why: `self`, `signed_out_everywhere`, `deactivated` or `client_replaced` |
 
 Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn't recorded against a person,** so if a connection is stolen, Spark can't say which Threads it read. Patrick accepted this.
 
 ## Data model
 
 - **Eight Better Auth tables:** `oauth_client`, `oauth_resource`, `oauth_client_resource`, `oauth_refresh_token`, `oauth_access_token`, `oauth_consent`, `oauth_client_assertion` and `jwks`. Like Better Auth's others, they have no row-level security, so they join that allowlist in the catalog guard. `ping_app` gets the grants; `ping_system` and `ping_reader` get none.
-- **A connection is a consent row** in `oauth_consent`. There is no table of Ping's own for it. "Connected" is its `updated_at`, and "last used" is the newest refresh token, which needs no write on each call. That holds only if an AI app refreshes when it's used and not while idle, which nobody has checked. If it refreshes while idle, the 30-day limit would never apply, so Ping would store its own last-used time instead, written at most once an hour.
+- **A connection is a consent row** in `oauth_consent`. There is no table of Ping's own for it. "Connected" is its `updated_at`. Ping doesn't show when it was last used, because it can't tell: an AI app may renew its access while idle.
 - **AI app:** `claude`, `gemini` or `chatgpt`. The code maps the three known client addresses to their AI app, and a client with a secret is Gemini's, because only the command creates one.
 - **`audit_event`** gains `ai_app` and the kinds above, and `reason` accepts the values above.
-- **The password asked for again** is remembered only for the session that gave it, as a `verification` row that lasts 10 minutes and holds the Staff member's ID, so whatever cancels their sign-ins cancels it too.
 - **Daily housekeeping** also deletes ended connections, expired tokens and expired `oauth_client_assertion` rows, which Better Auth never clears.
 
 ## Platform and cost
@@ -289,7 +288,7 @@ Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn
 **In CI, with a scripted AI app** that plays both the AI app and the browser over HTTP. The prototype's `dry-run.ts` is the model. Client documents come from a fixture, never the network. It proves:
 
 - the whole flow: authorize, password, One-time password, connect screen, token, tool call, refresh;
-- the password step after 10 minutes, and the three refusal pages;
+- that approving without the right password connects nothing, and the three refusal pages;
 - each row of [How long a connection lasts](#how-long-a-connection-lasts), including that an access token from before a Disconnect stays refused after reconnecting, that a token issued in the same second as the approval works, and that an unused code stops working;
 - on, off and unknown flags: 503 for unknown, 401 for off, and the same connection working once the flag is on again;
 - both limits, and what the AI app is told;
@@ -303,7 +302,6 @@ Running out after 30 or 90 days isn't recorded. **What a Connected app reads isn
 **By hand, on staging with fake data,** Patrick checks each real AI app before its flag goes on for anyone, and again after a major upgrade of the sign-in or MCP packages:
 
 - connect, wait for a refresh, use it on a phone, disconnect, and see what the AI app shows;
-- leave a connection idle for a day, and check that no refresh token was issued meanwhile;
 - ask the three questions at the top of this file;
 - see what it does with a 503 and with a limit;
 - ask about fake Threads that hold planted instructions. If it obeys one, it stays off until Doug and Patrick decide. A pass is evidence, not a guarantee.
@@ -321,7 +319,7 @@ The switch stays off for real Threads until Doug has signed off this list. It is
 
 Then:
 
-- [ ] **At go-live, Patrick's own flag goes off, and he disconnects his AI apps.** `go-live.md` doesn't list this. Everything below then applies to everyone, Patrick included.
+- [ ] **At go-live, Patrick disconnects his AI apps, and then his own flag goes off.** Off hides the Disconnect button. `go-live.md` doesn't list this. Everything below then applies to everyone, Patrick included.
 
 ### First
 
@@ -377,7 +375,7 @@ An order that keeps each slice small and hidden behind the flags:
 1. **Feature flags:** PostHog, the on/off/unknown function and the flags API.
 2. **Sign-in server:** the plugins and tables, the connect pages, ending a connection from every place above, and the audit events. `/api/mcp` answers with no tools yet.
 3. **The tools,** with their limits.
-4. **The screens:** User settings and Staff members.
+4. **The screen:** User settings.
 5. **The usage record.**
 6. **Gemini's client command,** once [Does sign-in work from Gemini?](https://github.com/sparklanguages/ping/issues/288) says what it needs.
 
@@ -388,7 +386,7 @@ One server feature can't import another, so slice 3 first moves the reads that t
 | File | What changes |
 | --- | --- |
 | [product.md](product.md) | A Connected apps section, "Your password, again", Deactivation and Audit log |
-| [screens.md](screens.md) | User settings, Staff members and the connect pages |
+| [screens.md](screens.md) | User settings and the connect pages |
 | [data-model.md](data-model.md) | The tables and columns above |
 | [permissions.md](permissions.md) | The actions, and the tables without row-level security |
 | [platform.md](platform.md) | PostHog, limits, secrets and housekeeping |
@@ -397,8 +395,9 @@ One server feature can't import another, so slice 3 first moves the reads that t
 
 ## Deferred
 
-None of these blocks a build issue. They stay on [the map](https://github.com/sparklanguages/ping/issues/263).
+None of these blocks a build issue. The open questions stay on [the map](https://github.com/sparklanguages/ping/issues/263).
 
+- **An Admin screen** to see and disconnect other people's Connected apps. Until then, Patrick's flag stops someone's access, and Deactivation or a password reset ends the connection.
 - **Setup help** for Staff members, which differs in each AI app. Needed before anyone but Patrick connects.
 - **Rollout:** who gets it after Patrick, and how it's announced. Doug decides who.
 - **Feedback:** how a person says "it didn't find what I wanted". Probably its own Channel.
@@ -417,10 +416,7 @@ The tickets didn't settle these, so the spec proposes an answer for each. They'r
 - The connect screen's wording outside the usage record line, and the text of the refusal pages.
 - 503, not 401, while the flags can't be loaded.
 - Refusing tokens issued before the current connection was made, and deleting unused authorization codes.
-- Taking "last used" from the newest refresh token, once staging shows it can be trusted.
-- Remembering the password asked for again for 10 minutes, for connecting an AI app only.
 - Replacing Gemini's secret is recorded as its own reason, `client_replaced`.
-- The day for the 500-call limit starts at midnight in Madrid.
 - A result stops at about 100,000 characters, a search returns at most 20 Threads for each wording, and at most 5 matching people are named.
 - When no Channel matches a name, the AI app is told the names of the Channels the person can read. People get no such list.
 - No Connected apps without a PostHog key.
