@@ -19,6 +19,7 @@ import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import { requireCanAttach, requireCanAttachInEdit } from '../../permissions/attachment';
+import { requireCanViewPrivateChannel } from '../../permissions/channel';
 import {
   outsidePeopleToAdd,
   requireCanMentionEach,
@@ -30,7 +31,7 @@ import {
   requireCanEditThreadResponse,
   requireCanSendThreadResponse,
 } from '../../permissions/thread-response';
-import { dropDeletedThreadResponseSaves, fanOutPings } from '../../system-actions';
+import { dropDeletedThreadResponseSaves, fanOutPings, withAdminView } from '../../system-actions';
 import {
   acknowledgePing,
   attachToResponse,
@@ -51,15 +52,19 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
 
   return (
     new Hono()
-      // A Thread's Thread Responses, all of them, oldest first, placeholders included.
+      // A Thread's Thread Responses, all of them, oldest first, placeholders included. A company
+      // Admin gets those of a Private channel they aren't in too, once it's recorded.
       .get('/', signedIn(auth), validate('param', threadParams), async (c) => {
         const { channelId, threadId } = c.req.valid('param');
-        const list = await withActorTx(c, async (ctx): Promise<ThreadResponseList> => {
-          const access = await findResponseChannel(ctx, channelId, threadId);
-          if (!access) throw new NotFoundError();
-          requireCanReadThread(ctx.actor, access, access);
-          return { responses: await listThreadResponses(ctx, access, threadId) };
-        });
+        const list = await withActorTx(c, (ctx) =>
+          withAdminView(ctx, { channelId }, async (isAdminView): Promise<ThreadResponseList> => {
+            const access = await findResponseChannel(ctx, channelId, threadId);
+            if (!access) throw new NotFoundError();
+            if (isAdminView) requireCanViewPrivateChannel(ctx.actor, access);
+            else requireCanReadThread(ctx.actor, access, access);
+            return { responses: await listThreadResponses(ctx, access, threadId) };
+          }),
+        );
         return c.json(list);
       })
 

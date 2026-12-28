@@ -130,12 +130,20 @@ export function useSearchPeople() {
   });
 }
 
-/** A Channel's name, for the In chip and its suggestion. */
+/**
+ * A Channel's name, for the In chip and its suggestion. Search finds nothing in a Private channel
+ * a company Admin isn't in, so this never opens one as the Admin view, which would be recorded.
+ */
 export function useChipChannel(channelId: string | undefined) {
   return useQuery({
     queryKey: searchKeys.channel(channelId ?? ''),
     queryFn: (): Promise<ChannelView> =>
-      call(() => api.api.channels[':channelId'].$get({ param: { channelId: channelId ?? '' } })),
+      call(() =>
+        api.api.channels[':channelId'].$get({
+          param: { channelId: channelId ?? '' },
+          query: { view: 'own' },
+        }),
+      ),
     enabled: channelId !== undefined,
   });
 }

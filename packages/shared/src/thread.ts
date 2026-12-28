@@ -161,6 +161,11 @@ export type ThreadView = Omit<ThreadRow, 'preview'> & {
   edited: EditedMark | null;
   /** The current name of whoever resolved the Thread, or null while it's open. */
   resolvedByName: string | null;
+  /**
+   * Whether this is a company Admin's view of a Thread in a Private channel they aren't in:
+   * read-only, and opening it is recorded. False for one shared with them.
+   */
+  isAdminView: boolean;
   /** Whether the viewer may send a Thread Response here now. */
   canRespond: boolean;
   /**

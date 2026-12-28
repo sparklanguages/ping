@@ -48,7 +48,7 @@ describe('db:seed', () => {
     }
   });
 
-  it('loads a Private channel the seeded Admin is not a member of, which answers them 404', async () => {
+  it('loads a Private channel the seeded Admin is not a member of, so it opens as the Admin view', async () => {
     const hidden = SEED_CHANNELS.find((c) => c.visibility === 'private');
     const admin = SEED_STAFF.find((s) => s.role === 'admin');
     expect(hidden?.members.some((m) => m.email === admin?.email)).toBe(false);
@@ -61,7 +61,8 @@ describe('db:seed', () => {
     const read = await testApp.app.request(`/api/channels/${hidden?.id}`, {
       headers: jsonHeaders({ cookie }),
     });
-    expect(read.status).toBe(404);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({ isMember: false, isAdminView: true });
   });
 
   it('gives every seeded Channel exactly one Channel admin', async () => {

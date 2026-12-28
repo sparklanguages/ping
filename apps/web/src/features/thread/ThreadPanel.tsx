@@ -61,12 +61,17 @@ import { isAtBottom, openAtResponseId, whatsNew } from './whats-new';
  * anyone it's shared with. Its "N
  * new" divider marks what's new since the viewer's Ping began. The mode is kept in this
  * browser; the router keys this by Thread, so each Thread opened reads it afresh.
+ *
+ * A company Admin's view of a Private channel they aren't in is read-only, under `adminBanner`.
+ * Beside the Channel the page's own banner spans both, so the panel shows it only when it covers
+ * the Channel: expanded, or on a phone.
  */
 export function ThreadPanel({
   channelId,
   threadId,
   scrollToResponseId,
   channel,
+  adminBanner,
 }: {
   channelId: string;
   threadId: string;
@@ -74,6 +79,7 @@ export function ThreadPanel({
   scrollToResponseId?: string | undefined;
   /** The Channel's name and visibility for the header, once the Channel view has them. */
   channel: ThreadChannel | undefined;
+  adminBanner: ReactNode;
 }) {
   const thread = useThread(channelId, threadId);
   const laptop = useLaptop();
@@ -100,6 +106,9 @@ export function ThreadPanel({
         toggleRef.current?.focus();
       }}
     >
+      {thread.data?.isAdminView && !isGone(thread) && (shown === 'modal' || !laptop)
+        ? adminBanner
+        : null}
       <ThreadContent
         channelId={channelId}
         threadId={threadId}
@@ -212,7 +221,7 @@ function ThreadContent({
               focusAfter={header}
             />
           ) : null}
-          {data ? (
+          {data?.isAdminView ? null : data ? (
             // On a phone, or in a panel under 32rem, only its icon shows, so the header fits.
             <SaveButton
               thread={data}

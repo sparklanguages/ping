@@ -177,17 +177,43 @@ const sharedChange =
 const mayAdd = (channel: ChannelKind) => (actor: ActorKind) =>
   channel === 'private' ? CHANNEL_ROLE[actor] === 'channelAdmin' : CHANNEL_ROLE[actor] !== null;
 
+/**
+ * "Make me Channel admin": a company Admin in any Private channel (#131), and otherwise whoever
+ * may appoint anyone. An Archived channel's members change for nobody else.
+ */
+const makesSelfChannelAdmin =
+  (channel: ChannelKind) =>
+  (actor: ActorKind): MatrixRow['expect'] => {
+    const isPrivate = channel === 'private' || channel === 'archivedPrivate';
+    if (isPrivate && ADMINS.has(actor)) return { allow: true, status: 204 };
+    if (channel === 'archivedPrivate') return hiddenUnlessMember(actor);
+    return membershipChange(channel, 204, maySetChannelAdmin(channel))(actor);
+  };
+
 /** Appoint or remove a Channel admin: Channel admins; company Admins on a Public channel. */
 const maySetChannelAdmin = (channel: ChannelKind) => (actor: ActorKind) =>
   CHANNEL_ROLE[actor] === 'channelAdmin' || (channel === 'public' && ADMINS.has(actor));
 
-/** Reading: anyone, except that a Private channel the actor isn't in is hidden (404). */
+/** Whoever can read: anyone, except that a Private channel the actor isn't in is hidden (404). */
 const readsChannel =
   (channel: ChannelKind) =>
   (actor: ActorKind): MatrixRow['expect'] =>
     channel === 'private' && !CHANNEL_ROLE[actor]
       ? { allow: false, status: 404 }
       : { allow: true, status: 200 };
+
+/**
+ * What the Admin view opens (#131): as readsChannel, and a company Admin reads a Private channel
+ * they aren't in, Archived or not. Only for the GETs in ADMIN_VIEW_ROUTES.
+ */
+const viewsChannel =
+  (channel: ChannelKind, status = 200) =>
+  (actor: ActorKind): MatrixRow['expect'] =>
+    (channel === 'private' || channel === 'archivedPrivate') &&
+    !CHANNEL_ROLE[actor] &&
+    !ADMINS.has(actor)
+      ? { allow: false, status: 404 }
+      : { allow: true, status };
 
 /**
  * Editing or deleting content: its author, or a company Admin in a Channel they can read.
@@ -295,6 +321,21 @@ type ShareeRequest = Pick<MatrixRow, 'route' | 'request' | 'response' | 'attachm
   status: number;
 };
 
+/**
+ * What someone gets where no share counts for them: 404, except that a company Admin reads the
+ * Private channel anyway, and only reads it (#131).
+ */
+const withoutShare = (route: RouteKey, actor: ActorKind, status: number) =>
+  ADMINS.has(actor) && ADMIN_VIEW_ROUTES.has(route) ? status : 404;
+const ADMIN_VIEW_ROUTES: ReadonlySet<RouteKey> = new Set([
+  'GET /api/channels/:channelId',
+  'GET /api/channels/:channelId/members',
+  'GET /api/channels/:channelId/threads',
+  'GET /api/channels/:channelId/threads/:threadId',
+  'GET /api/channels/:channelId/threads/:threadId/responses',
+  'GET /api/attachments/:attachmentId',
+]);
+
 const onThread = (
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
@@ -391,11 +432,11 @@ const shareeRows = (): MatrixRow[] =>
   SHAREE_REQUESTS.flatMap(({ what, status, ...request }) =>
     (
       [
-        ['a Private channel’s Thread shared with them', 'private', true, status],
-        ['a Private channel’s Thread, with only another shared', 'private', 'another', 404],
-        ['an Archived Private channel’s Thread shared with them', 'archivedPrivate', true, 404],
+        ['a Private channel’s Thread shared with them', 'private', true],
+        ['a Private channel’s Thread, with only another shared', 'private', 'another'],
+        ['an Archived Private channel’s Thread shared with them', 'archivedPrivate', true],
       ] as const
-    ).flatMap(([where, channel, shared, expected]) =>
+    ).flatMap(([where, channel, shared]) =>
       SHAREES.map(
         (actor): MatrixRow => ({
           ...request,
@@ -404,7 +445,11 @@ const shareeRows = (): MatrixRow[] =>
           channel,
           thread: true,
           shared,
-          expect: outcome(expected),
+          expect: outcome(
+            channel === 'private' && shared === true
+              ? status
+              : withoutShare(request.route, actor, status),
+          ),
         }),
       ),
     ),
@@ -463,7 +508,11 @@ const shareeChannelRows = (): MatrixRow[] => {
             ...(body ? { body: body(ctx) } : {}),
             ...(form ? { form } : {}),
           }),
-          expect: outcome(channel === 'private' ? status : 404),
+          expect: outcome(
+            channel === 'private'
+              ? status
+              : withoutShare(`${method} /api/channels/:channelId${path}`, actor, status),
+          ),
         }),
       ),
     ),
@@ -528,8 +577,8 @@ export const MATRIX: MatrixRow[] = [
     ),
   ),
 
-  // Read a Private channel, Archived or not: members only. Everyone else gets 404, company
-  // Admins included.
+  // Read a Private channel, Archived or not: its members, and company Admins, read-only (#131).
+  // Everyone else gets 404.
   ...(['private', 'archivedPrivate'] as const).flatMap((channel) =>
     rowsFor(
       {
@@ -538,8 +587,35 @@ export const MATRIX: MatrixRow[] = [
         channel,
         request: readChannel,
       },
-      (actor) =>
-        CHANNEL_ROLE[actor] ? { allow: true, status: 200 } : { allow: false, status: 404 },
+      viewsChannel(channel),
+    ),
+  ),
+
+  // See Private channels: company Admins only (#131). What it lists is tested in
+  // features/channel/admin-view.int.test.ts.
+  ...rowsFor(
+    {
+      route: 'GET /api/channels/private',
+      action: 'list every Private channel',
+      channel: null,
+      request: () => ({ path: '/api/channels/private' }),
+    },
+    adminsOnly(200),
+  ),
+
+  // Asking for the Admin view gets nobody anything more than they'd get without asking: a
+  // Private channel stays hidden from a Member who isn't in it.
+  ...(['public', 'private', 'archivedPrivate'] as const).flatMap((channel) =>
+    (['', '/members', '/threads'] as const).flatMap((path) =>
+      rowsFor(
+        {
+          route: `GET /api/channels/:channelId${path}`,
+          action: `ask for the Admin view of a ${CHANNEL_KIND_NAME[channel]} channel${path && ` (${path})`}`,
+          channel,
+          request: (ctx) => ({ path: `/api/channels/${ctx.channel?.id}${path}?view=admin` }),
+        },
+        viewsChannel(channel),
+      ),
     ),
   ),
 
@@ -615,7 +691,7 @@ export const MATRIX: MatrixRow[] = [
 
   // Members and Channel admins. From "Channel members and Channel admins" (#37).
 
-  // The Members tab: anyone who can see the Channel.
+  // The Members tab: anyone who can see the Channel, and company Admins.
   ...CHANNEL_KINDS.flatMap((channel) =>
     rowsFor(
       {
@@ -624,10 +700,7 @@ export const MATRIX: MatrixRow[] = [
         channel,
         request: (ctx) => ({ path: `/api/channels/${ctx.channel?.id}/members` }),
       },
-      (actor) =>
-        channel === 'private' && !CHANNEL_ROLE[actor]
-          ? { allow: false, status: 404 }
-          : { allow: true, status: 200 },
+      viewsChannel(channel),
     ),
   ),
 
@@ -738,9 +811,9 @@ export const MATRIX: MatrixRow[] = [
     ),
   ),
 
-  // Make yourself Channel admin: a company Admin of a Public channel, member or not. A
-  // Channel admin already is one, so it changes nothing.
-  ...CHANNEL_KINDS.flatMap((channel) =>
+  // Make yourself Channel admin: a company Admin of a Public channel, or of a Private one,
+  // Archived or not (#131), member or not. A Channel admin already is one, so it changes nothing.
+  ...([...CHANNEL_KINDS, 'archivedPrivate'] as const).flatMap((channel) =>
     rowsFor(
       {
         route: 'PATCH /api/channels/:channelId/members/:staffId',
@@ -753,7 +826,7 @@ export const MATRIX: MatrixRow[] = [
           body: { isChannelAdmin: true },
         }),
       },
-      membershipChange(channel, 204, maySetChannelAdmin(channel)),
+      makesSelfChannelAdmin(channel),
     ),
   ),
 
@@ -908,7 +981,8 @@ export const MATRIX: MatrixRow[] = [
     ),
   ),
 
-  // Read a Channel's Thread list, and one Thread: anyone who can read the Channel.
+  // Read a Channel's Thread list, and one Thread: anyone who can read the Channel, and company
+  // Admins.
   // Archived channels stay readable.
   ...CHANNEL_KINDS.flatMap((channel) => [
     ...rowsFor(
@@ -918,7 +992,7 @@ export const MATRIX: MatrixRow[] = [
         channel,
         request: (ctx) => ({ path: `/api/channels/${ctx.channel?.id}/threads` }),
       },
-      readsChannel(channel),
+      viewsChannel(channel),
     ),
     ...rowsFor(
       {
@@ -930,7 +1004,7 @@ export const MATRIX: MatrixRow[] = [
           path: `/api/channels/${ctx.channel?.id}/threads/${ctx.thread?.id}`,
         }),
       },
-      readsChannel(channel),
+      viewsChannel(channel),
     ),
   ]),
 
@@ -956,7 +1030,7 @@ export const MATRIX: MatrixRow[] = [
     ),
   ),
 
-  // Read a Thread's Thread Responses: anyone who can read the Channel.
+  // Read a Thread's Thread Responses: anyone who can read the Channel, and company Admins.
   ...CHANNEL_KINDS.flatMap((channel) =>
     rowsFor(
       {
@@ -967,7 +1041,7 @@ export const MATRIX: MatrixRow[] = [
         response: true,
         request: (ctx) => ({ path: `${threadPath(ctx)}/responses` }),
       },
-      readsChannel(channel),
+      viewsChannel(channel),
     ),
   ),
 
@@ -2320,8 +2394,8 @@ export const MATRIX: MatrixRow[] = [
   ),
 
   // Open an Attachment: anyone who can read its Thread, Archived channels included. A
-  // Private channel's answers 404 to non-members, Admins included.
-  ...(['public', 'private', 'archived'] as const).flatMap((channel) =>
+  // Private channel's answers 404 to non-members, except company Admins (#131).
+  ...(['public', 'private', 'archived', 'archivedPrivate'] as const).flatMap((channel) =>
     rowsFor(
       {
         route: 'GET /api/attachments/:attachmentId',
@@ -2331,10 +2405,7 @@ export const MATRIX: MatrixRow[] = [
         attachment: 'onThread',
         request: (ctx) => ({ path: `/api/attachments/${ctx.attachment?.id}` }),
       },
-      (actor) =>
-        channel === 'private' && !CHANNEL_ROLE[actor]
-          ? { allow: false, status: 404 }
-          : { allow: true, status: 302 },
+      viewsChannel(channel, 302),
     ),
   ),
   // A pending Attachment: its uploader only. Anyone else's reads as missing.

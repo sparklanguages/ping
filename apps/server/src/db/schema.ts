@@ -715,6 +715,9 @@ export type AuditEventKind =
   | 'admin_deleted_thread_response'
   // A company Admin removed someone else's Attachment. target_staff_id is its uploader.
   | 'admin_removed_attachment'
+  // A company Admin opened a Private channel they aren't in, at most once per Admin and
+  // Channel in 24 hours. Written by open_private_channel, which reads it back.
+  | 'admin_opened_private_channel'
   // A company Admin asked for a link to a Member's new address, and the Member's email
   // changed when it was opened (#147). target_staff_id is the Member.
   | 'admin_email_change_requested'
@@ -743,7 +746,13 @@ export const auditEvent = pgTable(
     // A sign-in that skipped the One-time password on a trusted device. Null otherwise.
     trustedDevice: boolean('trusted_device'),
   },
-  (t) => [index('audit_event_created_at_idx').on(t.createdAt)],
+  (t) => [
+    index('audit_event_created_at_idx').on(t.createdAt),
+    // Every statement of an Admin viewing a Private channel looks for its record.
+    index('audit_event_private_opening_idx')
+      .on(t.actorId, t.channelId, t.createdAt)
+      .where(sql`${t.kind} = 'admin_opened_private_channel'`),
+  ],
 );
 
 /**

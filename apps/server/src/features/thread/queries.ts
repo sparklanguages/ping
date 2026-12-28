@@ -44,6 +44,7 @@ import { canReact } from '../../permissions/reaction';
 import {
   canDeleteThread,
   canEditThread,
+  canReadThread,
   canResolveThread,
   type ResolveAccess,
   type ThreadAuthorship,
@@ -187,11 +188,12 @@ const STATUS = {
  * or oldest first, ties by ID. `after` is the last Thread of the page before; the next
  * page starts beyond it, wherever it is now (it may have been resolved since). The Open
  * view also counts the Resolved threads it hides. In a Private channel the viewer isn't in, it
- * lists, and counts, only the Threads shared with them.
+ * lists, and counts, only the Threads shared with them, unless it's a company Admin's view of
+ * the whole Channel, where nothing can be done to any of them.
  */
 export async function listThreads(
   { tx, actor }: ActorTx,
-  access: ResolveAccess,
+  access: ResolveAccess & { isAdminView: boolean },
   channelId: string,
   view: ThreadListView & { after?: string | undefined },
 ): Promise<ThreadPage> {
@@ -207,7 +209,8 @@ export async function listThreads(
     view.pings === 'with'
       ? sql`exists (select 1 from ${ping} where ${ping.threadId} = ${thread.id})`
       : undefined;
-  const readsAll = access.visibility === 'public' || access.isMember;
+  const { isAdminView } = access;
+  const readsAll = access.visibility === 'public' || access.isMember || isAdminView;
   const inChannel = and(
     eq(thread.channelId, channelId),
     readsAll ? undefined : isSharedSql(actor.staffId),
@@ -226,7 +229,7 @@ export async function listThreads(
   const page = rows.slice(0, THREAD_PAGE_SIZE);
   return {
     threads: page.map(({ preview, ...row }) => ({
-      ...toThreadRow(row, canReact(actor, access, row).allow),
+      ...toThreadRow(row, !isAdminView && canReact(actor, access, row).allow),
       preview,
     })),
     nextCursor: rows.length > THREAD_PAGE_SIZE ? (page.at(-1)?.id ?? null) : null,
@@ -362,6 +365,9 @@ export async function findThread(
     mentionNames,
     edited: toEditedMark({ authorId: rest.authorId, editedAt, editedBy, editorName }),
     resolvedByName: rest.resolvedAt ? resolvedByName : null,
+    // Row-level security returned it, and only a company Admin's opening it explains that when
+    // nothing else lets them read it.
+    isAdminView: !canReadThread(actor, access, authorship).allow,
     canRespond: canSendThreadResponse(actor, access, { isResolved, isShared }).allow,
     canRespondOnceReopened:
       isResolved && canSendThreadResponse(actor, access, { isResolved: false, isShared }).allow,

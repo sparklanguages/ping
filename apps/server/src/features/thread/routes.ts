@@ -3,6 +3,7 @@
 // withActorTx with a require… helper inside it, then publish() after a change commits.
 import {
   channelParams,
+  channelViewQuery,
   editThreadBody,
   listThreadsQuery,
   reopenedMessage,
@@ -23,6 +24,7 @@ import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
 import { requireCanAttach, requireCanAttachInEdit } from '../../permissions/attachment';
+import { requireCanViewPrivateChannel } from '../../permissions/channel';
 import {
   outsidePeopleToAdd,
   requireCanMentionEach,
@@ -37,7 +39,7 @@ import {
   requireCanResolveThread,
   requireCanStartThread,
 } from '../../permissions/thread';
-import { fanOutPings } from '../../system-actions';
+import { fanOutPings, withAdminView } from '../../system-actions';
 import {
   acknowledgePing,
   attachToThread,
@@ -107,21 +109,30 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
   return (
     new Hono()
       // The Channel's Thread list, a page at a time, as the Thread list controls choose:
-      // Status, Pings, sort and direction.
+      // Status, Pings, sort and direction. A company Admin gets a Private channel they aren't in
+      // too, read-only, once it's recorded; so do the next two GETs.
       .get(
         '/',
         signedIn(auth),
         validate('param', channelParams),
-        validate('query', listThreadsQuery),
+        validate('query', listThreadsQuery.extend(channelViewQuery.shape)),
         async (c) => {
           const { channelId } = c.req.valid('param');
-          const view = c.req.valid('query');
-          const page = await withActorTx(c, async (ctx) => {
-            const found = await findThreadChannel(ctx, channelId);
-            if (!found) throw new NotFoundError();
-            requireCanListThreads(ctx.actor, found);
-            return listThreads(ctx, found, channelId, view);
-          });
+          const { view: channelView, ...listView } = c.req.valid('query');
+          const page = await withActorTx(c, (ctx) =>
+            withAdminView(
+              ctx,
+              { channelId },
+              async (isAdminView) => {
+                const found = await findThreadChannel(ctx, channelId);
+                if (!found) throw new NotFoundError();
+                if (isAdminView) requireCanViewPrivateChannel(ctx.actor, found);
+                else requireCanListThreads(ctx.actor, found);
+                return listThreads(ctx, { ...found, isAdminView }, channelId, listView);
+              },
+              channelView,
+            ),
+          );
           return c.json(page);
         },
       )
@@ -174,19 +185,23 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
         },
       )
 
-      // Open a Thread. One in another Channel answers 404, like a missing one.
+      // Open a Thread. One in another Channel answers 404, like a missing one. One shared with a
+      // company Admin opens as it does for anyone, so it isn't the Admin view.
       .get('/:threadId', signedIn(auth), validate('param', threadParams), async (c) => {
         const { channelId, threadId } = c.req.valid('param');
-        const found = await withActorTx(c, async (ctx) => {
-          const channel = await findThreadChannel(ctx, channelId);
-          if (!channel) throw new NotFoundError();
-          const authorship = await findThreadAuthorship(ctx, channelId, threadId);
-          if (!authorship) throw new NotFoundError();
-          requireCanReadThread(ctx.actor, channel, authorship);
-          const view = await findThread(ctx, channel, channelId, threadId);
-          if (!view) throw new NotFoundError();
-          return view;
-        });
+        const found = await withActorTx(c, (ctx) =>
+          withAdminView(ctx, { channelId }, async (isAdminView) => {
+            const channel = await findThreadChannel(ctx, channelId);
+            if (!channel) throw new NotFoundError();
+            const authorship = await findThreadAuthorship(ctx, channelId, threadId);
+            if (!authorship) throw new NotFoundError();
+            if (isAdminView) requireCanViewPrivateChannel(ctx.actor, channel);
+            else requireCanReadThread(ctx.actor, channel, authorship);
+            const view = await findThread(ctx, channel, channelId, threadId);
+            if (!view) throw new NotFoundError();
+            return view;
+          }),
+        );
         return c.json(found);
       })
 

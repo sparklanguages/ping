@@ -21,12 +21,15 @@ import {
 import { AppShell } from './components/AppShell';
 import { PageNotFound } from './components/NotFound';
 import { RouteError, reportRouteErrors } from './components/RouteError';
+import { AdminViewBanner } from './features/channel/AdminViewBanner';
 import { useChannel } from './features/channel/api';
 import { BrowseChannelsPage } from './features/channel/BrowseChannelsPage';
 import { ChannelPage } from './features/channel/ChannelPage';
 import { SearchPage } from './features/search/SearchPage';
+import { useCurrentStaffMember } from './features/staff/api';
 import { StaffMembersPage } from './features/staff/StaffMembersPage';
 import { UserSettingsPage } from './features/staff/UserSettingsPage';
+import { useThread } from './features/thread/api';
 import { HomePage } from './features/thread/HomePage';
 import { useThreadListView } from './features/thread/list-view';
 import { PingsPage } from './features/thread/PingsPage';
@@ -71,20 +74,49 @@ function ChannelRoute() {
   return <ChannelThreads key={channelId} channelId={channelId} />;
 }
 
+/**
+ * Whether to ask for the Admin view of a Private channel, for a company Admin who isn't in it but
+ * has one of its Threads shared with them. That Thread opens through the share, with the little of
+ * the Channel the share gives, and nothing is recorded. The Channel itself, or another of its
+ * Threads, is the Admin view. With no share the server answers with the Admin view unasked, and
+ * for everyone else this is false.
+ */
+function useAsAdmin(channelId: string, threadId?: string): boolean {
+  const own = useChannel(channelId).data;
+  const thread = useThread(channelId, threadId).data;
+  if (!own?.can.viewAsAdmin || own.isAdminView) return false;
+  return threadId === undefined || thread?.isAdminView === true;
+}
+
 function ChannelThreads({ channelId }: { channelId: string }) {
   const { threadId } = useParams({ strict: false });
   const [view, setView] = useThreadListView(channelId);
   // The Channel view asks for the same Channel, so this reads its query.
-  const channel = useChannel(channelId).data;
+  const asAdmin = useAsAdmin(channelId, threadId);
+  const channel = useChannel(channelId, asAdmin).data;
   return (
     <ChannelPage
       channelId={channelId}
       tab="threads"
+      asAdmin={asAdmin}
       startThread={<StartThreadButton channelId={channelId} channel={channel} />}
-      listControls={<ThreadListControls channelId={channelId} view={view} onChange={setView} />}
+      listControls={
+        <ThreadListControls
+          channelId={channelId}
+          view={view}
+          asAdmin={asAdmin}
+          onChange={setView}
+        />
+      }
       panel={<Outlet />}
     >
-      <ThreadList channelId={channelId} view={view} openThreadId={threadId} />
+      <ThreadList
+        channelId={channelId}
+        view={view}
+        asAdmin={asAdmin}
+        isAdminView={channel?.isAdminView ?? false}
+        openThreadId={threadId}
+      />
     </ChannelPage>
   );
 }
@@ -111,7 +143,7 @@ function ThreadRoute() {
   const { channelId, threadId } = threadRoute.useParams();
   const { response } = threadRoute.useSearch();
   // The Channel view has already asked for its Channel, so this reads the same query.
-  const channel = useChannel(channelId).data;
+  const channel = useChannel(channelId, useAsAdmin(channelId, threadId)).data;
   return (
     <ThreadPanel
       key={threadId}
@@ -119,6 +151,7 @@ function ThreadRoute() {
       threadId={threadId}
       scrollToResponseId={response}
       channel={channel}
+      adminBanner={<AdminViewBanner channelId={channelId} />}
     />
   );
 }
@@ -133,18 +166,25 @@ const channelMembersRoute = createRoute({
 
 function ChannelMembersRoute() {
   const { channelId } = channelMembersRoute.useParams();
-  return <ChannelPage key={channelId} channelId={channelId} tab="members" />;
+  const asAdmin = useAsAdmin(channelId);
+  return <ChannelPage key={channelId} channelId={channelId} tab="members" asAdmin={asAdmin} />;
 }
 
-// Browse channels: the Spark channels, with the other Public or the Archived ones opened under
-// them. The open list and the filter live in the URL, so Back closes the list, and coming back
+// Browse channels: the Spark channels, with the other Public ones, the Archived ones or, for
+// Admins, the Private ones opened under them. The open list and the filter live in the URL, so Back closes the list, and coming back
 // from a Channel returns to the same results. Accepting an invite lands here.
 const browseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/browse',
   validateSearch: (raw: Record<string, unknown>) => browseRouteSearch.parse(raw),
-  component: BrowseChannelsPage,
+  component: BrowseRoute,
 });
+
+function BrowseRoute() {
+  // Only to hide what Admins alone may see; the server decides who may.
+  const me = useCurrentStaffMember();
+  return <BrowseChannelsPage canSeePrivate={me.data?.role === 'admin'} />;
+}
 
 // The Pings view: Threads with a Ping for the Staff member, from the sidebar.
 const pingsRoute = createRoute({

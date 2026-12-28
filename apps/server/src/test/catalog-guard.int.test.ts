@@ -75,22 +75,52 @@ describe('catalog guard on a broken schema', () => {
   });
 });
 
-// ping_reader is read-only: it may hold SELECT policies on the reader's tables and SELECT
-// on those tables and the user's name, and nothing else. Each case breaks the catalog once
-// as the owner, in a transaction that is rolled back.
-describe('catalog guard on ping_reader', () => {
-  async function violationsAfter(...statements: string[]): Promise<string[]> {
-    return asOwner(async (query) => {
-      await query('begin');
-      try {
-        for (const statement of statements) await query(statement);
-        return await findCatalogViolations(query);
-      } finally {
-        await query('rollback');
-      }
-    });
-  }
+// Breaks the migrated catalog as the owner, in a transaction that is rolled back.
+async function violationsAfter(...statements: string[]): Promise<string[]> {
+  return asOwner(async (query) => {
+    await query('begin');
+    try {
+      for (const statement of statements) await query(statement);
+      return await findCatalogViolations(query);
+    } finally {
+      await query('rollback');
+    }
+  });
+}
 
+// An Admin's view of a Private channel they aren't in is read-only (ADR 0015).
+describe('catalog guard on the Admin view', () => {
+  const opened = 'channel_id = any (array(select public.current_staff_opened_channel_ids()))';
+
+  it.each([
+    {
+      name: 'a policy for every command',
+      statement: `create policy x on thread for all to ping_app using (${opened})`,
+      violation: 'Admin-view policy x on thread is not FOR SELECT',
+    },
+    {
+      name: 'an INSERT policy',
+      statement: `create policy x on thread for insert to ping_app with check (${opened})`,
+      violation: 'Admin-view policy x on thread is not FOR SELECT',
+    },
+    {
+      name: 'a policy that also names ping_reader',
+      statement: 'alter policy thread_admin_view on thread to ping_app, ping_reader',
+      violation: 'Admin-view policy thread_admin_view on thread is not for ping_app alone',
+    },
+    {
+      name: 'a policy for PUBLIC',
+      statement: `create policy x on thread for select using (${opened})`,
+      violation: 'Admin-view policy x on thread is not for ping_app alone',
+    },
+  ])('reports $name', async ({ statement, violation }) => {
+    expect(await violationsAfter(statement)).toContain(violation);
+  });
+});
+
+// ping_reader is read-only: it may hold SELECT policies on the reader's tables and SELECT
+// on those tables and the user's name, and nothing else. Each case breaks the catalog once.
+describe('catalog guard on ping_reader', () => {
   it.each([
     {
       name: 'a policy that is not FOR SELECT',

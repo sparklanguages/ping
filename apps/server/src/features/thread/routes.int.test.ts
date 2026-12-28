@@ -92,6 +92,7 @@ describe('Thread routes', () => {
         resolvedByName: null,
         sharedWith: [],
         canShare: true,
+        isAdminView: false,
         canAddSelf: false,
         canMentionInEdit: true,
         outsideMentions: [],

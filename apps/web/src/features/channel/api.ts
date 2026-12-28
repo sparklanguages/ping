@@ -7,6 +7,7 @@ import type {
   ChannelView,
   CreateChannelBody,
   MemberCandidate,
+  PrivateChannel,
   UpdateChannelBody,
 } from '@ping/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,8 +27,12 @@ export const channelKeys = {
   browse: () => [...channelKeys.all, 'browse'] as const,
   browsePublic: () => [...channelKeys.browse(), 'public'] as const,
   browseArchived: () => [...channelKeys.browse(), 'archived'] as const,
+  browsePrivate: () => [...channelKeys.browse(), 'private'] as const,
   detail: (channelId: string) => [...channelKeys.all, 'detail', channelId] as const,
-  members: (channelId: string) => [...channelKeys.detail(channelId), 'members'] as const,
+  /** The Channel once a company Admin asks for the whole of it (`useChannel`). */
+  adminView: (channelId: string) => [...channelKeys.detail(channelId), 'admin-view'] as const,
+  members: (channelId: string, asAdmin: boolean) =>
+    [...channelKeys.detail(channelId), 'members', { asAdmin }] as const,
   candidates: (channelId: string) => [...channelKeys.detail(channelId), 'candidates'] as const,
 };
 
@@ -36,13 +41,20 @@ export function useMyChannels() {
   return useQuery({ queryKey: channelKeys.mine(), queryFn: () => call(() => channels.$get()) });
 }
 
-/** One Channel. A Private channel the Staff member isn't in fails with a 404. */
-export function useChannel(channelId: string) {
+/**
+ * One Channel. A Private channel the Staff member isn't in fails with a 404, except for a company
+ * Admin, who gets it read-only. `asAdmin` asks for that Admin view when one of its Threads is
+ * shared with them too, which otherwise shows only what the share gives (`useAsAdmin`).
+ */
+export function useChannel(channelId: string, asAdmin = false) {
   return useQuery({
-    queryKey: channelKeys.detail(channelId),
-    queryFn: () => call(() => channels[':channelId'].$get({ param: { channelId } })),
+    queryKey: asAdmin ? channelKeys.adminView(channelId) : channelKeys.detail(channelId),
+    queryFn: () =>
+      call(() => channels[':channelId'].$get({ param: { channelId }, query: viewQuery(asAdmin) })),
   });
 }
+
+const viewQuery = (asAdmin: boolean) => (asAdmin ? { view: 'admin' as const } : {});
 
 export function useCreateChannel() {
   const queryClient = useQueryClient();
@@ -73,6 +85,15 @@ export function useArchivedChannels() {
     queryKey: channelKeys.browseArchived(),
     queryFn: (): Promise<BrowseChannel[]> =>
       call(() => channels.browse.$get({ query: { list: 'archived' } })),
+    select: sortByName,
+  });
+}
+
+/** Every Private channel with its members, by name, for company Admins. */
+export function usePrivateChannels() {
+  return useQuery({
+    queryKey: channelKeys.browsePrivate(),
+    queryFn: (): Promise<PrivateChannel[]> => call(() => channels.private.$get()),
     select: sortByName,
   });
 }
@@ -122,11 +143,13 @@ export function useLeaveChannel({ onLeft }: { onLeft(): void }) {
 }
 
 /** A Channel's Members tab: its members, and which member controls to show. */
-export function useChannelMembers(channelId: string) {
+export function useChannelMembers(channelId: string, asAdmin: boolean) {
   return useQuery({
-    queryKey: channelKeys.members(channelId),
+    queryKey: channelKeys.members(channelId, asAdmin),
     queryFn: (): Promise<ChannelMembers> =>
-      call(() => channels[':channelId'].members.$get({ param: { channelId } })),
+      call(() =>
+        channels[':channelId'].members.$get({ param: { channelId }, query: viewQuery(asAdmin) }),
+      ),
   });
 }
 
@@ -181,19 +204,37 @@ export function useRemoveChannelMember(channelId: string) {
   });
 }
 
+function setChannelAdmin(
+  channelId: string,
+  { staffId, isChannelAdmin }: { staffId: string; isChannelAdmin: boolean },
+): Promise<void> {
+  return callNoContent(() =>
+    channels[':channelId'].members[':staffId'].$patch({
+      param: { channelId, staffId },
+      json: { isChannelAdmin },
+    }),
+  );
+}
+
 /** Appoints someone as Channel admin, or removes the role. */
 export function useSetChannelAdmin(channelId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { staffId: string; isChannelAdmin: boolean }): Promise<void> => {
-      await callNoContent(() =>
-        channels[':channelId'].members[':staffId'].$patch({
-          param: { channelId, staffId: input.staffId },
-          json: { isChannelAdmin: input.isChannelAdmin },
-        }),
-      );
-    },
+    mutationFn: (input: { staffId: string; isChannelAdmin: boolean }) =>
+      setChannelAdmin(channelId, input),
     onSuccess: () => refetchAfterMembershipChange(queryClient, channelId),
+  });
+}
+
+/**
+ * A company Admin makes themself Channel admin. That changes what they can do in the Channel and
+ * in every Thread of it, open ones included, so everything on screen refetches.
+ */
+export function useMakeMeChannelAdmin(channelId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (staffId: string) => setChannelAdmin(channelId, { staffId, isChannelAdmin: true }),
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 }
 

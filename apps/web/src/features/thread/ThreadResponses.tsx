@@ -149,15 +149,17 @@ function ThreadResponseItem({
         <EditedMark edited={response.edited} />
         {mode === 'reading' ? (
           <div className="ml-auto flex items-center">
-            <SaveThreadResponseButton
-              response={{
-                id: response.id,
-                channelId,
-                threadId: response.threadId,
-                authorName: response.author.name,
-              }}
-              isSaved={response.isSaved}
-            />
+            {thread.isAdminView ? null : (
+              <SaveThreadResponseButton
+                response={{
+                  id: response.id,
+                  channelId,
+                  threadId: response.threadId,
+                  authorName: response.author.name,
+                }}
+                isSaved={response.isSaved}
+              />
+            )}
             <ContentMenu label="Thread Response actions">
               <ContentMenuCopyLink
                 channelId={channelId}

@@ -101,11 +101,11 @@ export const browseChannelsQuery = z.object({
 
 /**
  * The SPA's /browse route: the list opened under the Spark channels, and the text that filters the
- * page. No list, or any other value, opens none. The text isn't trimmed, so a space typed
+ * page. No list, or any other value, opens none; `private` is for Admins only. The text isn't trimmed, so a space typed
  * mid-phrase stays; blank text is no filter.
  */
 export const browseRouteSearch = z.object({
-  list: z.enum(['public', 'archived']).optional().catch(undefined),
+  list: z.enum(['public', 'archived', 'private']).optional().catch(undefined),
   find: z.string().regex(/\S/).optional().catch(undefined),
 });
 
@@ -113,6 +113,18 @@ export const browseRouteSearch = z.object({
 export const channelParams = z.object({
   channelId: z.uuid({ error: 'That isn’t a Channel link.' }).toLowerCase(),
 });
+
+/**
+ * GET /api/channels/:channelId, and its members and Threads. It matters only to a company Admin,
+ * for a Private channel they aren't in. With no `view` they get what a Thread shared with them
+ * gives, or, with none, the Admin view: the whole Channel, read-only, which is recorded. `admin`
+ * asks for the Admin view even with a Shared Thread. `own` never opens it, for a screen that only
+ * wants the Channel's name.
+ */
+export const channelViewQuery = z.object({
+  view: z.enum(['admin', 'own'], { error: 'That isn’t a view of a Channel.' }).optional(),
+});
+export type ChannelViewChoice = z.infer<typeof channelViewQuery>['view'];
 
 const staffId = z.uuid({ error: 'That isn’t a Staff member.' }).toLowerCase();
 
@@ -145,7 +157,13 @@ export type ChannelMembers = {
   members: ChannelMemberView[];
   /** Who is asking, so the tab can mark them and target "Make me Channel admin". */
   actorStaffId: string;
-  can: { add: boolean; remove: boolean; setChannelAdmin: boolean };
+  can: {
+    add: boolean;
+    remove: boolean;
+    setChannelAdmin: boolean;
+    /** "Make me Channel admin": a company Admin who isn't one here. */
+    makeSelfChannelAdmin: boolean;
+  };
 };
 
 /** Someone the add-members picker offers: an active Staff member who isn't in the Channel. */
@@ -165,10 +183,32 @@ export type ChannelView = {
   isChannelAdmin: boolean;
   isArchived: boolean;
   /**
+   * Whether this is a company Admin's view of a Private channel they aren't in: read-only, and
+   * opening it is recorded.
+   */
+  isAdminView: boolean;
+  /**
    * Which Channel controls the viewer gets, decided by the server so the SPA only hides
    * what it would refuse. Unarchiving one that isn't Archived changes nothing.
    */
-  can: { archive: boolean; unarchive: boolean; setSparkChannel: boolean };
+  can: {
+    archive: boolean;
+    unarchive: boolean;
+    setSparkChannel: boolean;
+    /** Whether asking for the Admin view (`channelViewQuery`) would show the whole Channel. */
+    viewAsAdmin: boolean;
+  };
+};
+
+/** Someone in a Private channel, as "See Private channels" names them. */
+export type ChannelMemberName = Pick<ChannelMemberView, 'staffId' | 'name' | 'isDeactivated'>;
+
+/**
+ * A row in "See Private channels", for company Admins: any Private channel, Archived or not, with
+ * its members by name, Deactivated ones last. It says nothing of what's in the Channel.
+ */
+export type PrivateChannel = Pick<ChannelView, 'id' | 'name' | 'isArchived' | 'isMember'> & {
+  members: ChannelMemberName[];
 };
 
 /** A row in the sidebar's Channels section: a Channel the Staff member is a member of. */

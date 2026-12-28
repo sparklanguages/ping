@@ -58,7 +58,8 @@ export async function findChannel(
     isChannelAdmin: isChannelAdmin ?? false,
   };
   // Every answer carries the Channel bar's controls, decided by the permissions module.
-  return { ...access, can: channelActions(actor, access) };
+  // A route that opened it as the Admin view says so itself.
+  return { ...access, isAdminView: false, can: channelActions(actor, access) };
 }
 
 /** Whether any of the Channel's Threads is shared with the actor, for seeing a Private one. */
@@ -94,8 +95,9 @@ export function listMemberChannels({ tx, actor }: ActorTx): Promise<SidebarChann
  * Which Channels each of Browse channels' lists holds, for a query that left-joins the actor's
  * own channel_member row. Row-level security alone isn't enough: it returns the actor's Private
  * channels too, which would pass for other Public ones. The Archived list asks for membership
- * itself: today row-level security hides an Archived Private channel from everyone else, but
- * being able to see a Channel doesn't put it in a list (ADR 0015). With no list, every open
+ * itself: row-level security hides an Archived Private channel from everyone else, but
+ * being able to see a Channel doesn't put it in a list (ADR 0015). Every Private channel, for
+ * company Admins, is a route of its own. With no list, every open
  * Public channel, which is what Browse channels asks for. The other open lists are for tabs
  * opened before it did.
  */

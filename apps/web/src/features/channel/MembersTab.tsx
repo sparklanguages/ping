@@ -34,14 +34,15 @@ import { FormError } from '../../components/FormError';
 import { StaffAvatar } from '../../components/StaffAvatar';
 import { AddMembersDialog } from './AddMembersDialog';
 import { useChannelMembers, useRemoveChannelMember, useSetChannelAdmin } from './api';
+import { MakeMeChannelAdmin } from './MakeMeChannelAdmin';
 
 /**
  * The Members tab (screens.md › Channel view): members with Channel admins marked, and
  * Deactivated members greyed with their label. Controls show only when the server says
  * the Staff member may use them; the server still decides every change.
  */
-export function MembersTab({ channel }: { channel: ChannelView }) {
-  const members = useChannelMembers(channel.id);
+export function MembersTab({ channel, asAdmin }: { channel: ChannelView; asAdmin: boolean }) {
+  const members = useChannelMembers(channel.id, asAdmin);
   const [adding, setAdding] = useState(false);
 
   return (
@@ -63,8 +64,8 @@ export function MembersTab({ channel }: { channel: ChannelView }) {
                 Add members
               </Button>
             ) : null}
-            {members.data.can.setChannelAdmin && !channel.isChannelAdmin ? (
-              <MakeMeChannelAdmin channel={channel} actorStaffId={members.data.actorStaffId} />
+            {members.data.can.makeSelfChannelAdmin ? (
+              <MakeMeChannelAdmin channelId={channel.id} actorStaffId={members.data.actorStaffId} />
             ) : null}
           </div>
           <ul className="divide-y rounded-lg border bg-background">
@@ -265,34 +266,5 @@ function RemoveMemberDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/**
- * A company Admin's way in to a Public channel's settings and members: they make
- * themself Channel admin, which shows in the member list.
- */
-function MakeMeChannelAdmin({
-  channel,
-  actorStaffId,
-}: {
-  channel: ChannelView;
-  actorStaffId: string;
-}) {
-  const setChannelAdmin = useSetChannelAdmin(channel.id);
-  return (
-    <>
-      <Button
-        variant="outline"
-        disabled={setChannelAdmin.isPending}
-        onClick={() => setChannelAdmin.mutate({ staffId: actorStaffId, isChannelAdmin: true })}
-      >
-        <ShieldIcon aria-hidden="true" />
-        {setChannelAdmin.isPending ? 'Saving…' : 'Make me Channel admin'}
-      </Button>
-      {setChannelAdmin.isError ? (
-        <FormError className="basis-full">{setChannelAdmin.error.message}</FormError>
-      ) : null}
-    </>
   );
 }
