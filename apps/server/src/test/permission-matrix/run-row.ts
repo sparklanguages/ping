@@ -22,7 +22,7 @@ type ChannelFixtures = (
   kind: ChannelKind,
   ctx: Pick<RowContext, 'actor'>,
   resolvePolicy: MatrixRow['resolvePolicy'],
-) => Promise<{ id: string }>;
+) => Promise<{ id: string; name: string }>;
 
 /**
  * The standard Channel fixtures. Every Channel has a Channel admin: the actor, when they

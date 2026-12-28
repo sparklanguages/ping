@@ -76,6 +76,37 @@ export const updateChannelBody = z
   });
 export type UpdateChannelBody = z.input<typeof updateChannelBody>;
 
+/**
+ * DELETE /api/channels/:channelId: the Channel's name, typed to confirm. The server compares it
+ * with the name the Channel has now (`isChannelNameTyped`).
+ */
+export const deleteChannelBody = z.object({
+  name: z
+    .string({ error: 'Type the Channel’s name to confirm.' })
+    .trim()
+    .min(1, 'Type the Channel’s name to confirm.'),
+});
+export type DeleteChannelBody = z.input<typeof deleteChannelBody>;
+
+/**
+ * Whether someone typed the Channel's name as it shows on screen: capitals count, but not
+ * how many spaces separate two words, which a page shows as one, or how an accent is encoded.
+ * Nor do curly or straight quotes, the kind of dash, or an ellipsis for three dots: phones and
+ * Macs change those while someone types.
+ */
+export function isChannelNameTyped(typed: string, name: string): boolean {
+  const shown = (text: string) =>
+    text
+      .normalize('NFC')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201c\u201d]/g, '"')
+      .replace(/[-\u2010-\u2015]+/g, '-')
+      .replace(/\u2026/g, '...')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return shown(typed) === shown(name);
+}
+
 /** The lists that GET /api/channels/browse can answer. */
 const BROWSE_LISTS = ['spark', 'public', 'archived'] as const;
 export type BrowseList = (typeof BROWSE_LISTS)[number];
@@ -197,6 +228,7 @@ export type ChannelView = {
     setSparkChannel: boolean;
     /** Whether asking for the Admin view (`channelViewQuery`) would show the whole Channel. */
     viewAsAdmin: boolean;
+    delete: boolean;
   };
 };
 

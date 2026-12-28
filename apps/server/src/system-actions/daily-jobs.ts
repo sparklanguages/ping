@@ -6,7 +6,7 @@ import type { Heartbeat } from '../lib/monitoring/heartbeat';
 import type { Storage } from '../lib/storage/storage';
 import type { SystemActions } from './index';
 import { checkQuotas, type QuotaSources } from './quota-check';
-import { sweepAuditEvents, sweepFiles, sweepPendingUploads } from './sweepers';
+import { sweepAllFiles, sweepAuditEvents, sweepPendingUploads } from './sweepers';
 
 /** One job of the daily run. A job that throws is reported, and the others still run. */
 export type DailyJob = { name: string; run(): Promise<void> };
@@ -64,7 +64,7 @@ export function housekeepingJobs(deps: {
         'file-deletion-sweeper',
         async () => {
           // Counts only: a failure's message and the object keys stay in the queue table.
-          const { deleted, failed } = await sweepFiles({ systemActions, storage });
+          const { deleted, failed } = await sweepAllFiles({ systemActions, storage });
           return { line: `deleted ${deleted} files, ${failed} failed`, warn: failed > 0 };
         },
         heartbeats.fileSweep,

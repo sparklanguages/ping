@@ -14,6 +14,7 @@ import { Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
 import type { Database } from '../../db';
+import { lockThread } from '../../db/lock-thread';
 import { NotFoundError } from '../../lib/errors';
 import { publish } from '../../lib/sse/publish';
 import { validate } from '../../lib/validate';
@@ -45,6 +46,8 @@ export function reactionRoutes({ auth, database }: { auth: Auth; database: Datab
             const access = await findReactionChannel(ctx, channelId, threadId);
             if (!access) throw new NotFoundError();
             requireCanReact(ctx.actor, access, access);
+            // Before writing anything: deleting the Thread, or its Channel, locks it first too.
+            if (!(await lockThread(ctx.tx, threadId))) throw new NotFoundError();
             const target: ReactionTarget = { kind: 'thread', channelId, threadId };
             const added = await addReaction(ctx, target, emoji);
             // A new reaction Pings the author of what it's on.
@@ -90,6 +93,8 @@ export function reactionRoutes({ auth, database }: { auth: Auth; database: Datab
             const access = await findReactionChannel(ctx, channelId, threadId);
             if (!access) throw new NotFoundError();
             requireCanReact(ctx.actor, access, access);
+            // Before writing anything, as above.
+            if (!(await lockThread(ctx.tx, threadId))) throw new NotFoundError();
             if (!(await liveResponseExists(ctx, threadId, threadResponseId))) {
               throw new NotFoundError();
             }

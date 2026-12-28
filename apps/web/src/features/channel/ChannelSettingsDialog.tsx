@@ -2,13 +2,15 @@ import {
   CHANNEL_DESCRIPTION_MAX,
   CHANNEL_NAME_MAX,
   type ChannelView,
+  type DeleteChannelBody,
+  deleteChannelBody,
   type ResolvePolicy,
   type UpdateChannelBody,
   updateChannelBody,
 } from '@ping/shared';
 import { revalidateLogic } from '@tanstack/react-form';
-import { useNavigate } from '@tanstack/react-router';
-import { ArchiveIcon, ArchiveRestoreIcon, LockIcon } from 'lucide-react';
+import { useNavigate, useRouter } from '@tanstack/react-router';
+import { ArchiveIcon, ArchiveRestoreIcon, LockIcon, Trash2Icon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { showServerIssues, useAppForm } from '#/components/form';
 import { Button } from '#/components/ui/button';
@@ -23,14 +25,21 @@ import {
 } from '#/components/ui/dialog';
 import { FormError } from '../../components/FormError';
 import { ApiError } from '../../lib/api-client';
-import { useArchiveChannel, useLeaveChannel, useUnarchiveChannel, useUpdateChannel } from './api';
+import {
+  useArchiveChannel,
+  useDeleteChannel,
+  useLeaveChannel,
+  useUnarchiveChannel,
+  useUpdateChannel,
+} from './api';
 import { ChoiceCard } from './ChoiceCard';
+import { leaveDeletedChannel } from './leave-deleted-channel';
 import { SPARK_CHANNEL_CHOSEN_BY, SPARK_CHANNEL_HINT, SPARK_CHANNEL_LABEL } from './spark-channel';
 
 type Props = { channel: ChannelView; onClose(): void };
 
 /** Which dialog shows: the settings, or one of the confirmations that replace them. */
-type Step = 'settings' | 'make-private' | 'archive' | 'leave';
+type Step = 'settings' | 'make-private' | 'archive' | 'leave' | 'delete';
 
 /** The settings only a Channel admin changes in this form. */
 const CHANNEL_ADMIN_FIELDS = ['name', 'description', 'resolvePolicy'] as const;
@@ -55,8 +64,8 @@ const RESOLVE_CHOICES: Record<ResolvePolicy, { title: string; hint: string }> = 
  * a Spark channel. Its Channel admins change the first four and can turn a Public channel
  * Private, which offers no way back. Only a company Admin chooses the Spark setting, and one
  * who isn't Channel admin changes nothing else. Everyone else, and everyone in an Archived
- * channel, only reads them. Below sit Archive or Unarchive, for whoever may, and Leave, for
- * members.
+ * channel, only reads them. Below sit Archive or Unarchive, for whoever may, Leave, for
+ * members, and Delete, for company Admins.
  */
 export function ChannelSettingsDialog({ channel, onClose }: Props) {
   const [step, setStep] = useState<Step>('settings');
@@ -125,6 +134,9 @@ export function ChannelSettingsDialog({ channel, onClose }: Props) {
   }
   if (step === 'leave') {
     return <LeaveDialog channel={channel} onDone={onClose} onBack={back} />;
+  }
+  if (step === 'delete') {
+    return <DeleteDialog channel={channel} onBack={back} />;
   }
 
   const sparkField = (
@@ -311,9 +323,9 @@ function VisibilitySection({ channel, children }: { channel: ChannelView; childr
 }
 
 /**
- * Archive or Unarchive, for whoever the server allows, and Leave, for members. Archive and
- * Leave ask first; Unarchive happens at once, as it only reopens the Channel and Pings
- * nobody.
+ * Archive or Unarchive, for whoever the server allows, Leave, for members, and Delete, for
+ * company Admins. All but Unarchive ask first; Unarchive happens at once, as it only reopens
+ * the Channel and Pings nobody.
  */
 function ChannelActions({
   channel,
@@ -324,11 +336,11 @@ function ChannelActions({
   channel: ChannelView;
   unarchive: ReturnType<typeof useUnarchiveChannel>;
   onDone(): void;
-  onConfirm(step: 'archive' | 'leave'): void;
+  onConfirm(step: 'archive' | 'leave' | 'delete'): void;
 }) {
   const canArchive = !channel.isArchived && channel.can.archive;
   const canUnarchive = channel.isArchived && channel.can.unarchive;
-  if (!canArchive && !canUnarchive && !channel.isMember) return null;
+  if (!canArchive && !canUnarchive && !channel.isMember && !channel.can.delete) return null;
   return (
     <section className="grid gap-2 border-t pt-4" aria-label="Channel actions">
       <div className="flex flex-wrap gap-2">
@@ -351,6 +363,12 @@ function ChannelActions({
         {channel.isMember ? (
           <Button variant="outline" onClick={() => onConfirm('leave')}>
             Leave…
+          </Button>
+        ) : null}
+        {channel.can.delete ? (
+          <Button variant="destructive" onClick={() => onConfirm('delete')}>
+            <Trash2Icon aria-hidden="true" />
+            Delete…
           </Button>
         ) : null}
       </div>
@@ -482,6 +500,81 @@ function LeaveDialog({ channel, onDone, onBack }: ConfirmProps) {
             {leave.isPending ? 'Leaving…' : 'Leave'}
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Delete the Channel for good, after typing its name. The server compares the name, so one
+ * renamed meanwhile isn't deleted by its old name. Deleting leaves the Channel's screens, and
+ * this dialog with them.
+ */
+function DeleteDialog({ channel, onBack }: Omit<ConfirmProps, 'onDone'>) {
+  const router = useRouter();
+  const remove = useDeleteChannel(channel.id, {
+    onDeleted: (queryClient) => leaveDeletedChannel(router, queryClient, channel.id),
+  });
+  // A failure the field doesn't explain: the network, or a refusal.
+  const [formError, setFormError] = useState<string | null>(null);
+  const defaultValues: DeleteChannelBody = { name: '' };
+  const form = useAppForm({
+    formId: 'delete-channel',
+    defaultValues,
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: deleteChannelBody },
+    onSubmit: async ({ value, formApi }) => {
+      setFormError(null);
+      try {
+        await remove.mutateAsync(deleteChannelBody.parse(value));
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        if (!showServerIssues(formApi, error.issues)) setFormError(error.message);
+      }
+    },
+  });
+  return (
+    <Dialog
+      defaultOpen
+      onOpenChange={(open) => {
+        if (!open) onBack();
+      }}
+    >
+      <DialogContent>
+        <form.AppForm>
+          <form.Form className="grid gap-5">
+            <DialogHeader>
+              <DialogTitle>Delete {channel.name}?</DialogTitle>
+              <DialogDescription>
+                Every Thread, Thread Response and Attachment in it is deleted, for everyone. This
+                can’t be undone.
+                {channel.isArchived ? null : ' To keep them readable, archive the Channel instead.'}
+              </DialogDescription>
+            </DialogHeader>
+            <form.AppField name="name">
+              {(field) => (
+                <field.TextField
+                  label={
+                    <span>
+                      Type <strong className="[overflow-wrap:anywhere]">{channel.name}</strong> to
+                      confirm
+                    </span>
+                  }
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                />
+              )}
+            </form.AppField>
+            {formError ? <FormError>{formError}</FormError> : null}
+            <DialogFooter>
+              <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+              <form.SubmitButton variant="destructive" pending="Deleting…">
+                Delete Channel
+              </form.SubmitButton>
+            </DialogFooter>
+          </form.Form>
+        </form.AppForm>
       </DialogContent>
     </Dialog>
   );

@@ -37,6 +37,16 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
       // Non-members lose it everywhere at once: the sidebar, Browse, its feed, Pings, Saved,
       // Shared Threads.
       return [channelKeys.all, threadKeys.all, pingKeys.all, savedKeys.all, sharedThreadKeys.all];
+    case 'channel.deleted':
+      // Everything in it is gone, and so is its place in the viewer's Sections.
+      return [
+        channelKeys.all,
+        threadKeys.all,
+        sectionKeys.mine(),
+        pingKeys.all,
+        savedKeys.all,
+        sharedThreadKeys.all,
+      ];
     case 'thread.created':
       return [threadKeys.list(event.channelId)];
     case 'thread.changed':
@@ -95,9 +105,17 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
 /**
  * What an event drops from the cache where it isn't on show. After losing a Channel or a
  * Thread, a Shared Thread may still open the Channel, and invalidating alone would show the
- * Threads cached before it until the refetch arrives.
+ * Threads cached before it until the refetch arrives. A deleted Channel goes with its Threads.
  */
 export function liveRemovals(event: LiveEvent): QueryKey[] {
+  if (event.kind === 'channel.deleted') {
+    return [
+      channelKeys.detail(event.channelId),
+      threadKeys.list(event.channelId),
+      threadKeys.detailsIn(event.channelId),
+      threadKeys.responsesIn(event.channelId),
+    ];
+  }
   return event.kind === 'membership.changed' || event.kind === 'share.changed'
     ? [threadKeys.all]
     : [];

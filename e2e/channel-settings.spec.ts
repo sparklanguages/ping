@@ -1,19 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { SEED, signedInAs, signIn, useOwnClientIp } from './support';
+import { createChannel, openSettings, SEED, signedInAs, signIn, useOwnClientIp } from './support';
 
 useOwnClientIp();
-
-/**
- * Opens the Channel settings dialog from the bar's Settings button. It's icon-only on a
- * phone. Exact, because the Channel name's button is "<name>, Channel settings".
- */
-async function openSettings(page: Page): Promise<Locator> {
-  await page
-    .getByRole('region', { name: 'Channel' })
-    .getByRole('button', { name: 'Settings', exact: true })
-    .click();
-  return page.getByRole('dialog', { name: 'Channel settings' });
-}
 
 /** The Channel name in the bar: still the page's heading, and a button inside it. */
 function nameButton(page: Page, name: string): Locator {
@@ -101,10 +89,7 @@ test('a Channel admin edits the settings, and archives (leaving the sidebar), un
 }) => {
   const name = `Rota ${test.info().project.name} ${Date.now()}`;
   await signIn(page, 'pablo.serra@example.com');
-  await page.getByRole('button', { name: 'Create channel' }).click();
-  const create = page.getByRole('dialog', { name: 'Create a Channel' });
-  await create.getByLabel('Name').fill(name);
-  await create.getByRole('button', { name: 'Create channel' }).click();
+  await createChannel(page, name);
 
   const bar = page.getByRole('region', { name: 'Channel' });
   await expect(bar.getByRole('heading', { name })).toBeVisible();
@@ -254,10 +239,7 @@ test('settings left open while the Channel turns Private still save, without the
 }) => {
   const name = `Exams ${test.info().project.name} ${Date.now()}`;
   await signIn(page, 'marta.ruiz@example.com');
-  await page.getByRole('button', { name: 'Create channel' }).click();
-  const create = page.getByRole('dialog', { name: 'Create a Channel' });
-  await create.getByLabel('Name').fill(name);
-  await create.getByRole('button', { name: 'Create channel' }).click();
+  await createChannel(page, name);
   const dialog = await openSettings(page);
   await dialog.getByLabel('Description').fill('Dates and rooms.');
   await sparkBox(dialog).check();
@@ -283,10 +265,7 @@ test('a company Admin who loses the Channel admin role while editing is told the
 }) => {
   const name = `Rota ${test.info().project.name} ${Date.now()}`;
   await signIn(page, 'marta.ruiz@example.com');
-  await page.getByRole('button', { name: 'Create channel' }).click();
-  const create = page.getByRole('dialog', { name: 'Create a Channel' });
-  await create.getByLabel('Name').fill(name);
-  await create.getByRole('button', { name: 'Create channel' }).click();
+  await createChannel(page, name);
   const dialog = await openSettings(page);
   await dialog.getByLabel('Description').fill('Who covers when.');
 

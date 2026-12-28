@@ -109,7 +109,7 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 - A Public channel can be turned Private, which starts a [System thread](#system-threads). A Private channel can never be made Public. Its members wrote in it expecting privacy, and one Channel admin shouldn't be able to show their messages to all of Spark. A Channel that should have been Public is created again.
 - A Channel that turns Private stops being a Spark channel.
 - When a Channel turns Private, every Staff member who isn't a member loses access at once (see [Losing access](#losing-access)).
-- Channels are never deleted, by anyone. They can only be archived.
+- Archiving is the usual way to close a Channel. Only a company Admin can [delete one](#deleting-a-channel), and that can't be undone.
 
 ### Members and Channel admins
 
@@ -125,6 +125,7 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 ### What company Admins can do to a Channel
 
 - Archive and unarchive any Public channel and any Private channel they're a member of.
+- [Delete](#deleting-a-channel) any Public channel and any Private channel they're a member of, Archived or not. Nobody else can delete a Channel, its Channel admins included.
 - Make anyone, including themselves, a Channel admin of a Public channel, and only themselves in a Private one.
 - Make any Public channel a [Spark channel](#channels), or stop it being one, unless it's Archived.
 - Nothing else directly. To edit a Public channel's other settings or manage its members, an Admin makes themself Channel admin first, which shows in the member list.
@@ -135,7 +136,7 @@ Source: [How do the first Admins get in, and how do invite and reset emails arri
 An Admin can find and read every Private channel ([#131](https://github.com/sparklanguages/ping/issues/131), [ADR 0015](../adr/0015-access-to-private-channels-from-outside.md)). Staff members are told so when they're onboarded.
 
 - **Finding one:** **See Private channels** on [Browse channels](screens.md#browse-channels), which only Admins have, lists every Private channel with its members, 1:1 and Archived ones included. A Private channel an Admin isn't in appears nowhere else: not in search, the sidebar or the other lists.
-- **Reading it:** it opens straight away, from that list or from a link to the Channel, a Thread or an Attachment. The Admin sees everything the members see and can change nothing: no Threads, Thread Responses, reactions or Saves, and no editing, deleting or unsharing. They get no Pings and no live updates from it. A banner says so on the Channel and its Threads.
+- **Reading it:** it opens straight away, from that list or from a link to the Channel, a Thread or an Attachment. The Admin sees everything the members see and can change nothing: no Threads, Thread Responses, reactions or Saves, and no editing, deleting or unsharing. They get no Pings and no live updates from it, except that it was deleted. A banner says so on the Channel and its Threads.
 - **The record:** opening one is recorded in the [audit log](#audit-log), at most once per Admin and Channel in 24 hours. Loading the list isn't. Members aren't told.
 - **A Thread there that's shared with the Admin** opens as it does for anyone it's shared with: they can write, there's no banner and nothing is recorded. The Channel itself and its other Threads are read-only and recorded.
 - **Stepping in:** **Make me Channel admin**, in the banner or on the Members tab, makes the Admin a member and Channel admin. They can do this only for themself, and in an Archived Private channel too, so that one with nobody left can be unarchived. It starts no System thread and Pings nobody. It shows in the member list and is recorded.
@@ -151,9 +152,19 @@ Sources: [Who can do what in a Channel?](https://github.com/sparklanguages/ping/
 - Archiving and unarchiving Ping nobody, apart from their System threads. Open Pings stay until they're Acknowledged.
 - In an Archived channel:
   - **Blocked:** new Threads, Thread Responses and reactions; edits; deletes by authors; Resolve and reopen; changing settings; adding, removing or promoting members; joining.
-  - **Still allowed:** reading and search; Acknowledging (mark read); Save; leaving; company Admins deleting Threads and Thread Responses; removing Attachments, so personal data can always come down; unarchiving.
+  - **Still allowed:** reading and search; Acknowledging (mark read); Save; leaving; company Admins deleting Threads, Thread Responses and the Channel itself; removing Attachments, so personal data can always come down; unarchiving.
 
 Source: decided while writing this spec. Leaving the sidebar: [#136](https://github.com/sparklanguages/ping/issues/136). Listing them: [#222](https://github.com/sparklanguages/ping/issues/222).
+
+### Deleting a Channel
+
+- Only company Admins delete a Channel: any Public one, and any Private one they're a member of. Archived ones count too. [Viewing a Private channel](#admins-and-private-channels) isn't enough, nor is having one of its Threads shared with them: they make themself its Channel admin first.
+- **It removes everything,** for everyone: the Channel's Threads and Thread Responses, their reactions, Mentions and Attachments (the stored files too), every Ping and Saved entry for them, who they were shared with, its place in people's Sections and its members. The files go at the next daily clean-up, as with any other deletion.
+- **It can't be undone,** and Ping says so first. The Admin types the Channel's name to confirm: capitals and accents count, but extra spaces, curly or straight quotes and the kind of dash don't. If someone renames the Channel meanwhile, the old name no longer works.
+- **Anyone with the Channel or one of its Threads open** is taken to [Browse channels](screens.md#browse-channels) and told that it was deleted. It leaves everyone's sidebar, Pings and Saved at once. Nobody gets a Ping, and there's no System thread, as there's nowhere left to put one. An old link says "Channel not found".
+- **The record:** the [audit log](#audit-log) keeps who deleted which Channel, by name, and when, but none of its content. What it had already recorded about the Channel stays too, until it's a year old.
+
+Source: [#223](https://github.com/sparklanguages/ping/issues/223), which reversed "nobody can delete a Channel".
 
 ## Threads and Thread Responses
 
@@ -411,6 +422,6 @@ Source: [Choose Ping's stack and hosting](https://github.com/sparklanguages/ping
 
 ## Audit log
 
-Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, or that there had been too many wrong ones, and a success on a Trusted device says so), a wrong password when Ping [asks for it again](#your-password-again), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, an Admin turning a Channel's Spark setting on or off, sharing and unsharing a Private channel's Thread, an Admin [opening a Private channel](#admins-and-private-channels) they aren't in, and company Admins editing or deleting other people's content. No other reads are logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
+Security-relevant actions are recorded and kept for one year: sign-ins (successful and failed; a failure says whether the password or the One-time password was wrong, or that there had been too many wrong ones, and a success on a Trusted device says so), a wrong password when Ping [asks for it again](#your-password-again), invites, role and email changes, Deactivations and reactivations, Channel visibility and membership changes, an Admin turning a Channel's Spark setting on or off, an Admin [deleting a Channel](#deleting-a-channel) (with its name), sharing and unsharing a Private channel's Thread, an Admin [opening a Private channel](#admins-and-private-channels) they aren't in, and company Admins editing or deleting other people's content. No other reads are logged. Nobody reads the log through the app; Patrick reads it in the database when needed.
 
 Source: [How is Ping deployed, backed up and monitored?](https://github.com/sparklanguages/ping/issues/12#issuecomment-6862919205)

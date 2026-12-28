@@ -178,7 +178,8 @@ const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
 
 /**
  * A Channel. Created only through the create_channel system function, which inserts its
- * first Channel admin in the same statement (data-model.md › Channels). Never deleted.
+ * first Channel admin in the same statement (data-model.md › Channels), and deleted only
+ * through delete_channel, with everything in it (#223).
  */
 export const channel = pgTable(
   'channel',
@@ -695,6 +696,9 @@ export type AuditEventKind =
   | 'channel_admin_removed'
   // A Channel admin turned a Public channel Private. No target: channel_id is the Channel.
   | 'channel_made_private'
+  // A company Admin deleted a Channel, with everything in it. No target: channel_id is the
+  // Channel and channel_name what it was called. Written by delete_channel.
+  | 'channel_deleted'
   // A company Admin made a Public channel a Spark channel, or stopped it being one. No target:
   // channel_id is the Channel.
   | 'channel_made_spark'
@@ -738,6 +742,8 @@ export const auditEvent = pgTable(
     targetStaffId: uuid('target_staff_id'),
     // The Channel a membership change happened in. No foreign key, like target_staff_id.
     channelId: uuid('channel_id'),
+    // What a deleted Channel was called: its row is gone, so nothing else says. Null otherwise.
+    channelName: text('channel_name'),
     // The Thread that was shared or unshared. No foreign key: the record outlives the Thread.
     threadId: uuid('thread_id'),
     ipAddress: text('ip_address'),
@@ -752,6 +758,10 @@ export const auditEvent = pgTable(
     index('audit_event_private_opening_idx')
       .on(t.actorId, t.channelId, t.createdAt)
       .where(sql`${t.kind} = 'admin_opened_private_channel'`),
+    check(
+      'audit_event_channel_name_when_deleted',
+      sql`(${t.kind} = 'channel_deleted') = (${t.channelName} is not null)`,
+    ),
   ],
 );
 

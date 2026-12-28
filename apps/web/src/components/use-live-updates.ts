@@ -15,7 +15,15 @@ const LIVE_PATH = '/api/live';
 /** How long to wait before opening a new stream after the server refused or dropped one. */
 const RETRY_MS = 5000;
 
-export function useLiveUpdates(queryClient: QueryClient, checkSession: () => void): void {
+/**
+ * `onChannelDeleted` moves the tab off a deleted Channel before its queries refetch, so nobody
+ * sees it as "not found" first.
+ */
+export function useLiveUpdates(
+  queryClient: QueryClient,
+  checkSession: () => void,
+  onChannelDeleted: (channelId: string) => Promise<void>,
+): void {
   // eslint-disable-next-line no-restricted-syntax -- syncs with the server's event stream, outside React: opened on sign-in, closed on sign-out.
   useEffect(() => {
     let source: EventSource | undefined;
@@ -37,12 +45,18 @@ export function useLiveUpdates(queryClient: QueryClient, checkSession: () => voi
       current.addEventListener(LIVE_CHANGE, (message) => {
         const parsed = liveEvent.safeParse(JSON.parse((message as MessageEvent<string>).data));
         if (!parsed.success) return;
-        for (const queryKey of liveRemovals(parsed.data)) {
-          queryClient.removeQueries({ queryKey, type: 'inactive' });
-        }
-        for (const queryKey of liveInvalidations(parsed.data)) {
-          void queryClient.invalidateQueries({ queryKey });
-        }
+        const event = parsed.data;
+        const refetch = () => {
+          for (const queryKey of liveRemovals(event)) {
+            queryClient.removeQueries({ queryKey, type: 'inactive' });
+          }
+          for (const queryKey of liveInvalidations(event)) {
+            void queryClient.invalidateQueries({ queryKey });
+          }
+        };
+        if (event.kind === 'channel.deleted') {
+          void onChannelDeleted(event.channelId).finally(refetch);
+        } else refetch();
       });
       // Fell too far behind, or the server restarted: refetch everything on show.
       current.addEventListener(LIVE_RESYNC, () => void queryClient.invalidateQueries());
@@ -62,5 +76,5 @@ export function useLiveUpdates(queryClient: QueryClient, checkSession: () => voi
       clearTimeout(retry);
       source?.close();
     };
-  }, [queryClient, checkSession]);
+  }, [queryClient, checkSession, onChannelDeleted]);
 }

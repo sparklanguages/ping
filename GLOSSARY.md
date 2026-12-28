@@ -12,7 +12,7 @@ A person employed by Spark who can sign in. Includes owners, teachers, administr
 _Avoid_: Employee, account, personal
 
 **Admin**:
-A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, can make any Public channel a Spark channel or stop it being one, and can edit or delete any Thread or Thread Response in Public channels and in Private channels they are members of. Admins can find and read every Private channel, but in one they aren't in they can only read, which is recorded, until they make themself its Channel admin. Spark always has at least one active Admin.
+A Staff member who invites, Deactivates and sets the role of Staff members for all of Spark, can make any Public channel a Spark channel or stop it being one, can delete any Public channel and any Private channel they are a member of, and can edit or delete any Thread or Thread Response in Public channels and in Private channels they are members of. Admins can find and read every Private channel, but in one they aren't in they can only read, which is recorded, until they make themself its Channel admin. Spark always has at least one active Admin.
 _Avoid_: Coordinator, COORD, superuser
 
 **Member**:
@@ -59,8 +59,8 @@ What an Admin sees of a Private channel they aren't a member of: everything its 
 A Staff member who belongs to a Channel. Anyone can join a Public channel and add others to it. Only Channel admins add Staff members to a Private channel. Anyone can leave a Channel, except its last active Channel admin.
 
 **Archived channel**:
-A Channel that is closed to new activity but can still be found and read: a Public one by any Staff member, a Private one only by its Channel members and Admins. Browse channels lists them one step further away. Channels are archived, never deleted.
-_Avoid_: Deleted channel
+A Channel that is closed to new activity but can still be found and read: a Public one by any Staff member, a Private one only by its Channel members and Admins. Browse channels lists them one step further away. Archiving can be undone. Deleting a Channel, which only Admins can do, removes it and everything in it for good.
+_Avoid_: Deleted channel (for an Archived one)
 
 **Channel admin**:
 A member of a Channel who may change its name, description, visibility, settings and members, but not whether it's a Spark channel, which only Admins choose. A Channel always has at least one active Channel admin. Channel admins do not edit or delete other people's Threads or Thread Responses, but they can remove any Attachment in their Channel.

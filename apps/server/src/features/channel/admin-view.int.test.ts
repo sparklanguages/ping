@@ -102,7 +102,13 @@ describe('the Admin view', () => {
           isMember: false,
           isChannelAdmin: false,
           isArchived: archived,
-          can: { archive: false, unarchive: false, setSparkChannel: false, viewAsAdmin: true },
+          can: {
+            archive: false,
+            unarchive: false,
+            setSparkChannel: false,
+            viewAsAdmin: true,
+            delete: false,
+          },
         });
         const members = await read<ChannelMembers>(`${url}/members`);
         expect(members.members.map((m) => m.staffId)).toEqual([owner.id]);

@@ -28,6 +28,10 @@ ADR 0004 makes row-level security a backstop for reads: the visibility rule, app
 - **A company Admin's Channel admin power runs through `admin_set_channel_admin`**, a system function, as planned above. It appoints anyone, themself included, as Channel admin of a Public channel that isn't Archived (inserting the row at the transaction's time when they aren't a member) or removes the role. Any `ping_app` connection can call it, so it guards itself: an active Admin in `app.staff_id`, an active target when appointing, and never removing the last active Channel admin. A Channel admin, Admin or not, changes a member's row through the ordinary UPDATE policy.
 - **Removing a member and removing the Channel admin role take the membership lock** before reading who is Channel admin, as leaving does, so two Channel admins removing or demoting each other at once can't both succeed.
 
+## Amendment: Admins delete a Channel (#223)
+
+"Channels are never deleted" no longer holds. A company Admin deletes a Public channel, or a Private one they're a member of, through the `delete_channel` system function. `ping_app` still has no DELETE grant on `channel`, so there's no other way, and `channel` gains no policy.
+
 ## Considered options
 
 - **The plain visibility rule on `channel_member`, with write rules only in the server:** rejected, for the raw-SQL escalation above.

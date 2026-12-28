@@ -18,6 +18,10 @@ export const liveEvent = z.discriminatedUnion('kind', [
   // A Public channel turned Private. Everyone hears it, since everyone could read it a
   // moment ago: non-members drop it wherever it shows, and members see its System thread.
   z.object({ kind: z.literal('channel.made_private'), channelId: id }),
+  // A company Admin deleted a Channel, with everything in it. Nobody can look it up any more,
+  // so the event says who hears it: everyone for a Public channel, with no `staffId`. For a
+  // Private one, whose ID outsiders never learn, one event goes to each person who could open it.
+  z.object({ kind: z.literal('channel.deleted'), channelId: id, staffId: id.optional() }),
   z.object({ kind: z.literal('thread.created'), channelId: id, threadId: id }),
   // A Thread was edited, or someone reacted to it or took a reaction back.
   z.object({ kind: z.literal('thread.changed'), channelId: id, threadId: id }),

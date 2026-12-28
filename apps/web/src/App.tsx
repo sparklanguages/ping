@@ -7,6 +7,7 @@ import { Sidebar, SidebarInset } from './components/ui/sidebar';
 import { Skeleton } from './components/ui/skeleton';
 import { Toaster } from './components/ui/toast';
 import { useLiveUpdates } from './components/use-live-updates';
+import { leaveDeletedChannel } from './features/channel/leave-deleted-channel';
 import {
   FORGOT_PASSWORD_PATH,
   ForgotPasswordPage,
@@ -124,10 +125,13 @@ export function App() {
  * from any call refetches the session, which then finds none, so App falls back to sign-in.
  */
 function SignedIn({ onUnauthenticated }: { onUnauthenticated(): void }) {
-  // Both keep the first callback, so a re-render never reopens the stream.
+  // All three keep the first callback, so a re-render never reopens the stream.
   const [queryClient] = useState(() => createQueryClient(onUnauthenticated));
   const [onStreamRefused] = useState(() => onUnauthenticated);
-  useLiveUpdates(queryClient, onStreamRefused);
+  const [onChannelDeleted] = useState(
+    () => (channelId: string) => leaveDeletedChannel(router, queryClient, channelId),
+  );
+  useLiveUpdates(queryClient, onStreamRefused, onChannelDeleted);
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

@@ -133,3 +133,7 @@ Building #131 settled what this ADR left open.
 - **The server tries without the Admin view first.** A read runs as the Staff member's own, and only if that finds nothing does it call `open_private_channel` and try again. A Thread that doesn't exist rolls the record back, because nothing was read. The Channel page of an Admin with a share asks for the Admin view by name (`?view=admin`).
 - **An Attachment's link names no Channel,** so `open_private_channel_of_attachment` finds it. It answers false alike for a file that doesn't exist, one that was removed, and anyone who isn't an Admin.
 - **`pending_file_deletion_insert` did need narrowing.** Its case for "a Thread you started" named no Channel. An Admin who had started a Thread, left that Private channel and then opened it could have queued its files. The policy now names the Channels in both cases.
+
+## Amendment (2026-12-28): Admins hear that a Channel was deleted (#223)
+
+An Admin viewing a Private channel still gets no live updates from it, with one exception: when it's deleted, every company Admin is told, so an open Admin view is left cleanly. The event goes to each person who could open the Channel, by name, because nobody can look it up once it's gone. It carries the Channel's ID and nothing else. People with a Shared Thread there are told too, unless the Channel was Archived, as they couldn't open it then.

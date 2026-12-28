@@ -8,7 +8,7 @@ import type { Heartbeat } from '../lib/monitoring/heartbeat';
 import type { Storage } from '../lib/storage/storage';
 import { housekeepingJobs } from './daily-jobs';
 import { createSystemActions, type SystemActions } from './index';
-import { sweepAuditEvents, sweepFiles, sweepPendingUploads } from './sweepers';
+import { sweepAllFiles, sweepAuditEvents, sweepFiles, sweepPendingUploads } from './sweepers';
 
 let systemActions: SystemActions;
 beforeAll(() => {
@@ -169,6 +169,51 @@ describe('housekeepingJobs', () => {
       ),
     ]);
     expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it('deletes every queued file in one run, however many a deleted Channel left', async () => {
+    const keys = Array.from({ length: 120 }, () => randomUUID());
+    await asOwner((query) =>
+      query('insert into pending_file_deletion (object_key) select unnest($1::uuid[])', [keys]),
+    );
+    const { storage: files, deleted } = fakeStorage();
+    const none = recordingHeartbeat();
+    const jobs = housekeepingJobs({
+      systemActions,
+      storage: { ...files, totalBytes: async () => 1000 },
+      heartbeats: { pendingUploadSweep: none, fileSweep: none, auditRetentionSweep: none },
+      log: { info: () => {}, warn: () => {} },
+    });
+    await jobs.find((job) => job.name === 'file-deletion-sweeper')?.run();
+    expect(deleted).toEqual(expect.arrayContaining(keys));
+  });
+
+  it('tries a file that fails once a run, while the rest of a long queue goes', async () => {
+    const [bad = '', ...good] = Array.from({ length: 120 }, () => randomUUID());
+    await queue(bad);
+    await asOwner((query) =>
+      query('insert into pending_file_deletion (object_key) select unnest($1::uuid[])', [good]),
+    );
+    const { storage, deleted } = fakeStorage(new Set([bad]));
+    expect((await sweepAllFiles({ systemActions, storage })).failed).toBe(1);
+    expect(deleted).toEqual(expect.arrayContaining(good));
+    expect(await queueRow(bad)).toMatchObject({ attempts: 1 });
+    await sweepAllFiles({ systemActions, storage: fakeStorage().storage });
+  });
+
+  it('stops at the first batch that fails whole, as the store is down', async () => {
+    // Other tests' files first, so that the whole batch is this one's.
+    await sweepAllFiles({ systemActions, storage: fakeStorage().storage });
+    const keys = Array.from({ length: 120 }, () => randomUUID());
+    await asOwner((query) =>
+      query('insert into pending_file_deletion (object_key) select unnest($1::uuid[])', [keys]),
+    );
+    const result = await sweepAllFiles({
+      systemActions,
+      storage: fakeStorage(new Set(keys)).storage,
+    });
+    expect(result).toEqual({ deleted: 0, failed: 50 });
+    await sweepAllFiles({ systemActions, storage: fakeStorage().storage });
   });
 
   it('warns when a file can’t be deleted, with counts and never the key or the error', async () => {

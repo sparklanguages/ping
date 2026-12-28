@@ -149,13 +149,10 @@ export function threadRoutes({ auth, database }: { auth: Auth; database: Databas
           const { channelId } = c.req.valid('param');
           const input = c.req.valid('json');
           const started = await withActorTx(c, async (ctx) => {
-            let found = await findThreadChannel(ctx, channelId);
-            if (found && (!found.isMember || input.mentionChoices.add.length > 0)) {
-              // Read again under the lock, so the Thread isn't shared with anyone while the
-              // Channel turns Private.
-              await lockChannelMembership(ctx.tx, channelId);
-              found = await findThreadChannel(ctx, channelId);
-            }
+            // The lock first, so the Thread isn't shared with anyone while the Channel turns
+            // Private, and isn't started in one that's being deleted.
+            await lockChannelMembership(ctx.tx, channelId);
+            const found = await findThreadChannel(ctx, channelId);
             if (!found) throw new NotFoundError();
             requireCanStartThread(ctx.actor, found);
             const mentions = await planThreadMentions(ctx, channelId, undefined, input.body);

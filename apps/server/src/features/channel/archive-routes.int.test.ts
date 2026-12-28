@@ -280,6 +280,7 @@ describe('PUT and DELETE /api/channels/:channelId/archived', () => {
       unarchive: true,
       setSparkChannel: false,
       viewAsAdmin: false,
+      delete: true,
     });
   });
 

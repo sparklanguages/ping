@@ -429,6 +429,26 @@ export function canUnarchiveChannel(actor: Actor, channel: MembershipAccess): De
   return canSetArchived(actor, channel);
 }
 
+// Deleting a Channel (product.md › Deleting a Channel). From #223.
+
+/**
+ * Only company Admins delete a Channel, Archived or not: a Public one, or a Private one they're
+ * a member of. Being its Channel admin isn't enough. A Private channel an Admin only views
+ * stays hidden here, as for every other change: they make themself its Channel admin first.
+ */
+export function canDeleteChannel(actor: Actor, channel: ChannelAccess): Decision {
+  const read = canReadChannel(actor, channel);
+  if (!read.allow) return read;
+  if (actor.role !== 'admin') {
+    return deny({ kind: 'refused', message: 'Only Admins can delete a Channel.' });
+  }
+  return allow();
+}
+
+export function requireCanDeleteChannel(actor: Actor, channel: ChannelAccess): void {
+  requireAllowed(canDeleteChannel(actor, channel));
+}
+
 /**
  * Which Channel controls the actor gets, so the SPA hides the ones the server would
  * refuse. The server still decides each request.
@@ -440,6 +460,7 @@ export function channelActions(actor: Actor, channel: MembershipAccess): Channel
     // The answer is the same for on and off.
     setSparkChannel: canChangeChannelSettings(actor, channel, { isSparkChannel: true }).allow,
     viewAsAdmin: canViewPrivateChannel(actor, channel).allow,
+    delete: canDeleteChannel(actor, channel).allow,
   };
 }
 
