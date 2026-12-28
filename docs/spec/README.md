@@ -15,6 +15,7 @@ Use the terms in [`GLOSSARY.md`](../../GLOSSARY.md) everywhere: in code, issues,
 | [platform.md](platform.md) | Stack, domains, email, environments, deploys, secrets, backups, monitoring, baseline security, cost and GDPR. |
 | [testing.md](testing.md) | Testing strategy, the rules every build slice follows, and what the foundation slices owe. |
 | [go-live.md](go-live.md) | The checklist that must be complete before real Spark data goes in. |
+| [connected-apps.md](connected-apps.md) | Not part of the MVP, and not built yet: letting a Staff member's own AI app read Ping, with its own checklist before it reads real Threads. |
 
 ## Governing principles
 
@@ -22,7 +23,7 @@ Every decision was weighed against these three, and new ones should be too:
 
 1. **Minimal cost.** Ping is a side project. Aim for close to €0 a month, with a hard cap of €50.
 2. **Portability first.** Use plain, open pieces that are easy to move away from if pricing or problems change.
-3. **Security.** Threads carry employee and child personal data. Data stays in the EU, and permissions are enforced on the server and in the database, never in the front end.
+3. **Security.** Threads carry employee and child personal data. Data stays in the EU, and permissions are enforced on the server and in the database, never in the front end. One exception is planned: once Doug approves it in writing, a [Connected app](connected-apps.md#before-real-threads) may take what its Staff member can read to an AI vendor outside the EU.
 
 ## Standing constraints
 
@@ -59,6 +60,8 @@ Every decision was weighed against these three, and new ones should be too:
 - [ADR 0002](../adr/0002-two-layer-permissions.md): permissions enforced in the server, then by row-level security.
 - [ADR 0003](../adr/0003-rich-text-stored-as-prosemirror-json.md): rich text stored as ProseMirror JSON.
 - [ADR 0004](../adr/0004-rls-roles-and-staff-member-table.md): RLS roles, per-transaction identity and the `staff_member` table.
+- [ADR 0016](../adr/0016-posthog-for-feature-flags-and-the-usage-record.md): PostHog for feature flags and the Connected apps usage record.
+- [ADR 0017](../adr/0017-ping-signs-ai-apps-in-with-better-auth.md): Ping signs AI apps in itself, with Better Auth.
 
 ## Decisions settled while writing the spec
 

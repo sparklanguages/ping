@@ -130,3 +130,13 @@ _Avoid_: Dismiss, seen
 **Saved**:
 A Staff member's personal list of Threads and Thread Responses to come back to: to read later when they have time, to respond to, to act on, or to keep information at hand. Saving either Acknowledges the Thread's Ping. Each leaves the list when that Staff member removes it or can no longer read it, or when it's deleted. Saving never causes a Ping.
 _Avoid_: To Do, bookmark, task, pending
+
+## Connected apps
+
+**AI app**:
+Claude, Gemini or ChatGPT, used by a Staff member with their own account. Claude means every Claude app, Claude Code included.
+_Avoid_: Assistant, bot, chatbot, agent, LLM
+
+**Connected app**:
+An AI app that a Staff member has linked to Ping, so that it can read what they can read. It changes nothing in Ping, and it doesn't get the Admin view. A Staff member has at most one for each AI app. (Planned, not built yet.)
+_Avoid_: Integration, connector, plugin
