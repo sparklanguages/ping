@@ -133,7 +133,8 @@ CREATE FUNCTION public.list_private_channels()
 REVOKE ALL ON FUNCTION public.list_private_channels() FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.list_private_channels() TO ping_app;--> statement-breakpoint
 
--- What an open Channel shows: read only, and nothing personal (ping, saved_thread). The catalog
+-- What an open Channel shows: read only, and nothing personal (ping, saved_thread,
+-- saved_thread_response). The catalog
 -- guard fails if a policy that calls the helper is anything but SELECT, for ping_app alone.
 CREATE POLICY channel_admin_view ON "channel" FOR SELECT TO ping_app
   USING (id = ANY (ARRAY(SELECT public.current_staff_opened_channel_ids())));--> statement-breakpoint

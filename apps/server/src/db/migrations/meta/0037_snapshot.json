@@ -1,5 +1,5 @@
 {
-  "id": "e7e48eaf-860a-4f3e-9389-e22ecf31c9cf",
+  "id": "37c3321c-a84e-4b2d-8c7c-1b2c71ceb929",
   "prevId": "0e00727a-6672-45ef-8cfe-22f116cf8ddf",
   "version": "7",
   "dialect": "postgresql",
@@ -399,34 +399,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "audit_event_private_opening_idx": {
-          "name": "audit_event_private_opening_idx",
-          "columns": [
-            {
-              "expression": "actor_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "channel_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"audit_event\".\"kind\" = 'admin_opened_private_channel'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1239,6 +1211,90 @@
         "saved_thread_staff_id_thread_id_pk": {
           "name": "saved_thread_staff_id_thread_id_pk",
           "columns": ["staff_id", "thread_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.saved_thread_response": {
+      "name": "saved_thread_response",
+      "schema": "",
+      "columns": {
+        "staff_id": {
+          "name": "staff_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "thread_response_id": {
+          "name": "thread_response_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel_id": {
+          "name": "channel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "saved_thread_response_staff_id_saved_at_idx": {
+          "name": "saved_thread_response_staff_id_saved_at_idx",
+          "columns": [
+            {
+              "expression": "staff_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "saved_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "saved_thread_response_staff_id_staff_member_id_fk": {
+          "name": "saved_thread_response_staff_id_staff_member_id_fk",
+          "tableFrom": "saved_thread_response",
+          "tableTo": "staff_member",
+          "columnsFrom": ["staff_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "saved_thread_response_thread_response_fk": {
+          "name": "saved_thread_response_thread_response_fk",
+          "tableFrom": "saved_thread_response",
+          "tableTo": "thread_response",
+          "columnsFrom": ["thread_response_id", "channel_id"],
+          "columnsTo": ["id", "channel_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "saved_thread_response_staff_id_thread_response_id_pk": {
+          "name": "saved_thread_response_staff_id_thread_response_id_pk",
+          "columns": ["staff_id", "thread_response_id"]
         }
       },
       "uniqueConstraints": {},

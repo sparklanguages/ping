@@ -72,6 +72,15 @@ const PREVIEW_LENGTH = 240;
 /** The start of the description, as plain text. */
 export const threadPreviewSql = sql<string>`left(regexp_replace(${thread.bodyText}, '\\s+', ' ', 'g'), ${PREVIEW_LENGTH})`;
 
+/** How much of a Saved Thread Response its row previews: its text is all the row has. */
+const RESPONSE_PREVIEW_LENGTH = 400;
+
+const responseTextSql = sql`regexp_replace(${threadResponse.bodyText}, '\\s+', ' ', 'g')`;
+
+/** The start of a Thread Response, as plain text, ending in "…" when there's more. */
+export const threadResponsePreviewSql = sql<string>`left(${responseTextSql}, ${RESPONSE_PREVIEW_LENGTH})
+  || case when length(${responseTextSql}) > ${RESPONSE_PREVIEW_LENGTH} then '…' else '' end`;
+
 export type ThreadRowColumns = {
   id: string;
   channelId: string;

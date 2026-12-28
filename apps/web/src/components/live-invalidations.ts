@@ -13,7 +13,7 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
     case 'channel.created':
       return [channelKeys.mine(), channelKeys.browse()];
     case 'channel.changed':
-      // Includes losing access, which drops the Channel's Pings and Saved Threads. Joining,
+      // Includes losing access, which drops the Channel's Pings and Saved items. Joining,
       // leaving and archiving change what the viewer may do on its Threads (react, respond,
       // edit), and which of them count as Shared Threads.
       return [
@@ -31,7 +31,7 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
       ];
     case 'membership.changed':
       // Left or removed: the Channel may now be hidden, wherever it shows. Leaving a Private
-      // channel drops their Saved Threads in it.
+      // channel drops what they Saved in it.
       return [channelKeys.all, threadKeys.all, pingKeys.all, savedKeys.all, sharedThreadKeys.all];
     case 'channel.made_private':
       // Non-members lose it everywhere at once: the sidebar, Browse, its feed, Pings, Saved,
@@ -65,6 +65,8 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
         threadKeys.detail(event.channelId, event.threadId),
         threadKeys.list(event.channelId),
         sharedThreadKeys.list(),
+        // Saved shows a Thread Response's text, and a deleted one leaves it.
+        ...(event.kind === 'thread_response.changed' ? [savedKeys.all] : []),
       ];
     case 'ping.changed':
       return [
@@ -76,7 +78,8 @@ export function liveInvalidations(event: LiveEvent): QueryKey[] {
     case 'section.changed':
       return [sectionKeys.mine()];
     case 'attention.changed':
-      // Saving Acknowledges a Ping, and Saved shows on Thread rows and the Thread.
+      // Saving Acknowledges a Ping, and Saved shows on Thread rows, the Thread and its Thread
+      // Responses.
       return [savedKeys.all, pingKeys.all, threadKeys.all, sharedThreadKeys.list()];
     case 'share.changed':
       // A Thread shared with them, or no longer: what they may do in it changes wherever it

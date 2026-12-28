@@ -31,7 +31,7 @@ import {
   requireCanEditThreadResponse,
   requireCanSendThreadResponse,
 } from '../../permissions/thread-response';
-import { fanOutPings, withAdminView } from '../../system-actions';
+import { dropDeletedThreadResponseSaves, fanOutPings, withAdminView } from '../../system-actions';
 import {
   acknowledgePing,
   attachToResponse,
@@ -195,6 +195,8 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
         async (c) => {
           const { channelId, threadId, threadResponseId } = c.req.valid('param');
           await withActorTx(c, async (ctx) => {
+            // Locked first, so nobody Saves it while it's being deleted and keeps the row.
+            await lockThread(ctx.tx, threadId);
             const access = await findResponseChannel(ctx, channelId, threadId);
             if (!access) throw new NotFoundError();
             requireCanReadThread(ctx.actor, access, access);
@@ -202,6 +204,7 @@ export function threadResponseRoutes({ auth, database }: { auth: Auth; database:
             if (!response) throw new NotFoundError();
             requireCanDeleteThreadResponse(ctx.actor, access, { ...access, ...response });
             await deleteThreadResponse(ctx, threadResponseId);
+            await dropDeletedThreadResponseSaves(ctx.tx, threadResponseId);
             await auditAdminChange(ctx, 'admin_deleted_thread_response', {
               channelId,
               authorId: response.authorId,

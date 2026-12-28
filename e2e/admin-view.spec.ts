@@ -27,6 +27,7 @@ test('an Admin finds a Private channel, reads it, and makes themself its Channel
   const title = `Salaries ${run}`;
   const laura = await signedInAs(browser, 'laura.gomez@example.com');
   const { channelUrl, threadUrl } = await privateChannelWithThread(laura, name, title);
+  await sendThreadResponse(laura, laura.getByRole('region', { name: title }), 'Signed by both.');
 
   // Only Admins have the link, and the Channel is on no other list.
   await signIn(page, 'marta.ruiz@example.com');
@@ -58,6 +59,7 @@ test('an Admin finds a Private channel, reads it, and makes themself its Channel
   await expect(panel).toBeVisible();
   // On a phone the Channel stays behind the Thread, so the last banner is the one on screen.
   await expect(banner.last()).toBeVisible();
+  await expect(panel.getByText('Signed by both.')).toBeVisible();
   await expect(panel.getByRole('textbox')).toHaveCount(0);
   await expect(panel.getByRole('button', { name: /^(React|Save|Resolve|Share)/ })).toHaveCount(0);
 

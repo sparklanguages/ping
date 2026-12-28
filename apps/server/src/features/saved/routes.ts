@@ -5,7 +5,9 @@
 // - savedRoutes, mounted at /api/saved: the Saved view and its count.
 // - saveRoutes, mounted at /api/channels/:channelId/threads/:threadId/saved: Save a Thread
 //   (which Acknowledges its Ping), or remove it from Saved.
-import { listSavedQuery, threadParams } from '@ping/shared';
+// - saveThreadResponseRoutes, mounted at …/responses/:threadResponseId/saved: the same for one
+//   Thread Response, Acknowledging its Thread's Ping.
+import { listSavedQuery, threadParams, threadResponseParams } from '@ping/shared';
 import { Hono } from 'hono';
 import type { Auth } from '../../auth';
 import { createWithActorTx, signedIn } from '../../auth/actor';
@@ -21,9 +23,12 @@ import {
 } from '../../permissions/attention';
 import {
   findSavedChannel,
+  isLiveResponse,
   listSaved,
   removeSavedThread,
+  removeSavedThreadResponse,
   saveThread,
+  saveThreadResponse,
   summariseSaved,
 } from './queries';
 
@@ -87,6 +92,48 @@ export function saveRoutes({ auth, database }: Options) {
           if (!access) throw new NotFoundError();
           requireCanRemoveSavedThread(ctx.actor, access);
           await removeSavedThread(ctx, threadId);
+          return ctx.actor.staffId;
+        });
+        publish({ kind: 'attention.changed', staffId });
+        return c.body(null, 204);
+      })
+  );
+}
+
+/** Save a Thread Response, or remove it from Saved. A deleted one is gone, so it answers 404. */
+export function saveThreadResponseRoutes({ auth, database }: Options) {
+  const withActorTx = createWithActorTx(database);
+
+  return (
+    new Hono()
+      // Save: anyone who can read its Thread. The Thread's lock comes first, as when Saving a
+      // Thread, so it isn't Saved while it's being deleted either.
+      .put('/', signedIn(auth), validate('param', threadResponseParams), async (c) => {
+        const where = c.req.valid('param');
+        const staffId = await withActorTx(c, async (ctx) => {
+          await lockThread(ctx.tx, where.threadId);
+          const access = await findSavedChannel(ctx, where.channelId, where.threadId);
+          if (!access) throw new NotFoundError();
+          requireCanSaveThread(ctx.actor, access);
+          if (!(await isLiveResponse(ctx, where.threadId, where.threadResponseId))) {
+            throw new NotFoundError();
+          }
+          await saveThreadResponse(ctx, where);
+          return ctx.actor.staffId;
+        });
+        publish({ kind: 'attention.changed', staffId });
+        return c.body(null, 204);
+      })
+
+      // Remove from Saved: leaves any Ping alone. Removing one not Saved changes nothing.
+      .delete('/', signedIn(auth), validate('param', threadResponseParams), async (c) => {
+        const { channelId, threadId, threadResponseId } = c.req.valid('param');
+        const staffId = await withActorTx(c, async (ctx) => {
+          const access = await findSavedChannel(ctx, channelId, threadId);
+          if (!access) throw new NotFoundError();
+          requireCanRemoveSavedThread(ctx.actor, access);
+          if (!(await isLiveResponse(ctx, threadId, threadResponseId))) throw new NotFoundError();
+          await removeSavedThreadResponse(ctx, threadResponseId);
           return ctx.actor.staffId;
         });
         publish({ kind: 'attention.changed', staffId });

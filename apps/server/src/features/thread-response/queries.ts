@@ -45,6 +45,7 @@ const {
   channelMember,
   mention,
   reaction,
+  savedThreadResponse,
   staffMember,
   thread,
   threadResponse,
@@ -248,6 +249,10 @@ export async function listThreadResponses(
       mentionNames: mentionNamesSql(mention.threadResponseId, threadResponse.id),
       attachments: postedAttachmentsSql(attachment.threadResponseId, threadResponse.id),
       removedAttachments: removedAttachmentsSql(attachment.threadResponseId, threadResponse.id),
+      isSaved: sql<boolean>`exists (
+        select 1 from ${savedThreadResponse}
+         where ${savedThreadResponse.threadResponseId} = ${threadResponse.id}
+           and ${savedThreadResponse.staffId} = ${actor.staffId}::uuid)`,
     })
     .from(threadResponse)
     .innerJoin(staffMember, eq(staffMember.id, threadResponse.authorId))
@@ -277,6 +282,7 @@ export async function listThreadResponses(
       // A deleted Thread Response's Attachments go with its content.
       attachments: isDeleted ? [] : withRemoveActions(actor, access, row.attachments),
       removedAttachments: isDeleted ? [] : row.removedAttachments,
+      isSaved: !isDeleted && row.isSaved,
       canReact: !isDeleted && canReact(actor, access, access).allow,
       canEdit: !isDeleted && canEditThreadResponse(actor, access, response).allow,
       canDelete: !isDeleted && canDeleteThreadResponse(actor, access, response).allow,

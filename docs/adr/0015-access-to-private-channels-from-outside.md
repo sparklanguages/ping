@@ -37,7 +37,7 @@ Someone who is both an Admin and has the Thread shared with them uses the share 
 | `channel`, `channel_member` | Read, by Channel ID |
 | `thread` | Read and update, by Thread ID. Delete only as its author. Never insert |
 | `thread_response`, `reaction`, `mention`, `attachment` | Read, and the same writes as in a Public channel's Shared Thread. A row that names only a Thread Response finds its Thread through `thread_response` |
-| `ping`, `saved_thread` | Their own rows for that Thread |
+| `ping`, `saved_thread`, `saved_thread_response` | Their own rows for that Thread |
 | `thread_share` | Read every row of that Thread. Remove their own, those they added, and any on a Thread they started |
 
 - **Adding someone:** `thread_share`'s insert policy gains a Private channel branch, for a member or someone with a live share in that Thread. It has no branch for adding yourself, and none for a company Admin who isn't a member.
@@ -47,7 +47,7 @@ Someone who is both an Admin and has the Thread shared with them uses the share 
 
 - **`open_private_channel`** is a new system function. For an active Admin who isn't a member, it records the opening in `audit_event` and sets `app.opened_channel_id` for that transaction only.
 - **The helper returns that Channel's ID** only if the acting Staff member is an active Admin and has a record of opening that Channel in the last 24 hours. So a stray `set_config` opens nothing for a Member, and nothing unrecorded for an Admin.
-- **The policies are `FOR SELECT` only,** on `channel`, `channel_member`, `thread`, `thread_response`, `reaction`, `mention`, `thread_share` and attached `attachment` rows. `ping` and `saved_thread` get none.
+- **The policies are `FOR SELECT` only,** on `channel`, `channel_member`, `thread`, `thread_response`, `reaction`, `mention`, `thread_share` and attached `attachment` rows. `ping`, `saved_thread` and `saved_thread_response` get none.
 - **`pending_file_deletion_insert` must stay narrower than reading.** It accepts only a file the Staff member removed, or one on a Thread they may delete, and for a company Admin's Threads it names the Channels they can read as a member or because they're Public. A read-only exception on `attachment` must not widen it.
 - **The "See Private channels" list is its own system function,** returning each Private channel's name and members to an active Admin. It opens nothing, so the policies never need an "all Private channels" case.
 - **`admin_set_channel_admin`** is extended to Private channels, for the acting Admin only, and works while the Channel is Archived ([amendment](#amendment-2026-12-27-the-admin-view)).

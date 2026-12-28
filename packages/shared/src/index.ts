@@ -121,7 +121,16 @@ export {
   renderBodyMarkdown,
   richTextDoc,
 } from './rich-text';
-export { listSavedQuery, type SavedPage, type SavedSummary } from './saved';
+export {
+  listSavedQuery,
+  type SavedCursor,
+  type SavedItem,
+  type SavedPage,
+  type SavedSummary,
+  type SavedThreadResponseRow,
+  type SavedThreadRow,
+  savedItems,
+} from './saved';
 export {
   type ChannelSearchResult,
   type ChannelSearchResults,

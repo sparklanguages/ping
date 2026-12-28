@@ -44,6 +44,8 @@ export type ThreadResponseView = {
   /** Empty once deleted: a Thread Response's reactions go with its content. */
   reactions: ReactionSummary[];
   canReact: boolean;
+  /** Whether it's on the viewer's Saved list. Its Thread is Saved separately. */
+  isSaved: boolean;
   /** Every Attachment, oldest first. Empty once deleted. */
   attachments: PostedAttachmentView[];
   /** The placeholders of removed Attachments, oldest first. Empty once deleted. */

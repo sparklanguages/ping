@@ -75,6 +75,9 @@ const SECURITY_DEFINER_FUNCTIONS = [
   'ping_newly_shared',
   // System function: the losing-access clean-up, called when someone leaves or is removed (#46).
   'clean_up_lost_access',
+  // System function: takes a Thread Response off everyone's Saved list, for whoever just
+  // deleted it (#241).
+  'drop_deleted_thread_response_saves',
   // Trigger: gives each new Thread the next number in its Channel by bumping the Channel's
   // counter, which ping_app can't update (#217, ADR 0013).
   'thread_assign_number',

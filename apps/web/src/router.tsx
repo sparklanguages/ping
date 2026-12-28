@@ -193,7 +193,7 @@ const pingsRoute = createRoute({
   component: PingsPage,
 });
 
-// The Saved view: the Staff member's Saved Threads, from the sidebar.
+// The Saved view: the Staff member's Saved list, from the sidebar.
 const savedRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/saved',

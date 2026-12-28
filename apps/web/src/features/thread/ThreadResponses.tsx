@@ -40,6 +40,7 @@ import { useMentionDialog } from './MentionDialog';
 import type { outsideMentions } from './OutsideMention';
 import { PostAttachments } from './PostAttachments';
 import { Reactions } from './Reactions';
+import { SaveThreadResponseButton } from './SaveButton';
 import type { ThreadChannel } from './thread-channel';
 import { useEditAdditions } from './use-edit-additions';
 import type { WhatsNew } from './whats-new';
@@ -147,7 +148,18 @@ function ThreadResponseItem({
         <Byline author={response.author} at={response.createdAt} />
         <EditedMark edited={response.edited} />
         {mode === 'reading' ? (
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center">
+            {thread.isAdminView ? null : (
+              <SaveThreadResponseButton
+                response={{
+                  id: response.id,
+                  channelId,
+                  threadId: response.threadId,
+                  authorName: response.author.name,
+                }}
+                isSaved={response.isSaved}
+              />
+            )}
             <ContentMenu label="Thread Response actions">
               <ContentMenuCopyLink
                 channelId={channelId}

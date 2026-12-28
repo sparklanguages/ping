@@ -70,6 +70,7 @@ const TABLES = [
   'thread_share',
   'ping',
   'saved_thread',
+  'saved_thread_response',
 ] as const;
 
 /** How many of the Channel's rows the acting Staff member sees, by table. */
@@ -90,6 +91,7 @@ const EVERYTHING_BUT_PINGS = {
   ...Object.fromEntries(['channel', ...TABLES].map((table) => [table, 1])),
   ping: 0,
   saved_thread: 0,
+  saved_thread_response: 0,
 };
 
 const open = async (query: Query, channelId: string) =>
@@ -329,6 +331,10 @@ describe('writing through the Admin view', () => {
       saved_thread: [
         'insert into saved_thread (staff_id, thread_id, channel_id) values ($1, $2, $3)',
         [admin.id, thread.id, channel.id],
+      ],
+      saved_thread_response: [
+        'insert into saved_thread_response (staff_id, thread_response_id, channel_id) values ($1, $2, $3)',
+        [admin.id, response.id, channel.id],
       ],
       'thread_share with themself': [
         'insert into thread_share (thread_id, channel_id, staff_id, shared_by) values ($1, $2, $3, $3)',
