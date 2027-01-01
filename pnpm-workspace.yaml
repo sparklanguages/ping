@@ -8,13 +8,18 @@ onlyBuiltDependencies:
 overrides:
   # GHSA-g3hv-75wg-m249, GHSA-3924-r96c-gp9w: typescript-eslint still asks for minimatch 10.
   # Drop this once it doesn't.
-  "@typescript-eslint/typescript-estree>minimatch": ^11.0.12
+  "@typescript-eslint/typescript-estree>minimatch": ^11.0.25
   # GHSA-67mh-4wv8-2f99: drizzle-kit still pulls esbuild 0.18 through @esbuild-kit. Dev-only
   # (drizzle-kit generate). Drop this once drizzle-kit doesn't.
   "@esbuild-kit/core-utils>esbuild": ^0.28.0
   # GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f: eslint still asks for a
   # cross-spawn below 7.1.1. Dev-only (lint). Drop this once eslint doesn't.
   "eslint>cross-spawn": ^7.1.2
-  # GHSA-3924-r96c-gp9w: @sentry/bundler-plugins pulls a minimatch 11 below 11.0.10 through glob.
+  # GHSA-3924-r96c-gp9w, GHSA-p9q2-3w37-w9wr, GHSA-69rp-mmxg-f33g, GHSA-x3pc-7mcg-p4r2: the lockfile
+  # held a minimatch 11 below 11.0.25, through eslint and glob. Drop this once neither asks for one.
+  "minimatch@>=11.0.0 <11.0.25": ^11.0.25
+  # GHSA-69rp-mmxg-f33g: minimatch pulls @isaacs/nonrecursive-glob-match below 1.1.11.
   # Drop this once it doesn't.
-  "minimatch@>=11.0.6 <11.0.10": ^11.0.12
+  "@isaacs/nonrecursive-glob-match@<1.1.11": ^1.1.11
+  # GHSA-ph72-6qx5-m2gq: @sentry/bundler-plugins still asks for glob 14. Drop this once it doesn't.
+  "@sentry/bundler-plugins>glob": ^15.0.5
