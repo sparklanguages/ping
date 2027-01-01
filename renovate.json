@@ -4,6 +4,8 @@
   "schedule": ["before 6am on monday"],
   "timezone": "Europe/Madrid",
   "rangeStrategy": "pin",
+  "minimumReleaseAge": "3 days",
+  "osvVulnerabilityAlerts": true,
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": ["before 6am on monday"]
